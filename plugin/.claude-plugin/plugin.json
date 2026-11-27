@@ -1,0 +1,230 @@
+{
+  "name": "savepoint",
+  "version": "1.0.0",
+  "description": "Save your Claude Code session before it fills up, hand it to a fresh chat, and keep the cache warm. One band above the prompt.",
+  "author": {
+    "name": "YounndAI",
+    "email": "office@younndai.com",
+    "url": "https://younndai.com"
+  },
+  "homepage": "https://github.com/YounndAI/savepoint",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/YounndAI/savepoint",
+  "types": "./types/index.d.ts",
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "api.typesafe.ai"
+    ]
+  },
+  "userConfig": {
+    "bankMode": {
+      "type": "string",
+      "title": "Save mode",
+      "description": "Remind holds a compaction once while edits are unsaved, auto saves on its own and restores after compaction, auto-compact does the same and then compacts, and off does nothing.",
+      "options": [
+        "off",
+        "remind",
+        "auto",
+        "auto-compact"
+      ],
+      "default": "auto"
+    },
+    "autoBankAt": {
+      "type": "number",
+      "title": "Auto-save at",
+      "description": "How full the chat gets, as a percent of the compaction point, before an idle unsaved chat saves itself (30 to 100).",
+      "default": 75,
+      "min": 30,
+      "max": 100
+    },
+    "reprimePath": {
+      "type": "string",
+      "title": "Save folder",
+      "description": "Leave it on auto to save inside the project, or in your home folder outside one, or type a folder of your own.",
+      "default": "auto"
+    },
+    "keepWarm": {
+      "type": "string",
+      "title": "Keep warm",
+      "description": "How long to keep the chat ready while you are away, where each refresh counts toward your plan limits.",
+      "options": [
+        "off",
+        "1h",
+        "3h",
+        "8h",
+        "24h",
+        "2d",
+        "3d",
+        "1w",
+        "inf"
+      ],
+      "default": "off"
+    },
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Leave it on auto to follow Claude Code, or type a language such as fr, ja or pt-BR.",
+      "default": "auto"
+    },
+    "appearance": {
+      "type": "string",
+      "title": "Appearance",
+      "description": "Auto follows Claude Code between dark and light, or pick one to keep it fixed.",
+      "options": [
+        "auto",
+        "dark",
+        "light"
+      ],
+      "default": "auto"
+    },
+    "motion": {
+      "type": "string",
+      "title": "Motion",
+      "description": "Turn off to stop the saving spinner and the pulse when a save is due.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "usagePrompt": {
+      "type": "string",
+      "title": "Usage prompt",
+      "description": "Offers a save once per usage window when your five-hour or weekly limit is close.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "saveModel": {
+      "type": "string",
+      "title": "Quick saves",
+      "description": "The model that writes a save when the chat is no longer ready to reuse, keeping your messages word for word.",
+      "options": [
+        "sonnet",
+        "haiku"
+      ],
+      "default": "sonnet"
+    },
+    "continueBy": {
+      "type": "string",
+      "title": "Continue here by",
+      "description": "Whether continuing in this chat clears it or compacts it before picking up from the save.",
+      "options": [
+        "clear",
+        "compact"
+      ],
+      "default": "clear"
+    },
+    "hopContinue": {
+      "type": "string",
+      "title": "Start from the save",
+      "description": "Auto sends the message that picks up from the save, while wait leaves it in the prompt box for you.",
+      "options": [
+        "auto",
+        "wait"
+      ],
+      "default": "auto"
+    },
+    "compactModel": {
+      "type": "string",
+      "title": "Compaction summary",
+      "description": "Same keeps Claude Code's own compaction, or pick a model to write the summary and keep your last messages whole.",
+      "options": [
+        "same",
+        "sonnet",
+        "haiku"
+      ],
+      "default": "same"
+    },
+    "bandDetail": {
+      "type": "string",
+      "title": "Band second line",
+      "description": "When the band shows a second line with the save's details.",
+      "options": [
+        "always",
+        "needed",
+        "hidden"
+      ],
+      "default": "always"
+    },
+    "bandVerdict": {
+      "type": "string",
+      "title": "Band ready to compact",
+      "description": "When the band says what to finish before compacting, where needed means only near the save point.",
+      "options": [
+        "always",
+        "needed",
+        "hidden"
+      ],
+      "default": "needed"
+    },
+    "bandUncommitted": {
+      "type": "string",
+      "title": "Band uncommitted files",
+      "description": "Whether the band counts files not yet committed when it matters.",
+      "options": [
+        "needed",
+        "hidden"
+      ],
+      "default": "needed"
+    },
+    "bandArt": {
+      "type": "string",
+      "title": "Band art",
+      "description": "Turn off for a plain band without the background art.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
+    },
+    "savesPerPage": {
+      "type": "number",
+      "title": "Saves per page",
+      "description": "How many saves each page of the Saves list shows (5, 10, 20 or 50).",
+      "default": 5,
+      "min": 5,
+      "max": 50
+    },
+    "effortMode": {
+      "type": "string",
+      "title": "Effort per message",
+      "description": "Auto lets Haiku pick low, medium or high effort for each message on Opus and Sonnet, while off keeps Claude Code's own effort.",
+      "options": [
+        "off",
+        "auto"
+      ],
+      "default": "off"
+    },
+    "routeMode": {
+      "type": "string",
+      "title": "Quicker model for simple messages",
+      "description": "Experimental: Haiku answers messages it judges simple while the chat is under 150k tokens.",
+      "options": [
+        "off",
+        "haiku"
+      ],
+      "default": "off"
+    },
+    "judge": {
+      "type": "string",
+      "title": "Quick judge",
+      "description": "Haiku judges each message through your Claude login, or Jev, a third-party service, answers faster with your own key and falls back to Haiku.",
+      "options": [
+        "haiku",
+        "jev"
+      ],
+      "default": "haiku"
+    },
+    "jevKey": {
+      "type": "string",
+      "title": "Jev key",
+      "description": "Your own TypeSafe key, used only when the quick judge is Jev. Kept in secure storage.",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

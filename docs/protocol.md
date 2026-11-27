@@ -1,0 +1,170 @@
+# savepoint save protocol (save format 2.1)
+
+`protocol.yon` is the canonical copy of the mechanics: steps, ids, marks, caps, restore rules and invariants. This file explains them and holds the two texts the model reads: the draft instructions and the restore wrapper. Caps and mark words are not repeated here; read them in `protocol.yon`.
+
+## 1. The format in one paragraph
+
+A save is one Markdown file per session with everything a person or a fresh chat needs to resume the work. The model drafts the body; code owns everything mechanical: the ids, the ledger, the frontmatter, the session line, Facts, Notes and the list of changes. Every ruling, dropped idea, lesson and open question gets a stable id (`[R12]`, `[D7]`, `[L3]`, `[Q4]`) and a row in an append-only ledger, so nothing the person decided is lost or reworded between saves. A ruling the draft leaves out comes back word for word. When two rulings disagree, the newer holds on the shared point until the person settles it. The format is for any long work: writing, planning, research or building. Fields that only apply to code (branch, tests) appear only when their source returns a value.
+
+## 2. Ids
+
+An id belongs to one whole top-level bullet, with its nested lines. Code assigns the id. The model only copies it.
+
+- **Form:** `[R12]` at the start of a top-level bullet, followed by one space. R for rulings, D for dropped, L for learned, Q for open questions. No leading zero, at most 4 digits.
+- **Where it is read:** only at the start of a bullet or inside a mark. "D7" in a plan step, "Phase N", or `[conflict]` in prose are never ids. This keeps plan labels from colliding.
+- **Never before "(":** `[R12](…)` is a Markdown link. The renderer always puts a space after the id and the check rejects `](`.
+- **New items:** the model writes `[new]`. Code mints the next number from the lineage counter.
+- **Input and output differ:** the save prompt shows the full ledger text of every active entry. The model writes `- [R12]` alone for an unchanged entry, and full text only for a new item or a mark change. Code expands id-only bullets from the ledger.
+- **Risk:** a model that writes `- [R4]` alone where it meant to mark R4 superseded skips the mark. The ledger keeps R4 active, which errs on the safe side; a later save or the person can still mark it.
+- **Invented or wrong-kind ids:** stripped; the bullet becomes `[new]`; logged.
+- **Text drift:** for Rulings and Dropped the ledger text wins, because those are the person's words. If the draft adds a quote the ledger lacks, it becomes a new item and an open question names both ids.
+- **Never reused:** counters are the max of the ledger and `meta.ids`, so archiving or merging never frees a number. Counters travel in frontmatter across hops; the new session writes to the same ledger, named by the lineage's first session.
+- **Refresh double-pass:** the second guard pass matches `[new]` bullets by key against items minted earlier in the same save id and reuses them. Nothing is minted twice.
+
+## 3. The ledger
+
+One append-only JSONL file per lineage: `<save folder>/ledger/<lineage>.jsonl`. A row per event:
+
+```json
+{"id":"R21","kind":"R","text":"…first words, verbatim…","date":"2026-11-24","status":"active","location":"save","by":"person","session":"a1b2c3d4","updated":"2026-11-24T04:10:00+02:00","hash":"9f2c…"}
+```
+
+Rows may also carry `save` (the save that wrote the row), `key` (a flag key), `target` (a mark target), `mark` and `scope` (a ruling's scope after an overlap answer, preserved on later rows). Statuses and locations are listed in `protocol.yon`. The first row of an id is never edited; changes append rows.
+
+**Lineage.** A lineage id is the first session's 8-hex id, or a safe slug of letters, digits and dashes; any other value causes savepoint to refuse the save, so it never becomes part of a path. When a session moves to another save folder, the lineage's ledger rows are copied into the new folder's ledger first. Counters are the max of the ledger, every source save's `meta.ids` and every id a source save shows. If a save has ids but no ledger, savepoint refuses the save instead of starting a fresh ledger that would reuse those ids. Saves take turns, across windows too, through a lock file in the save folder (a lock older than 30 seconds counts as free): each re-reads the ledger inside its turn, appends only rows the ledger lacks, and mints again if another writer took one of its new ids. The ledger is the source for restoring omitted items and for the restore's full Dropped list.
+
+## 4. Marks
+
+Marks are fixed English tokens in every language (`protocol.yon`, map `Marks`). They are read only at the end of a bullet, one after another: a mark inside the words, such as a ruling that quotes "(done)", is the person's text. A mark that names an id is applied only when the target exists, has the right kind, is not the item itself and creates no cycle. Otherwise the mark is dropped, the item stays active, and the save log says why. Every applied supersede, lift, reinstate or answer adds one line to **Changed since last save**, for example: `R4 superseded by R22`.
+
+### Conflicting active rulings
+
+1. The model marks the newer ruling `(overlaps [R4])`.
+2. Code keeps both active. The newer wins on the shared point; the older still holds elsewhere.
+3. Code opens one question: `- [Q9] [conflict] R22 and R4 overlap; R22 holds on the overlap until you decide. Waiting on: you.`
+4. At the first chance the agent runs the overlap procedure below, once.
+5. The answer is recorded as `(answered: …)` on Q9, and code applies the matching ruling marks.
+
+**Overlap procedure** (built into savepoint; needs no other skill; `proc:overlap-*` in `protocol.yon`):
+1. Show both rulings word for word from the ledger, with ids, dates and who made them.
+2. Offer four answers: newer wins on this point · older wins · both hold, with the split scope in one line · new wording that replaces both.
+3. Recommend one, with a one-sentence reason from the work.
+4. Ask the person once, in one message, at the first chance. If passed over, mark `(passed over)` and do not ask again on your own.
+5. Record `(answered: <option and wording>)`. Code applies: newer wins → the newer holds on the shared point and the older stays active with `(scope: holds except where [newer] overlaps; [newer] wins there)`; older wins → the newer stays active with the same scope naming the older; split → both active, the split line becomes the newer ruling's `(scope: …)`; new wording → a new ruling, both old ones superseded. The `(overlaps …)` mark is removed once the question is answered. Code writes the scope and preserves it on every later row.
+
+Until answered, the newer holds on the shared point. The agent never picks silently.
+
+### Dropped revivals
+
+This is the only contradiction code flags. It has two triggers: the model writes `(revives [D7])` on a bullet, or a bullet's key equals an active Dropped key exactly. Code never deletes or rewrites the bullet. It opens `[Q] [conflict] … may bring back D7 …`, keyed on (D7, bullet hash). Once answered, that key never fires again. When the marked bullet is itself an open question, code keeps the person's words and only adds the [conflict] tag and the D id to it, so no second question appears.
+
+## 5. Draft instructions (sent to the model)
+
+```text
+A fresh agent, or the person, resumes this work from this file alone. Write only what changes what they do next. Write the whole body.
+
+Ids: every active item is shown to you in full with its id, like [R12]. To keep an item unchanged, write just "- [R12]". Write full text only for an item you add ("- [new] …") or an item whose mark changes ("- [R12] … (done)"). Never invent an id. Never write an id directly before "(".
+Marks, written in English exactly: (done) · (superseded by [R#]) · (reinstated by [R#]) · (lifted by [R#]) · (overlaps [R#]) · (revives [D#]) · (answered: <answer>) · (passed over). A new item can be the target as [new].
+
+Write these parts, in this order. Leave out a section that would be empty; never write "none".
+
+# <what this work is about, 3 to 7 words>
+Tags: 3 to 8 short lowercase tags separated by " · ", most important first.
+> **Now:** one sentence: where the work stands and the next concrete step, or who it waits on.
+
+## Intent
+The goal in at most 3 lines: why, for whom, what good looks like. Mark what you inferred (inferred).
+
+## State
+Under these labels, each only when it has items: Done: · Checked: (and how) · Not checked: · Blocked: (on what).
+
+## Next
+Numbered steps in the order they must happen. Put anything a step needs before that step. A step that waits on someone starts "Waiting on <who>:" and names the question id. Leave Next out when nothing is pending.
+
+## Rulings
+Standing decisions, in the words of whoever made them (the person, an editor, a client), quoted, dated, newest first. If a new ruling replaces an older one, mark the older (superseded by [R#]). If it conflicts only in part, mark the newer (overlaps [R#]). A one-off instruction now carried out: (done).
+
+## Dropped
+What was ruled out, quoted and dated, one line each. Never bring a dropped item back in another section. If a bullet anywhere would bring one back, keep it and mark it (revives [D#]).
+
+## Rules
+How the work is done here, and short dos and don'ts, each with its reason after "because".
+
+## Learned
+At most 5 lessons: what was tried and what happened, dated.
+
+## Open questions
+Questions only. Tag a contradiction [conflict], a choice the person may have missed [decide]. At most 3 [decide]. Mark (answered: …) or (passed over) when that happened.
+
+## Where
+A table: place | what. Files, folders, links, documents, people or contacts.
+
+State each fact once. Bold only the one fact per section that matters most. No em dashes, no filler.
+Do not write frontmatter, the session line, Facts, Notes or Changed since last save; code writes them.
+Short work (fewer than 12 messages from the person): write Now, Intent, State, Next and Where, plus any section you were given items for.
+```
+
+Facts are passed as read-only context. The instructions do not name coding at all: a field that has no source never appears, so nothing tells a writer's save to talk about tests.
+
+## 6. Guard, in order
+
+1. Strip code-owned sections the model echoed (frontmatter, session line, Facts, Notes, Changed).
+2. Resolve ids: known, id-only, `[new]`, invented, wrong kind, drifted.
+3. Apply marks with the validity check; log each change.
+4. Restore every active ledger item the draft left out, word for word. A draft that leaves out the whole Rules section gets the previous save's Rules back word for word; this is listed in Changed since last save.
+5. Mint ids for `[new]` (idempotent per save id).
+6. Open questions for overlaps and revivals; skip answered keys.
+7. Caps: Dropped stubs past 30, Learned 5, `[decide]` 3; overflow goes to the Archive with its id.
+8. Drop empty sections; keep unknown headings before Where.
+9. Run the `@CHECK` invariants; an ABORT keeps the previous living save and writes nothing over it.
+
+## 7. File layout
+
+```yaml
+---
+title, created, modified, tags, purpose, topic, mesh-visibility, weight,
+meta: {map, session, carried-from, hop, <foreign keys>, session_note, lineage, ids}
+format: 2
+save: N
+---
+# <title>                                                      model
+`Session <id8> · saved <local time> · save N · <M> messages · <folder>`   code
+Session: [[…]] · Map: [[…]] · Timeline: [[…#Timeline]] · Archive: N    code
+Reading: ids are stable; marks decide status; Dropped stays dropped; Archive is history.   code
+> **Now:** …                                                   model
+## Facts                                                       code, only with a non-basic field
+## Intent … ## Where                                           model, guarded
+## Changed since last save                                     code mark log + model lines
+## Notes                                                       code, only when notes exist
+```
+
+The body `Tags:` line is lifted into frontmatter by code and not kept in the body. The frontmatter keys `topic`, `mesh-visibility` and `weight` follow the YON / YounndAI note conventions, so notes tools that read them can index saves.
+
+## 8. Write order
+
+Ledger, Archive (session note), then the save. `$.fs` has no rename or delete, so each file is staged: the text goes to `<save folder>/.staging/<file>` (a ledger to `.staging/ledger/<file>`) with a hash trailer and is read back whole; then the target is written and read back; only then is the staged copy emptied. A crash before the target is touched leaves the old file; a crash after leaves a complete staged copy, which the next save restores (any complete `<file>.tmp` left by an older version is also restored). Readers, the map, session views and restore never read `.staging`. The ledger is re-read and merged, never rewritten from memory. A failed first save never writes an empty file, and savepoint never deletes a save. Every save also queues for the Archive any item archived in the ledger that is not yet in the session note. Ledger rows ahead of the save are harmless because counters take the max. The turn fallback writes `<path>.draft.md`, never the living file.
+
+## 9. Restore wrapper (sent with a restore, not stored)
+
+Code strips frontmatter in memory, leaves out items the ledger has closed since the save, sends Dropped once (in full, from the ledger, in place of the save's Dropped section), warns when the ledger cannot be read, and keeps the whole restore under 100,000 characters. The copied handoff line is `Continue from my save: <path>`, so it goes through the same restore. Then it sends only the lines whose section exists:
+
+```text
+You are resuming from a savepoint save. Read it as the current truth.
+- Ids like [R12] are stable. A marked item's status is final until a newer mark changes it.
+- [if overlaps] Where two rulings overlap, the newer holds on that point and the older holds elsewhere. Ask each overlap question once at the first chance: show both rulings word for word, offer newer wins / older wins / both hold with a split scope / new wording, recommend one with a reason, ask once, then call the savepoint settle tool (mcp__savepoint__settle) with the question id, the choice and any words; only if that tool is missing or fails, record (answered: …) on the question.
+- [if Dropped] Dropped stays dropped. Never bring one back unless it is marked (lifted by …). The full list follows this save.
+- [if Facts] Facts were written by code at save time; re-check what may have changed.
+- History (snapshots, earlier sessions, the Archive) is read-only. Ask once, naming the snapshot, only when the current task needs an item. Never raise archived items on your own.
+- [if Notes] Notes are the person's own words. Follow them as written.
+```
+
+## 10. Agent tools
+
+savepoint registers two tools for the model. Both are mechanical steps run in code, so the model never writes savepoint's files itself.
+
+| Tool | When the model calls it | What savepoint does |
+|---|---|---|
+| `save_draft` | once, when savepoint asks for a save, with the whole Markdown draft | checks ids, rulings and Dropped, restores an omitted Rules section, writes the save file and answers with the result |
+| `settle` | only after the person has answered an open conflict question | records the choice (newer, older, split or reword) on that question in the ledger |
+
+Both serve the main conversation only; a call from a subagent is refused. Neither ever carries a password, key or token: a save names where a secret is kept, never its value. If `save_draft` could not be registered, the model writes the draft to `<save>.draft.md`, never to the save itself; when the turn ends, code takes that draft only if it is non-empty and newer than the request, guards it and writes it through the same save path.

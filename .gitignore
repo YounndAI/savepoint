@@ -1,0 +1,11 @@
+plugin/.claude-plugin/types/
+node_modules/
+*.log
+PLAN.md
+
+.claude/*
+!.claude/CLAUDE.md
+
+# Generated, over the plugin directory size limit; rebuild with the commands in design/README.md and scripts/pseudo-locale.mjs
+design/boards/band-sheet-*.svg
+plugin/tests/fixtures/pseudo/

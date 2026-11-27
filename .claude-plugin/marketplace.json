@@ -1,0 +1,26 @@
+{
+  "name": "savepoint",
+  "owner": {
+    "name": "YounndAI",
+    "email": "office@younndai.com"
+  },
+  "description": "savepoint for Claude Code: saves your chat before it fills up, carries it into a fresh chat, and keeps the cache warm.",
+  "plugins": [
+    {
+      "name": "savepoint",
+      "source": "./plugin",
+      "displayName": "savepoint",
+      "description": "Save your Claude Code session before it fills up, hand it to a fresh chat, and keep the cache warm. One band above the prompt.",
+      "version": "1.0.0",
+      "author": {
+        "name": "YounndAI",
+        "email": "office@younndai.com",
+        "url": "https://younndai.com"
+      },
+      "homepage": "https://github.com/YounndAI/savepoint",
+      "repository": "https://github.com/YounndAI/savepoint",
+      "license": "Apache-2.0",
+      "keywords": ["savepoint", "context", "compaction", "save", "handoff", "prompt-cache", "mod"]
+    }
+  ]
+}
