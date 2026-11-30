@@ -80,10 +80,15 @@ function sections(body: string): { title: string; now: string; secs: Sec[] } {
 }
 
 // A path's folders may hold spaces ("C:/Users/Ana Maria/My Docs/plan.md"):
-// a spaced part counts while a separator follows it. A spaced last part is
-// cut at the space (best effort; it cannot be told from the sentence).
+// a spaced part counts while a separator follows it. A spaced last part
+// counts up to the nearest file extension when the words before it hold no
+// dot or @ ("Private Plan.docx"); otherwise it ends at the space, so a
+// sentence such as "plan.md and notes.txt" is not swallowed.
 const SEG = "[^\\s`\"'|)\\]>\\\\/]+"
-const TAIL = `(?:${SEG}(?: ${SEG})*[\\\\/])*(?:${SEG})?`
+const WORD = "[^\\s`\"'|)\\]>\\\\/@]+"
+const PRE = "[^\\s`\"'|)\\]>\\\\/@.]+"
+const LAST = `(?:(?:${PRE} )+?${WORD}\\.[A-Za-z0-9]{1,8}(?![\\w.@])|${SEG})`
+const TAIL = `(?:${SEG}(?: ${SEG})*[\\\\/])*${LAST}?`
 const WIN_PATH = new RegExp(`[A-Za-z]:[\\\\/]${TAIL}`, 'g')
 const POSIX_PATH = new RegExp(`(?<![\\w.])(?:~|\\/(?:Users|home|mnt|var|opt|srv|tmp))\\/${TAIL}`, 'g')
 const UNC_PATH = new RegExp(`\\\\\\\\${SEG}[\\\\/]?${TAIL}`, 'g')
