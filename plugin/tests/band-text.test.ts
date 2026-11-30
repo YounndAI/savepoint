@@ -23,10 +23,6 @@ import { loadLocales, resetI18nForTest, setLanguage, t as msg } from '../hooks/i
 import { bandWordsOf } from '../hooks/model'
 import { bandVerdict, compactVerdict, derive, GROUP, type Snapshot, view, verdictText } from '../hooks/state'
 
-// Band text rule: line 1 = word + sentence, never repeating the word;
-// line 2 = facts only, never a phrase from line 1; the last line = only
-// blockers not already shown, never in working states.
-
 const M = 60_000
 const AT = Date.UTC(2026, 10, 23, 9, 0)
 
@@ -64,7 +60,6 @@ const combos: [string, Partial<Snapshot>, Opt?][] = [
   ['saved, working', { ctx: 75, cacheLeft: 10 * M }, { working: true }],
   ['held while working', { heldEdits: 2, edits: 2, ctx: 90 }, { working: true }],
 ]
-// Parts only the band adds (pick word, paused prefix, narrow band).
 const drawnCombos: [string, Partial<Snapshot>, Opt?][] = [
   ['unsaved, effort pick, paused', { edits: 4, ctx: 30, uncommitted: 1, cacheLeft: 25 * M }, { pick: { effort: 'high' }, isPaused: true }],
   ['saved, Haiku pick', { cacheLeft: 20 * M, ctx: 40 }, { pick: { isRouted: true }, verdict: 'always' }],
@@ -72,8 +67,6 @@ const drawnCombos: [string, Partial<Snapshot>, Opt?][] = [
   ['saving, paused prefix hidden from working', { step: 'saving', stepIndex: 1, stepCount: 2 }, { isPaused: true, pick: { effort: 'low' } }],
 ]
 
-// The band's text parts come from the functions the band draws with
-// (bandWordsOf, bandTextOf), so no copy of the assembly lives here.
 function render(o: Partial<Snapshot>, opt: Opt = {}) {
   const s = { ...base, ...o }
   const state = derive(s)
@@ -100,7 +93,6 @@ function problems(o: Partial<Snapshot>, opt?: Opt): string[] {
   const out: string[] = []
   for (const p of bigrams(r.line1)) if (has(r.facts, p)) out.push(`facts repeat "${p}"`)
   for (const p of bigrams(r.line1)) if (r.verdict && has(r.verdict, p)) out.push(`verdict repeats "${p}"`)
-  // The whole word ("Asleep", "Cooling") never in its sentence.
   if (has(r.sentence, words(r.word).join(' '))) out.push('sentence repeats the word')
   const factParts = r.facts.split(' · ')
   if (r.verdict) {
@@ -108,7 +100,6 @@ function problems(o: Partial<Snapshot>, opt?: Opt): string[] {
     if (r.verdict.includes('work not saved') && factParts.some(p => /^\d+ changes?( unsaved)?$/.test(p))) out.push('verdict restates edits')
     if (/\d+ files? not committed/.test(r.verdict) && factParts.some(p => / not committed$/.test(p))) out.push('verdict restates files')
     if (r.verdict.includes('a save is running')) out.push('verdict restates line 1')
-    // A lone "still working" from the start says only what the spinner says.
     if (r.verdict === LONE && r.v0 === LONE) out.push('lone still working')
   }
   if (r.facts.includes('cache cold') && r.sentence.includes('from the cache')) out.push('contradiction: cache cold vs from the cache')
@@ -127,23 +118,18 @@ test('band text rule: the checker reads the drawn parts (pick word, paused prefi
   const r = render({ edits: 4, ctx: 30, uncommitted: 1, cacheLeft: 25 * M }, { pick: { effort: 'high' }, isPaused: true })
   expect(r.facts.startsWith('Automatic saves paused · ')).toBe(true)
   expect(r.facts).toContain('effort high')
-  // No pick word in a working state.
   expect(render({ step: 'saving', stepIndex: 1, stepCount: 2 }, { pick: { effort: 'low' } }).facts).toBe('step 1 of 2')
 })
 
 test('band text rule: the checker catches the old faults', () => {
-  // Guards the checker itself: old wording fed in must be flagged.
   const r = { line1: 'Saving Writing from the cache.' }
   expect(bigrams(r.line1).some(p => has('step 1 of 2 · from the cache', p))).toBe(true)
   expect(bandVerdict('compacting', { kind: 'ready' }, 'step 4 of 5')).toBe(null)
   const v3 = compactVerdict({ ...base, edits: 12, uncommitted: 3 }, true)
   expect(verdictText(v3)).toBe('Before compacting: work not saved, Claude is still working, 3 files not committed')
-  // The facts go by id: the changes and the files are shown, the turn is not.
   const shown = [{ id: 'changes', text: '12 changes unsaved' }, { id: 'uncommitted', text: '3 files not committed' }, { id: 'idle', text: 'saves once idle' }] as const
   expect(verdictText(bandVerdict('save-due', v3, shown))).toBe('Before compacting: Claude is still working')
-  // Plain text facts carry no ids, so nothing is read from their words.
   expect(verdictText(bandVerdict('save-due', v3, '12 changes unsaved · 3 files not committed'))).toBe('Before compacting: work not saved, Claude is still working, 3 files not committed')
-  // A plain string is drawn as it is, never parsed.
   expect(verdictText('Before compacting: typed by hand')).toBe('Before compacting: typed by hand')
 })
 
@@ -162,7 +148,6 @@ test('band text rule: the expected lines, line by line', () => {
   expect(t({ ctx: 75, cacheLeft: 10 * M }, { working: true })[2]).toBe(null)
 })
 
-// A host with one language file, for loadLocales and setLanguage.
 function langHost(tag: string, messages: Record<string, unknown>) {
   const store = new Map<string, unknown>()
   const state = new Map<string, unknown>()
@@ -178,10 +163,8 @@ function langHost(tag: string, messages: Record<string, unknown>) {
 
 test('aura fade: a minute count before the unit counts as two digits, also when a CJK or Hangul letter follows', async () => {
   resetI18nForTest()
-  // English as before: the unit followed by a space, an end, or punctuation.
   expect(fadeW('cache 10m left')).toBe(fadeW('cache 9m left'))
   expect(fadeW('saved 9m ago')).toBe(textW('saved 00m ago', 12.5))
-  // Another word after the unit is not a minute count.
   expect(fadeW('9ms')).toBe(textW('9ms', 12.5))
   expect(fadeW('9mins')).toBe(textW('9mins', 12.5))
   for (const [tag, unit, after] of [['ja', '\u5206', '\u524d'], ['ko', '\ubd84', '\uc804']] as const) {
@@ -190,11 +173,9 @@ test('aura fade: a minute count before the unit counts as two digits, also when 
     expect(await setLanguage(h as any, tag)).toBe(true)
     expect(fadeW(`9${unit}${after}`)).toBe(fadeW(`10${unit}${after}`))
     expect(fadeW(`9${unit}${after}`)).toBe(textW(`00${unit}${after}`, 12.5))
-    // A Latin letter after the unit still means another word.
     expect(fadeW(`9${unit}x`)).toBe(textW(`9${unit}x`, 12.5))
     resetI18nForTest()
   }
-  // Back in English, the pattern is English again (made per language).
   expect(fadeW('saved 9m ago')).toBe(textW('saved 00m ago', 12.5))
 })
 
@@ -206,7 +187,6 @@ test('a hover tip never starts its second line with a line break or other blank'
     expect(/^\s/u.test(b!)).toBe(false)
     expect(a.length).toBeGreaterThan(0)
   }
-  // A line break ends line 1 there; line 2 starts with the next word.
   const [l1, l2] = tipLines(`Save now\n${tail}`, 'Ready', 40)
   expect(l1).toBe('Save now')
   expect(l2!.startsWith('so a new')).toBe(true)
@@ -214,14 +194,12 @@ test('a hover tip never starts its second line with a line break or other blank'
 
 test('native button column: English widths are the ones before languages; wider scripts get their drawn width', () => {
   resetI18nForTest()
-  // ed264be: Math.max(15, label.length + 6, (Menu or Close).length + 6).
   const old = (label: string, menu: string) => Math.max(15, label.length + 6, menu.length + 6)
   const labels = ['Save', 'Save now', 'Open save', 'Fresh start', 'Keep warm', 'Compact', 'Resume', 'Retry']
   for (const l of [...labels, ...labels.map(x => `${x} (queued)`), '']) for (const menu of ['Menu', 'Close']) expect(nativeCols([l, menu])).toBe(old(l, menu))
   expect(nativeCols(['Fresh start', 'Menu'])).toBe(17)
   expect(nativeCols(['Fresh start (queued)', 'Close'])).toBe(26)
   expect(nativeCols(['Keep warm (queued)', 'Menu'])).toBe(24)
-  // Six full-width characters draw wider than six cells.
   expect(nativeCols(['\u4eca\u3059\u3050\u4fdd\u5b58\u3059\u308b\u5f85\u6a5f\u4e2d', 'Menu'])).toBeGreaterThan(10 + 6)
 })
 
@@ -229,7 +207,6 @@ test('narrow: the short unsaved count counts as shown, so the verdict does not r
   const v = compactVerdict({ ...base, edits: 12 }, false)
   expect(verdictText(v)).toBe('Before compacting: work not saved')
   expect(bandVerdict('save-due', v, [{ id: 'unsaved-short', text: '12 unsaved' }])).toBe(null)
-  // Agents' changes the same way.
   const va = compactVerdict({ ...base, agentEdits: 2 }, false)
   expect(bandVerdict('paused', va, [{ id: 'unsaved-short', text: '2 unsaved' }])).toBe(null)
 })

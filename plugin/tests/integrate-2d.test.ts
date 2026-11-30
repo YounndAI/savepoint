@@ -20,9 +20,6 @@ import { resetI18nForTest, t } from '../hooks/i18n/index'
 import { jevFailure, jevFailureText } from '../hooks/effort'
 import Tabs from '../hooks/tabs'
 
-// Slice 2d integration: tabs post ids, two English wording changes
-// and the 402 text without money words.
-
 function fakeSurface() {
   const posted: any[] = []
   let press: ((ev: any) => void) | null = null
@@ -42,7 +39,6 @@ test('a pressed tab posts its id, never its shown label', () => {
   Tabs({ id: 'settings', tabs: ['Salvare', 'Aspect'], ids: ['saving', 'look'], active: 'saving', text: '#fff', dim: '#888', fill: '#333', cell: 10 }, f.surface)
   f.press(15)
   expect(f.posted).toEqual([{ id: 'settings', tab: 'look' }])
-  // The active tab posts nothing.
   f.press(5)
   expect(f.posted.length).toBe(1)
 })

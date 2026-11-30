@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// The one token table (docs/tokens.md). Pure: no engine imports. Every state
-// colour on the band comes from here; light colours are derived by the
-// documented rule, never picked by hand.
-
 export type StateKey =
   | 'unsaved'
   | 'save-due'
@@ -39,14 +35,13 @@ export type StateKey =
 export type Scheme = 'dark' | 'light'
 
 export type Tone = {
-  hue: string // state word and icon
-  bg: string // band background
-  edge: string // band edge (1 px)
-  text: string // sentence
-  dim: string // line 2
+  hue: string
+  bg: string
+  edge: string
+  text: string
+  dim: string
 }
 
-// Dark: hue, band background, band edge (tokens.md "Per state").
 export const DARK: Record<StateKey, [string, string, string]> = {
   unsaved: ['#cfc4b4', '#16140f', '#4a4336'],
   'save-due': ['#a7c98f', '#111710', '#3e5a33'],
@@ -68,7 +63,6 @@ export const DARK: Record<StateKey, [string, string, string]> = {
 
 export const STATE_KEYS = Object.keys(DARK) as StateKey[]
 
-// One accent for band, drawer and dock; text and dim are the kit's t1 and t2.
 export const SHARED = {
   dark: { accent: '#9aa3ff', accentFill: '#5563ee', text: '#ececef', dim: '#a9a9b3' },
   light: { accent: '#3a49d1', accentFill: '#4352e0', text: '#1d1d20', dim: '#55555e' },
@@ -84,7 +78,6 @@ function hex(c: [number, number, number]) {
   return `#${c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`
 }
 
-// Mix `a` toward `b` by `t` (0 = a, 1 = b).
 export function mix(a: string, b: string, t: number) {
   const [r1, g1, b1] = rgb(a)
   const [r2, g2, b2] = rgb(b)
@@ -110,16 +103,11 @@ export function tone(state: StateKey, scheme: Scheme): Tone {
   const [hue, bg, edge] = DARK[state]
   if (scheme === 'dark') return { hue, bg, edge, text: SHARED.dark.text, dim: SHARED.dark.dim }
   const lightBg = mix(hue, '#ffffff', 0.9)
-  // tokens.md exception: saved's near-white hue misses 4.5:1 when darkened.
-  // The rule is 42% toward black; where that misses 4.5:1 on the band (checking
-  // measured 4.48), it darkens in 2% steps until it passes.
   let word = state === 'saved' ? '#4a4d55' : mix(hue, '#000000', 0.42)
   for (let t = 0.44; contrast(word, lightBg) < 4.5 && t <= 0.8; t += 0.02) word = mix(hue, '#000000', t)
   return { hue: word, bg: lightBg, edge: mix(hue, '#ffffff', 0.5), text: SHARED.light.text, dim: SHARED.light.dim }
 }
 
-// The /config theme row ("dark", "light-daltonized", "auto"...) to a scheme;
-// null when it does not say.
 export function schemeOf(configTheme: string | null): Scheme | null {
   const t = (configTheme ?? '').toLowerCase()
   if (t.includes('dark')) return 'dark'
@@ -127,10 +115,6 @@ export function schemeOf(configTheme: string | null): Scheme | null {
   return null
 }
 
-// The one scheme every surface draws in: Dark or Light as set; Match takes
-// the desktop app's light or dark mode when a Client has reported it (the
-// app's Appearance is not in the /config row), else the /config theme row,
-// else dark.
 export function schemeFor(appearance: string | undefined, configTheme: string | null, app: Scheme | null = null): Scheme {
   if (appearance === 'dark' || appearance === 'light') return appearance
   return app ?? schemeOf(configTheme) ?? 'dark'

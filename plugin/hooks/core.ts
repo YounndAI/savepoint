@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// Pure helpers and constants: no engine imports, nothing that takes $.
-
 import type { BankState, CacheState, MeterState } from '../types'
 
 export type Options = {
@@ -26,30 +24,21 @@ export type Options = {
   motion: 'on' | 'off'
   saveModel: 'sonnet' | 'haiku'
   compactModel: 'same' | 'sonnet' | 'haiku'
-  // After New chat lands: send "Continue from my save." on its own, or leave it as a draft.
   hopContinue: 'auto' | 'wait'
-  // How the drawer's continue-here button starts fresh: /clear, or a compaction that keeps the session.
   continueBy: 'clear' | 'compact'
   bandDetail: 'always' | 'needed' | 'hidden'
   bandVerdict: 'always' | 'needed' | 'hidden'
   bandUncommitted: 'needed' | 'hidden'
   bandArt: 'on' | 'off'
-  // Dark or light: auto follows Claude Code's /config theme row.
   appearance: 'auto' | 'dark' | 'light'
   savesPerPage: number
-  // Effort per message, and simple prompts on Haiku (both off by default).
   effortMode: 'off' | 'auto'
   judge: 'haiku' | 'jev'
   routeMode: 'off' | 'haiku'
-  // 'auto' (Claude Code's language setting, else English) or a language tag.
-  // A tag with no language file shows English; hooks/i18n decides.
   language: string
-  // Offer to save near the usage limit (the row under the band).
   usagePrompt: 'on' | 'off'
 }
 
-// The shape of a language tag (en, pt-BR, zh-Hans). Which tags exist is
-// known only once the language files load, so any well-formed tag is kept.
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/
 
 export function readLanguage(v: unknown) {
@@ -63,7 +52,7 @@ export const TICK_MS = 15_000
 export const HOLD_WINDOW_MS = 2 * 60 * 1000
 export const BANK_PENDING_MS = 10 * 60 * 1000
 export const AUTO_BANK_COOLDOWN_MS = 10 * 60 * 1000
-export const AUTO_IDLE_MS = 90 * 1000 // auto-save waits this long after the last turn
+export const AUTO_IDLE_MS = 90 * 1000
 export const FIVE_MIN = 5 * 60 * 1000
 export const ONE_HOUR = 60 * 60 * 1000
 export const BANK_MARK = '[savepoint save]'
@@ -119,7 +108,6 @@ export function baseName(path: string) {
   return path.split(/[\\/]/).pop() ?? path
 }
 
-// "D:/x" -> "D:/" (bare "D:" means the drive's current folder to git).
 export function parentDir(path: string) {
   const i = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   if (i <= 0) return null
@@ -137,24 +125,17 @@ export function ctxShare(meter: MeterState | null) {
   return null
 }
 
-// A last-reply time seeded from the transcript stays unconfirmed (seededAt)
-// until a real reply moves lastMainAt or the engine reports the TTL.
 export type CacheClock = CacheState & { seededAt?: number | null }
 export function isSeededClock(cache: CacheClock) {
   return cache.lastMainAt !== null && cache.seededAt != null && cache.seededAt === cache.lastMainAt && !cache.ttlFromEngine
 }
 
-// ms until the cache cools, for acting on it (saving, keep warm): an
-// unconfirmed seeded clock counts as cold (0), so nothing trusts a guess.
 export function cacheLeft(cache: CacheClock, at: number) {
   if (cache.lastMainAt === null) return null
   if (isSeededClock(cache)) return 0
   return (cache.ttlMs ?? ONE_HOUR) - (at - cache.lastMainAt)
 }
 
-// ms until the cache cools, for showing it (band, clock, drawer): an
-// unconfirmed seeded clock shows cold only when even a 1 h TTL has expired,
-// otherwise unknown (null).
 export function cacheShownLeft(cache: CacheClock, at: number) {
   if (cache.lastMainAt === null) return null
   if (isSeededClock(cache)) {
@@ -164,10 +145,6 @@ export function cacheShownLeft(cache: CacheClock, at: number) {
   return (cache.ttlMs ?? ONE_HOUR) - (at - cache.lastMainAt)
 }
 
-// Where saves go. auto: <project>/.claude/savepoints inside a project, or
-// ~/.claude/savepoints when the session has no project (its root is the home
-// folder, empty, or a desktop spare). Any other value: that folder, relative
-// to the project root unless absolute. Pure.
 export function saveFolder(setting: string, root: string, home: string) {
   const r = root.replace(/[\\/]+$/, '')
   const h = home.replace(/[\\/]+$/, '')
@@ -184,7 +161,6 @@ export function isBankFile(path: string, myReprime: string | null, reprimePath: 
   return /[\\/]\.claude[\\/]savepoints[\\/]/i.test(path) || (/\.md$/i.test(reprimePath) && baseName(path).toLowerCase() === baseName(reprimePath).toLowerCase())
 }
 
-// Edit times kept per kind since the last save; the count shows "99+" above it.
 export const EDITS_MAX = 99
 export function countText(n: number) {
   return n > EDITS_MAX ? `${EDITS_MAX}+` : String(n)
@@ -195,13 +171,8 @@ export function isBanked(bank: BankState) {
   return bank.lastBankAt !== null && bank.lastBankAt >= bank.lastEditAt
 }
 
-// Context growth since the last save that counts as unsaved work, for chats
-// that edit no files (writing, planning, research).
 export const CTX_GROWTH_MIN = 15_000
 
-// Unsaved for auto-save: files edited since the last save, nothing saved yet,
-// a save with no context reading, or the context grew by CTX_GROWTH_MIN
-// tokens since the last save. Pure.
 export function needsSave(bank: BankState, ctxTokens: number) {
   if (!isBanked(bank)) return true
   if (bank.lastBankAt === null || typeof bank.bankedCtx !== 'number') return true
@@ -212,7 +183,6 @@ export function isBankPending(bank: BankState, at: number) {
   return bank.bankPendingAt !== null && at - bank.bankPendingAt < BANK_PENDING_MS
 }
 
-// The /can-compact save row's status, as an id (save.ts words it).
 export type BankStatus = 'pending' | 'none' | 'saved' | 'unsaved'
 export function bankStatus(bank: BankState, at: number): BankStatus {
   if (isBankPending(bank, at)) return 'pending'
@@ -221,13 +191,12 @@ export function bankStatus(bank: BankState, at: number): BankStatus {
   return 'unsaved'
 }
 
-// The band's short form: "N edits since save" or "saved Xm ago".
 export function bandBankText(bank: BankState, at: number) {
   if (isBankPending(bank, at)) return 'saving…'
   if (!isBanked(bank)) {
     const n = (bank.edits ?? []).length
     const a = (bank.agentEdits ?? []).length
-    const t = n + a // the total leads; the agents' share follows
+    const t = n + a
     const own = n > 0 ? `${countText(t)} change${t === 1 ? '' : 's'}` : ''
     const agents = a > 0 ? (n > 0 ? `${countText(a)} by agents` : `${countText(a)} change${a === 1 ? '' : 's'} by agents`) : ''
     return own || agents ? `${[own, agents].filter(Boolean).join(' · ')} since save` : 'changes since save'
@@ -259,7 +228,6 @@ export function ttlOf(value: unknown) {
   return value === '1h' ? ONE_HOUR : value === '5m' ? FIVE_MIN : null
 }
 
-// The model's file output: strip a code fence and anything before the H1.
 export function fileBody(r: any) {
   let body = r?.isAnswered === true ? String(r.text ?? '').replace(/^```(?:markdown|md)?\n/, '').replace(/\n```\s*$/, '').trim() : ''
   const h1 = body.search(/^# /m)
@@ -267,10 +235,6 @@ export function fileBody(r: any) {
   return body
 }
 
-// A redraw asked for after the asking hook returned (a language switch that
-// lands later). On the desktop a redraw through that hook's $ paints nothing
-// (claude-code-mods desktop-field-notes, 2026-11-23), so the 1 s session
-// clock in register.tsx takes the flag and redraws with the session's $.
 let isRedrawDue = false
 export function redrawLater() {
   isRedrawDue = true

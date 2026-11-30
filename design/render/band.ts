@@ -14,12 +14,6 @@
  * limitations under the License.
  */
 
-// Composes the band as SVG, the way hooks/band.tsx lays it out, into design/boards/.
-// usage: node --import ./design/render/reg.mjs design/render/band.ts
-//
-// band.tsx is JSX on the desktop's native layout, so it cannot run here. Its
-// pure helpers come from hooks/band-pure.ts, the words, tones, art, icons and
-// usage row from the real modules. Boards use a fixed clock (NOW).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { DEFAULT_OPTIONS } from '../../plugin/hooks/core.ts'
 import { classify, compose, framed, rimSvg } from '../../plugin/hooks/art.ts'
@@ -36,16 +30,13 @@ const OUT = new URL('../boards/', import.meta.url)
 mkdirSync(OUT, { recursive: true })
 const SURF: Record<Sch, string> = { dark: '#1c1d21', light: '#fcfcfd' }
 const FONT = `'Segoe UI', 'Segoe UI Variable', system-ui, sans-serif`
-const TXT = 12.5 // band.tsx measures every line at 12.5
+const TXT = 12.5
 const AURA_H = 64
-const CHROME = 24 // BAND_CHROME_PX: border and vertical padding of the open band
-const PAD_X = 8 // paddingX={1}: 1 px border + 8 px padding each side (menuWidthPx)
+const CHROME = 24
+const PAD_X = 8
 const NOW = new Date(2026, 10, 24, 16, 0).getTime()
 const RESETS = new Date(2026, 10, 24, 16, 40).getTime()
 
-
-// Sample snapshots, shared with the width harness (plugin/tests/fixtures/samples.ts):
-// the guide's numbers, one per COPY row.
 const BASE: Snapshot = bandBase(NOW)
 const ROWS = bandRows(NOW)
 
@@ -59,7 +50,6 @@ function artFile(name: string): string | null {
   return fileCache.get(name) ?? null
 }
 
-// Ids inside each embedded picture get a prefix, so many pictures share one file.
 let uid = 0
 function scoped(svg: string, x: number, y: number) {
   const p = `b${uid++}-`
@@ -74,7 +64,7 @@ const missing = new Set<string>()
 type Band = { w: number; h: number; body: string; id: string; lines: number; short: boolean }
 
 function band(id: string, state: StateKey, snap: Snapshot, sch: Sch, W: number, usage: 80 | 95 | null = null): Band {
-  const bodyCols = (W - 6) / CELL // menuWidthPx: inner = cols x 7.5 - 12, outer = inner + 18
+  const bodyCols = (W - 6) / CELL
   const inner = W - 2 - 2 * PAD_X
   const t = tone(state, sch)
   const p = palette(sch)
@@ -92,9 +82,7 @@ function band(id: string, state: StateKey, snap: Snapshot, sch: Sch, W: number, 
   const uH = usage ? USAGE_ROW_H : 0
   const H = rowH + uH + CHROME
   const parts: string[] = []
-  // Frame: round border in the state edge over the state background.
   parts.push(`<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="8" fill="${t.bg}" stroke="${t.edge}"/>`)
-  // Aura: full band height, right edge stops at the button column less the bleed.
   const actionCols = colCols
   const bleed = Math.max(0, actionCols - 2)
   const cols = Math.max(40, bodyCols)
@@ -111,7 +99,6 @@ function band(id: string, state: StateKey, snap: Snapshot, sch: Sch, W: number, 
   const auraX = Math.round(boxRight - auraW)
   const auraY = isInRow ? 12 : 1
   if (art || rim) parts.push(`<g clip-path="url(#clip)">${scoped(compose(null, art ?? '', auraW, auraH, false, sch, 0, fade, rim), auraX, auraY)}</g>`)
-  // Main row: text column, gap of one cell, the button column.
   const x0 = 1 + PAD_X
   const textW0 = inner - colCols * CELL - CELL
   const nText = 1 + lines.length
@@ -131,9 +118,7 @@ function band(id: string, state: StateKey, snap: Snapshot, sch: Sch, W: number, 
     const color = ln.kind === 'verdict' && !isReadyVerdict(verdict) ? t.text : t.dim
     parts.push(txt(x0 + 3 * CELL, i + 1, fit(ln.text, textW0 - 3 * CELL, TXT), color))
   })
-  // Buttons: the strip, colCols cells wide, at the right of the row.
   parts.push(scoped(bandStrip(btns, colCols * CELL, rowH, sch, null).svg, Number((W - 1 - PAD_X - colCols * CELL).toFixed(1)), 12))
-  // Usage row under the main row, at the band's inner width.
   if (usage) {
     const ur = usageScene(inner, sch, usage, false, true, RESETS, NOW)
     parts.push(scoped(ur.svg, x0, 12 + rowH))
@@ -168,7 +153,6 @@ for (const sch of ['dark', 'light'] as Sch[]) {
     for (const W of [820, 575]) {
       try {
         const b = band(id, state, snap, sch, W, usage)
-        // Ids are scoped per picture, but the frame's own defs repeat: nest each board.
         writeFileSync(new URL(`band-${id}-${sch}-${W}.svg`, OUT), svgDoc(W + 32, b.h + 32, sch, `<g transform="translate(16 16)">${wrap(b)}</g>`))
         done.push(`band-${id}-${sch}-${W}`)
         if (sch === 'dark') report.push(`${id} ${W}: ${b.lines + 1} lines${b.short ? ', short forms' : ''}`)
@@ -185,15 +169,10 @@ for (const sch of ['dark', 'light'] as Sch[]) {
   writeFileSync(new URL(`band-sheet-${sch}.svg`, OUT), svgDoc(820 + 575 + 24 + 32, y, sch, sheet.join('')))
   done.push(`band-sheet-${sch}`)
 }
-// Keep warm holding between pings: under Unsaved (the warm rim and the fact)
-// and as Warming. Drawn after the sheets, so the boards above keep their ids.
 const KEPT: [string, StateKey, Snapshot][] = [
   ['unsaved-kept-warm', 'unsaved', { ...BASE, edits: 3, uncommitted: 0, keptWarm: '3h' }],
   ['warming-between-pings', 'warming', { ...BASE, edits: 0, agentEdits: 0, cacheLeft: 30 * 60_000, keptWarm: '3h' }],
 ]
-// Working (Shimmer C, one art for every count; band-working and
-// band-working-finished come from the samples): the cooling fact, and the
-// work as a fact under Unsaved and Save due (Unsaved wins).
 const calmW: Partial<Snapshot> = { edits: 0, agentEdits: 0, uncommitted: 0, restoredFile: 'save.md' }
 KEPT.push(
   ['working-cooling', 'working', { ...BASE, ...calmW, background: { n: 2, finished: 0 }, cacheLeft: 4 * 60_000 }],

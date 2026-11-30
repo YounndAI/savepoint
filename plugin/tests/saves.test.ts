@@ -74,7 +74,6 @@ test('saves helpers: the list view pages the matches, groups by day, clamps the 
   expect(day.isFiltered).toBe(true)
   expect(day.days.get('2026-11-23')).toEqual({ n: 2, bytes: 9000, sessions: ['58852124', '3ddd5926'] })
   expect(savesListView(ROWS, { ...SAVES_QUERY, sort: 'largest' }, 5).isByDay).toBe(false)
-  // Tag counts follow the other filters (day, find), not the tags themselves.
   expect(savesListView(ROWS, { ...SAVES_QUERY, tags: ['band'] }, 5).tags.find(([t]) => t === 'handoff')).toEqual(['handoff', 20])
   expect(savesListView(ROWS, { ...SAVES_QUERY, find: 'band art' }, 5).tags.find(([t]) => t === 'handoff')).toBeUndefined()
 })

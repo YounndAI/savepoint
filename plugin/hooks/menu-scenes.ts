@@ -14,13 +14,6 @@
  * limitations under the License.
  */
 
-// The Menu views as pictures. Each view is a pure function of plain data
-// (and the previous picture's data) to a Scene. Loops only for busy and due;
-// one-shot motion stays off because the desktop restarts it on redraw.
-// Region ids are the ones menuPress() handles, plus `set:<field>:<value>`,
-// `toggle:<field>`, `note-write`, `toggle-paused`, `hide-band`, `undo`,
-// `notesfile`, `notes-newer`, `notes-older`.
-
 import { cacheHueOf, threadArtBody, type ThreadKind } from './art'
 import { CHOICES, RECOMMENDED, topicOf, whyText, type ChoiceId, type Conflict } from './settle'
 import { hideTip, PARTS, type PartId } from './export'
@@ -28,7 +21,6 @@ import { CELL, fit, palette, ROW, Scene, textW, wrapLines } from './svg-kit'
 import { clock as hhmm, count, date, decimal, percent, snapshot, t, tr, ts, type MessageRef } from './i18n/index'
 import { isDoneFlash, isSameFlash, type FlashKind } from './flash'
 import { keptWarmShort, keptWarmWords } from './state'
-// Rebuilt on each call, so a language switch reaches the next draw.
 export const SCOPES_OF = (): [string, string][] => [['project', t('drawer.scope.project')], ['all', t('drawer.scope.all')]]
 export const NOTES_PER_PAGE = 3
 
@@ -43,47 +35,39 @@ export type MenuData = {
   saves: { rows: MenuSave[]; count: number; bytes: number; page: number; pages: number; scope: 'project' | 'all'; isUnreadable?: boolean } | null
   notes: MenuNote[] | null
   notesPage?: number
-  width: number // px
+  width: number
   scheme: 'dark' | 'light'
   stateTag: string
-  stateKey?: string // the band's state (save-due breathes on Save now)
+  stateKey?: string
   version: string
   now: number
-  isNoteWriting?: boolean // the prompt box holds "/save-note " for a new note
+  isNoteWriting?: boolean
   undo?: { kind: 'setting' | 'note'; label: string; at?: number } | null
-  logo?: string // the brand logo for this scheme (assets/brand), when found
-  isPaused?: boolean // the automatic work is switched off (footer or drawer)
-  armSecs?: number // the press-twice window, in seconds (model.ts HOP_ARM_MS)
-  cache?: MenuCache | null // the cache clock; null or absent: not known yet
-  isCompact?: boolean // the short-window drawer
-  conflicts?: number // open [conflict] questions in the current save
+  logo?: string
+  isPaused?: boolean
+  armSecs?: number
+  cache?: MenuCache | null
+  isCompact?: boolean
+  conflicts?: number
   settle?: SettleView | null
   exportView?: ExportView | null
-  isDock?: boolean // drawn in the settings dock (Export and Settle live there)
+  isDock?: boolean
 }
 
-// The Settle card's data (settle.ts state).
 export type SettleView = { list: Conflict[]; index: number; pick: ChoiceId; flash: string | null; isLoaded: boolean; isExample?: boolean }
-// The Export card's data (export.ts state, built).
 export type ExportView = { on: Record<PartId, boolean>; isHiding: boolean; summary: string; title: string; preview: string[]; hidden: PartId[]; foot: string; flash: { id: string; label: string; kind?: FlashKind } | null; isEmpty: boolean; which?: string | null }
 
-// The cache clock (model.ts CacheView): whole minutes, never money.
 export type MenuCache = { temp: 'warm' | 'cooling' | 'cold' | null; left: number | null; ttl: number | null; isWarming: boolean; coolsAt: number | null; isForkable: boolean; lastReplyAt?: number | null; isShortChat?: boolean }
 
-// The band rim's colour (art.ts CACHE_HUE), never the accent; unknown is the
-// quiet text colour.
 export function cacheHue(temp: MenuCache['temp'], scheme: 'dark' | 'light', p: { t3: string }) {
   return temp === null ? p.t3 : cacheHueOf(temp, scheme)
 }
 
-// 0 to 1.
 export function cacheShare(c: MenuCache | null | undefined) {
   if (!c || c.left === null || c.left <= 0) return 0
   return Math.min(1, c.left / (c.ttl ?? 3_600_000))
 }
 
-// The arc is a path: a dashed, rotated circle does not draw in image mode on
-// desktop. `breath` is the cooling loop's style attribute, or '' for still.
 export function ringSvg(cx: number, cy: number, r: number, sw: number, c: MenuCache | null | undefined, color: string, track: string, breath: string | null = null) {
   const out: string[] = []
   const temp = c?.temp ?? null
@@ -101,15 +85,11 @@ export function ringSvg(cx: number, cy: number, r: number, sw: number, c: MenuCa
   return out.join('')
 }
 
-// Whole minutes left, at least 1.
 export function cacheMins(c: MenuCache) {
   const m = Math.max(1, Math.ceil((c.left ?? 0) / 60_000))
   return m
 }
 
-// Must match save.ts: it reads the cache with 2 min or more left and a chat
-// that is not short; a short chat, or a colder or unknown cache, goes to the
-// save model.
 export type SaveHintId = 'writes' | 'warm' | 'haiku' | 'sonnet'
 export function saveHintId(c: MenuCache | null | undefined, saveModel: string): SaveHintId {
   if (!c || c.temp === null) return 'writes'
@@ -123,13 +103,10 @@ export function saveHint(c: MenuCache | null | undefined, saveModel: string) {
   return t('drawer.saveHint.by', { model: id === 'haiku' ? HAIKU : SONNET })
 }
 
-// Model and product names stay as they are in every language.
 const HAIKU = 'Haiku'
 const SONNET = 'Sonnet'
 const JEV = 'Jev'
 type SegDef = { label: string; hint: string; options: [string, string][]; isNumber?: boolean; tint: 'b' | 'g' | 'a' | 'r'; icon: string }
-// A setting's words are read when drawn (getters), so a live language switch
-// reaches every surface that reads segOf: the drawer, the dock, onboarding.
 function seg(label: () => string, hint: () => string, options: () => [string, string][], o: { isNumber?: boolean; tint: SegDef['tint']; icon: string }): SegDef {
   const d = { get label() { return label() }, get hint() { return hint() }, get options() { return options() }, tint: o.tint, icon: o.icon } as SegDef
   if (o.isNumber) d.isNumber = true
@@ -156,7 +133,6 @@ export const SEGMENTS: Record<string, SegDef> = {
   motion: seg(() => t('opt.motion.label'), () => t('opt.motion.hint'), onOff, { tint: 'a', icon: 'wand' }),
 }
 
-// segOf is the one lookup for apply, toggle and Undo.
 export type BandOpts = { bandDetail?: string; bandVerdict?: string; bandUncommitted?: string; bandArt?: string; appearance?: string }
 type Seg = (typeof SEGMENTS)[string]
 export const BAND_SEGMENTS: Record<string, Seg> = {
@@ -169,10 +145,7 @@ export const BAND_SEGMENTS: Record<string, Seg> = {
 export function segOf(field: string): Seg | undefined {
   return BAND_SEGMENTS[field] ?? SEGMENTS[field]
 }
-// Tooltips, each from longest to shortest: the first that fits is shown.
-// A full wording and its short form, once when they are the same.
 const both = (full: string, short: string) => (full === short ? [full] : [full, short])
-// Getters: each read gives the shown language's words.
 export const DRAWER_TIPS: Record<string, string[]> = {
   get save() { return [t('drawer.tip.save')] },
   get note() { return both(t('drawer.tip.note'), ts('drawer.tip.note')) },
@@ -211,8 +184,6 @@ export const DRAWER_TIPS: Record<string, string[]> = {
   get 'export-file'() { return both(t('drawer.tip.exportFile'), ts('drawer.tip.exportFile')) },
 }
 
-// Pure: the tooltip for a control, the longest that fits `maxW` px, or ''.
-// `saveHint`: the live line's id for Save now (saveHintId), added when it fits.
 export function drawerTip(id: string | null, o: { continueBy?: string; hopContinue?: string; isPaused?: boolean; saveHint?: string }, maxW: number) {
   if (!id) return ''
   if (id === 'save' && o.saveHint) {
@@ -238,7 +209,6 @@ export function when(ms: number, now: number) {
   if (hours < 24) return t('drawer.when.hours', { n: hours })
   const days = Math.floor(hours / 24)
   if (days < 7) return t('drawer.when.days', { n: days })
-  // English keeps its ISO day; other languages their own short date.
   return isEnglish() ? new Date(ms).toISOString().slice(0, 10) : date(ms, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
@@ -255,52 +225,36 @@ function scene(d: MenuData, h: number, prev: MenuData | null) {
   return s
 }
 
-// ---- The drawer ----
-// Fixed text is never cut: a line that does not fit takes a shorter wording
-// or wraps; only a save title too long for a whole tile is cut.
-
-// A drawer card lets the band's state tint show through (cardA, cardEA).
 const glassAttrs = (s: Scene) => ` fill-opacity="${s.p.cardA}" stroke-opacity="${s.p.cardEA}"`
 
 function box(s: Scene, x: number, y: number, w: number, h: number, r = 12, fill?: string, isGlass = false) {
   s.parts.push(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="${r}" fill="${fill ?? s.p.pan}" stroke="${fill ? 'none' : s.p.panE}"${isGlass ? glassAttrs(s) : ''}></rect>`)
 }
 
-// Text placed by its baseline.
 function at(s: Scene, x: number, base: number, str: string, o: { size?: number; bold?: boolean; color?: string; anchor?: 'start' | 'middle' | 'end'; caps?: boolean; maxW?: number; slot?: number; isButton?: boolean } = {}) {
   const size = o.size ?? 12
   return s.text(x, base - 10 - size * 0.36, 20, str, o)
 }
 
-// The first wording that fits `maxW` px, else the last one whole. A caller
-// whose line must not run into the switch or icon beside it passes the same
-// room as the text's maxW, so a language whose shortest wording is still too
-// long is cut there with an ellipsis (callers that wrap, and lines English
-// already fills, do not).
 export function firstFit(options: string[], maxW: number, size = 11.5, bold = false) {
   return options.find(t => textW(t, size, bold) <= maxW) ?? options[options.length - 1] ?? ''
 }
 
-// At most `max` lines; the last is cut with an ellipsis only past that cap.
 export function wrapTo(text: string, maxW: number, size = 12, bold = false, max = Infinity) {
   const lines = wrapLines(text, bold ? maxW / 1.06 : maxW, size)
   if (lines.length <= max) return lines
   const kept = lines.slice(0, max)
-  // Every dropped line joins the last one, so a cut always shows its ellipsis.
   kept[max - 1] = fit(`${kept[max - 1]} ${lines.slice(max).join(' ')}`, maxW, size, bold)
   return kept
 }
 
-// English keeps its fixed short names; other languages take Intl's.
 const isEnglish = () => snapshot().tag === 'en'
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-// The day and month ("23 Nov"); a whole Intl date in other languages.
 export function dayMonth(ms: number) {
   const a = new Date(ms)
   return isEnglish() ? `${a.getDate()} ${MONTHS[a.getMonth()]}` : date(ms, { day: 'numeric', month: 'short' })
 }
-// 14:49 today, the weekday this week, else the day and month.
 export function clock(ms: number, now: number) {
   const a = new Date(ms)
   const b = new Date(now)
@@ -310,19 +264,14 @@ export function clock(ms: number, now: number) {
   return dayMonth(ms)
 }
 
-// Settings says only the cache and keep warm; the save point and the paused
-// state belong to the Automatic saving card.
-// The keep-warm facts, one phrase each, shared by the drawer and the Requests page.
 export function coolsWords(c: MenuCache | null | undefined): string | null {
   if (!c || c.temp === null) return null
   return c.temp === 'cold' ? t('drawer.cold') : t('drawer.coolsIn', { n: cacheMins(c) })
 }
-// The keep-warm span sentences live in state.ts (the band says them too).
 export { keptWarmShort, keptWarmWords }
 
 function autoWords(d: MenuData): { line: string; word: string } {
   const o = d.opts
-  // English shows the save point as set (75.5 stays 75.5%); others round.
   const pct = isEnglish() ? `${o.autoBankAt}%` : percent(o.autoBankAt)
   if (d.isPaused === true) return { line: t('drawer.paused.line'), word: t('drawer.paused') }
   if (o.bankMode === 'remind') return { line: t('drawer.auto.remind', { pct }), word: ts('drawer.auto.remind', { pct }) }
@@ -349,9 +298,7 @@ type ActLook = { kind: 'primary' | 'plain' | 'busy' | 'ok' | 'armed' | 'note'; l
 function actLook(d: MenuData, a: Act): ActLook {
   const fl = d.flash?.id === a.id ? d.flash : null
   if (fl === null) return { kind: a.id === 'save' ? 'primary' : 'plain', label: null }
-  // By the flash's kind, never its words.
   const f = fl.label
-  // The flash's own short form, for the narrow tiles.
   const short = fl.msg ? tr(fl.msg, true) : f
   if (fl.kind === 'armed') return { kind: 'armed', label: f, short }
   if (isDoneFlash(fl)) return { kind: 'ok', label: f, short }
@@ -377,7 +324,6 @@ function actGlyph(s: Scene, d: MenuData, prev: MenuData | null, a: Act, k: ActLo
   s.icon(a.icon, x, y, 16, color)
 }
 
-// Save due: a soft amber breath around Save now (the one loop that asks).
 function dueBreath(s: Scene, x: number, y: number, w: number, h: number, r: number) {
   const breath = s.loop('0%,100%{opacity:0.15}50%{opacity:0.8}', 2400)
   s.parts.push(`<rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="${r + 2}" fill="none" stroke="${s.p.tint.a[1]}" stroke-width="1.5"${breath || ' opacity="0.6"'}></rect>`)
@@ -395,22 +341,16 @@ function hintText(s: Scene, x: number, base: number, str: string, ink: ReturnTyp
   if (ink.hintOp < 1) s.parts.push('</g>')
 }
 
-// Wide drawer columns: actions | Settings and the switch | saves.
 const SET_W = 192
 const SAVES_W = 185
 const GAP = 8
-const LABEL_X = 34 // label start inside an action row
-// A long continue label takes its short form before the drawer gives up its
-// wide layout.
+const LABEL_X = 34
 function wideFit(d: MenuData, w: number) {
   const acts = drawerActs(d)
   const colA = w - SET_W - SAVES_W - GAP * 2
-  // The wide rows draw only their label; the armed row draws "Press again to
-  // confirm" and its window at the row's right end.
   const armW = LABEL_X + textW(t('drawer.armed'), 12, true) + 16 + textW(t('drawer.armWithin', { secs: d.armSecs ?? 20 }), 11.5) + 8
   const fits = (labels: string[]) => {
     const labelW = Math.max(...labels.map(l => textW(l, 12, true)), textW(t('drawer.act.clear'), 12, true))
-    // row = 8 inset + the widest content + 8 inset
     return { isWide: colA >= 8 + Math.max(LABEL_X + labelW + 10, armW) + 8, hintX: LABEL_X + Math.ceil(labelW) + 16 }
   }
   const full = fits(acts.map(a => a.label))
@@ -418,20 +358,14 @@ function wideFit(d: MenuData, w: number) {
   return { ...fits(acts.map(a => (a.id === 'hop' ? a.short : a.label))), colA, isShortHop: true }
 }
 
-// Exported for tests: the narrowest picture width that keeps three columns.
 export function wideCutoff(d: MenuData) {
   for (let w = 300; w < 2000; w++) if (wideFit({ ...d, width: w - 2 * CARDS_SIDE_INSET }, w - 2 * CARDS_SIDE_INSET).isWide) return w
   return Infinity
 }
 
-// 8 rows; the compact drawer (short windows) packs the same tiles into 7.
 export const DRAWER_H = 160
 export const DRAWER_H_COMPACT = 140
-// Without a top gap the desktop draws the drawer flush under the row's text.
 export const DRAWER_TOP = 6
-// The band frame insets the picture about 8 px at the sides and 13 px below,
-// so the cards sit flush at the bottom and 5 px in at the sides: about 13 px
-// on all three. The top gap takes what is left.
 export const CARDS_SIDE_INSET = 5
 export const drawerTopFor = (d: MenuData, contentH: number) => (d.isCompact ? DRAWER_H_COMPACT : DRAWER_H) - contentH
 const geom = (d: MenuData) => d.isCompact
@@ -440,8 +374,6 @@ const geom = (d: MenuData) => d.isCompact
 
 export function drawerScene(d: MenuData, prev: MenuData | null) {
   const I = CARDS_SIDE_INSET
-  // Lay the cards out on the inner width, then shift them, their click
-  // regions and their hover boxes in by the side inset.
   const di = { ...d, width: d.width - 2 * I }
   const s = scene(di, d.isCompact ? DRAWER_H_COMPACT : DRAWER_H, prev)
   const f = wideFit(di, di.width)
@@ -459,9 +391,9 @@ function drawerWide(s: Scene, d: MenuData, prev: MenuData | null, colA: number, 
   const W = d.width
   const arm = t('drawer.armWithin', { secs: d.armSecs ?? 20 })
   const g = geom(d)
-  const H = 16 + 3 * g.pitch + g.row // 140, compact 124: every column ends here
+  const H = 16 + 3 * g.pitch + g.row
   const T = drawerTopFor(d, H)
-  const dy = (g.row - 28) / 2 // compact rows: text 2 px higher
+  const dy = (g.row - 28) / 2
   box(s, 0, T, colA, H, 12, undefined, true)
   drawerActs(d).forEach((a, i) => {
     const x = 8
@@ -484,15 +416,13 @@ function drawerWide(s: Scene, d: MenuData, prev: MenuData | null, colA: number, 
   })
   const X = colA + GAP
   const isPaused = d.isPaused === true
-  const SH = H - 60 // 80, compact 64; the switch below keeps its 52
-  const sy = d.isCompact ? -4 : 0 // compact: the header 4 px up, the lines 12 up
-  const ly = d.isCompact ? -6 : 0 // compact: one summary line (the second, keep warm, is in Settings)
+  const SH = H - 60
+  const sy = d.isCompact ? -4 : 0
+  const ly = d.isCompact ? -6 : 0
   box(s, X, T, SET_W, SH, 12, undefined, true)
   s.tile(X + 12, T + 12 + sy, 'b', 'sliders')
   at(s, X + 44, T + 29 + sy, t('drawer.settings'), { size: 12.5, bold: true })
   s.icon('right', X + SET_W - 28, T + 16 + sy, 16, p.t3)
-  // Line 1: the ring and when the cache cools; line 2: how long keep warm
-  // holds it. Compact keeps one line: the clock when known.
   const cl = coolsWords(d.cache)
   const kw = keptWarmWords(d.opts.keepWarm)
   if (cl) {
@@ -505,7 +435,6 @@ function drawerWide(s: Scene, d: MenuData, prev: MenuData | null, colA: number, 
   s.hit('settings', X, T, SET_W, SH, { x: X, y: T, w: SET_W, h: SH, r: 12 })
   const ay = T + SH + 8
   box(s, X, ay, SET_W, 52, 12, undefined, true)
-  // The title stops 8 px before the switch.
   at(s, X + 12, ay + 19, firstFit(isPaused ? [t('drawer.paused'), ts('drawer.paused')] : [t('drawer.auto'), ts('drawer.auto')], SET_W - 12 - 42 - 8 - 12, 12.5, true), { size: 12.5, bold: true, color: p.t1, maxW: SET_W - 12 - 42 - 8 - 12 })
   autoSwitch(s, X + SET_W - 12 - 42, ay + 6, !isPaused)
   at(s, X + 12, ay + 40, firstFit(isPaused ? [t('drawer.paused.line'), t('drawer.paused.short')] : [autoWords(d).line, autoWords(d).word], SET_W - 24), { size: 11.5, color: p.t2, maxW: SET_W - 24 })
@@ -532,12 +461,8 @@ function drawerNarrow(s: Scene, d: MenuData, prev: MenuData | null) {
     actSurface(s, x, y, tw, ah, 10, ink, true)
     actGlyph(s, d, prev, a, look.kind, x + 12, y + 12 + dy, ink.ink)
     const room = tw - 36 - 8
-    // A flash never falls back to the action's own label: its full form,
-    // its short form, else the short form over two lines.
     const label = look.kind === 'armed' ? ts('drawer.armed') : look.label !== null ? firstFit([look.label, look.short ?? look.label], room, 12, true) : firstFit([a.short], room, 12, true)
     const flashLines = look.label !== null && look.kind !== 'armed' && textW(label, 12, true) > room ? wrapTo(label, room, 11.5, true, 2) : null
-    // The row's description is its hover tip (band text line); only the
-    // second-press warning is drawn under the label.
     const isArm = look.kind === 'armed'
     if (flashLines) flashLines.forEach((ln, j) => at(s, x + 36, y + Math.round(ah / 2) + 4 - (flashLines.length - 1) * 7 + j * 14 + dy, ln, { size: 11.5, bold: true, color: ink.label, slot: room, isButton: true }))
     else at(s, x + 36, y + (isArm ? 17 : Math.round(ah / 2) + 4) + dy, label, { bold: true, color: ink.label, slot: room, isButton: true })
@@ -551,7 +476,6 @@ function drawerNarrow(s: Scene, d: MenuData, prev: MenuData | null) {
   const sv = d.saves
   const newest = sv?.rows[0] ? clock(sv.rows[0].mtimeMs, d.now) : ''
   summaryTile(s, 'saves', 0, y, sw, 'history', t('drawer.saves'), sv?.isUnreadable ? [t('drawer.saves.unreadable'), ts('drawer.saves.unreadable')] : sv ? (sv.count === 0 ? [t('drawer.saves.none')] : [t('drawer.saves.countNewest', { n: sv.count, newest }), t('drawer.saves.count', { n: sv.count }), count(sv.count)]) : [t('drawer.saves.open')], false, null, sh, (d.conflicts ?? 0) > 0 ? 56 : 30)
-  // Share, and Settle when a conflict waits, at the tile's lower right.
   const iy = y + sh - 27
   smallIcon(s, 'export', sw - 4 - 24, iy, 'send', null)
   if ((d.conflicts ?? 0) > 0) smallIcon(s, 'settle', sw - 4 - 50, iy, 'scale', s.p.tint.a)
@@ -563,15 +487,12 @@ function drawerNarrow(s: Scene, d: MenuData, prev: MenuData | null) {
   const ax = W - aw
   const sd = (sh - 48) / 2
   box(s, ax, y, aw, sh, 10, undefined, true)
-  // This card owns the save point and the paused state, said once.
   at(s, ax + 10, y + 19 + sd, firstFit(isPaused ? [t('drawer.paused'), ts('drawer.paused')] : [t('drawer.auto'), ts('drawer.auto')], aw - 20, 12, true), { bold: true, color: p.t1, maxW: aw - 20 })
   autoSwitch(s, ax + 10, y + 23 + sd, !isPaused)
-  // The wording is picked 8 px short of the edge; one still too long is cut 2 px short.
   at(s, ax + 60, y + 39 + sd, firstFit(isPaused ? [t('drawer.paused.line'), t('drawer.paused.short')] : [autoWords(d).line, autoWords(d).word], aw - 68), { size: 11.5, color: p.t2, maxW: aw - 62 })
   s.hit('toggle-paused', ax, y, aw, sh, { x: ax, y, w: aw, h: sh, r: 10 })
 }
 
-// `clock` adds a small cache clock before the line.
 function summaryTile(s: Scene, id: string, x: number, y: number, w: number, icon: string, title: string, lines: string[], isStrong: boolean, clock: MenuData | null = null, h = 48, endW = 0) {
   const p = s.p
   const dy = (h - 48) / 2
@@ -585,7 +506,6 @@ function summaryTile(s: Scene, id: string, x: number, y: number, w: number, icon
   s.hit(id, x, y, w - endW, h, { x, y, w, h, r: 10 })
 }
 
-// Null when the cache is not known yet.
 export function cacheLine(d: MenuData, maxW: number): string | null {
   const c = d.cache
   if (!c || c.temp === null) return null
@@ -604,8 +524,6 @@ function clockGlyph(s: Scene, d: MenuData, cx: number, cy: number, r: number) {
   s.parts.push(ringSvg(cx, cy, r, 2, c, color, s.p.ctlE, breath))
 }
 
-// The kit switch (Scene.toggle) drawn without its own press target: the
-// whole Automatic saving tile is the target.
 function autoSwitch(s: Scene, x: number, y: number, isOn: boolean) {
   const n = s.regions.length
   const v = s.vis['toggle-paused']
@@ -614,14 +532,11 @@ function autoSwitch(s: Scene, x: number, y: number, isOn: boolean) {
   if (v) s.vis['toggle-paused'] = v
 }
 
-// Rows that do not fit are left to All saves.
 function savesTile(s: Scene, d: MenuData, x: number, y: number, w: number, h: number) {
   const p = s.p
   const sv = d.saves
   box(s, x, y, w, h, 12, undefined, true)
   const n = d.conflicts ?? 0
-  // The caption keeps its whole word: when it does not fit beside "All 12",
-  // All drops its count, then its word (the chevron stays, its tip names it).
   const allW = (label: string | null) => (label === null ? 28 : Math.ceil(textW(label, 12) + 12 + 26))
   const capRoom = (label: string | null) => x + w - 8 - allW(label) - 4 - 28 - 4 - (x + 12)
   const fitsCaps = (c: string, room: number) => textW(c.toUpperCase(), 10.5, true) + 0.8 * [...c].length <= room
@@ -629,10 +544,8 @@ function savesTile(s: Scene, d: MenuData, x: number, y: number, w: number, h: nu
   const allLabel = n > 0 ? allLabels[0]! : allLabels.find(l => fitsCaps(t('drawer.saves'), capRoom(l)) || fitsCaps(ts('drawer.saves'), capRoom(l))) ?? null
   const aw = allW(allLabel)
   quiet(s, 'all', x + w - 8 - aw, y + 2, aw, allLabel, 'right', true)
-  // Share: an icon button beside All (its words are the tooltip).
   const ex = x + w - 8 - aw - 4 - 28
   quiet(s, 'export', ex, y + 2, 28, null, 'send')
-  // Open conflicts take the caption's place: amber, the one thing that waits.
   if (n > 0) {
     const room = ex - 4 - (x + 6) - 30
     const label = firstFit([t('drawer.settleN', { n }), ts('drawer.settleN', { n }), count(n)], room, 12, true)
@@ -642,7 +555,6 @@ function savesTile(s: Scene, d: MenuData, x: number, y: number, w: number, h: nu
     at(s, x + 36, y + 20, label, { bold: true, color: p.tint.a[1], slot: ex - 4 - (x + 36) - 10, isButton: true })
     s.hit('settle', x + 6, y + 2, bw, 28, { x: x + 6, y: y + 4, w: bw, h: 24, r: 8 })
   } else {
-    // The caption stops 4 px before Share; letter spacing adds about 0.8 px a letter.
     const room = ex - 4 - (x + 12)
     const cap = [t('drawer.saves'), ts('drawer.saves')].find(c => fitsCaps(c, room)) ?? ts('drawer.saves')
     at(s, x + 12, y + 20, cap, { size: 10.5, bold: true, color: p.t3, caps: true, maxW: room - 0.8 * [...cap].length })
@@ -672,14 +584,12 @@ function savesTile(s: Scene, d: MenuData, x: number, y: number, w: number, h: nu
   })
 }
 
-// A 24 px icon button; `tint` fills it (amber: something waits).
 function smallIcon(s: Scene, id: string, x: number, y: number, icon: string, tint: [string, string] | null) {
   if (tint) s.parts.push(`<rect x="${x}" y="${y}" width="24" height="24" rx="7" fill="${tint[0]}"></rect>`)
   s.icon(icon, x + 5, y + 5, 14, tint ? tint[1] : s.p.t2)
   s.hit(id, x, y, 24, 24, { x, y, w: 24, h: 24, r: 7 })
 }
 
-// No surface until hover.
 function quiet(s: Scene, id: string, x: number, y: number, w: number, label: string | null, icon: string, isIconRight = false) {
   const p = s.p
   if (label === null) s.icon(icon, x + (w - 16) / 2, y + 6, 16, p.t2)
@@ -694,10 +604,6 @@ function quiet(s: Scene, id: string, x: number, y: number, w: number, label: str
   return w
 }
 
-// ---- Section views: Notes, Saves, All saves (they take the band over) ----
-
-// Back, the title, its meta line (wrapped under the title when it does not
-// fit next to it), and the right-hand control. Returns the header height.
 function viewHead(s: Scene, d: MenuData, prev: MenuData | null, title: string, meta: string, right: ((s: Scene) => number) | null) {
   const p = s.p
   s.iconButton('back', 0, 0, 32, 'left')
@@ -711,14 +617,11 @@ function viewHead(s: Scene, d: MenuData, prev: MenuData | null, title: string, m
     at(s, mx, 21, meta, { size: 11.5, color: p.t2 })
     return 32
   }
-  // Too long beside the title: the meta takes its own lines under it.
   const lines = wrapTo(meta, d.width - 38, 11.5)
   lines.forEach((ln, i) => at(s, 38, 44 + i * 16, ln, { size: 11.5, color: p.t2 }))
   return 32 + lines.length * 16 + 2
 }
 
-// A save list row's Open (or its confirmation), right-aligned at `xEnd`.
-// The label starts 30 px in and keeps 12 px to the right edge; English keeps 72.
 const openW = () => Math.max(72, Math.ceil(30 + textW(t('drawer.open'), 12) + 12))
 function openBtn(s: Scene, d: MenuData, prev: MenuData | null, id: string, xEnd: number, y: number) {
   const p = s.p
@@ -736,10 +639,8 @@ function openBtn(s: Scene, d: MenuData, prev: MenuData | null, id: string, xEnd:
   return w
 }
 
-// The widest an Open slot gets (its confirmations), so titles never reflow.
 const openMax = () => Math.ceil(textW(t('flash.couldNotOpen'), 12) + 40)
 
-// Under 560 px two lines, else one line with columns; titles wrap, never cut.
 export function saveRowLayout(r: MenuSave, width: number, withProject: boolean, isFirst: boolean, now: number) {
   const isNarrow = width < 560
   const openX = width - 8 - openW()
@@ -782,7 +683,6 @@ function saveRows(s: Scene, d: MenuData, prev: MenuData | null, top: number, row
   return y + 4
 }
 
-// A segmented control with equal parts; the picked part in the accent fill.
 function scopeSeg(s: Scene, x: number, y: number, w: number, current: string) {
   const p = s.p
   const h = 28
@@ -799,7 +699,6 @@ function scopeSeg(s: Scene, x: number, y: number, w: number, current: string) {
   })
 }
 
-// A normal kit button that confirms in place (Open folder).
 function action(s: Scene, d: MenuData, prev: MenuData | null, id: string, xEnd: number, y: number, label: string, icon: string) {
   const fl = d.flash?.id === id ? d.flash : null
   const f = fl?.label ?? null
@@ -808,9 +707,7 @@ function action(s: Scene, d: MenuData, prev: MenuData | null, id: string, xEnd: 
   return s.pill(id, xEnd, y, 28, f ?? label, { kind: isOk ? 'ok' : 'normal', anchor: 'end', icon: isOk ? 'check' : icon, isNewCheck: isNew })
 }
 
-// ---- Notes (a section) ----
-
-const NOTE_LINES = 4 // a longer note shows its first lines; the notes file holds it all
+const NOTE_LINES = 4
 
 export function noteScene(d: MenuData, prev: MenuData | null) {
   const W = d.width
@@ -819,11 +716,9 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
   const pages = Math.max(1, Math.ceil(all.length / NOTES_PER_PAGE))
   const page = Math.min(Math.max(0, d.notesPage ?? 0), pages - 1)
   const shown = all.slice(page * NOTES_PER_PAGE, page * NOTES_PER_PAGE + NOTES_PER_PAGE)
-  // Measure first (the picture's height follows its text).
   const meta = t('drawer.notes.meta', { n: all.length })
   const linkW = Math.ceil(textW(t('drawer.notes.openFile'), 12, true) + 19)
   const flash = d.flash?.id === 'notes' ? d.flash.label : null
-  // Open notes file shows only once the file holds a note (none on the empty view).
   const hasFile = all.length > 0
   const helper = d.isNoteWriting ? t('drawer.notes.helperWriting') : t('drawer.notes.helper')
   const helperLines = wrapTo(helper, W - 66, 11.5)
@@ -831,7 +726,6 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
   const pagerW = pages > 1 ? 72 + Math.ceil(textW(t('drawer.range', { from: count(1), to: count(3), total: count(99) }), 11.5)) : 0
   const foot = d.isNoteWriting ? t('drawer.notes.footWriting') : t('drawer.notes.foot')
   const footLines = wrapTo(foot, W - 4 - pagerW - (pagerW ? 14 : 0), 11.5)
-  // Remove: icon, label from 30 px, 12 px to the edge; English keeps 86.
   const removeW = Math.max(86, Math.ceil(30 + textW(t('drawer.remove'), 12) + 12))
   const textX = isNarrow ? 14 : 94
   const textRoom = W - 8 - removeW - 10 - textX
@@ -840,7 +734,6 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
     return { n, lines, h: Math.max(30, (isNarrow ? 16 : 0) + 12 + 16 * lines.length + 2) }
   })
   const emptyLines = wrapTo(t('drawer.notes.empty'), W - 28, 11.5)
-  // A dry run of the header gives its height (the meta may wrap at narrow widths).
   const probe = new Scene(W, 0, palette(d.scheme), false)
   const headH = viewHead(probe, d, null, t('drawer.notes.title'), meta, flash || hasFile ? sc => (flash ? sc.toast(W, 0, 32, flash, null, false) : linkW) : null)
   const boxY = headH + 8
@@ -852,7 +745,6 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
   const p = s.p
   const isNewFlash = flash !== null && !(prev?.flash?.id === 'notes' && isSameFlash(prev.flash, d.flash))
   viewHead(s, d, prev, t('drawer.notes.title'), meta, flash || hasFile ? sc => (flash ? sc.toast(W, 0, 32, flash, null, isNewFlash) : sc.link('notesfile', W - 4, 0, 32, t('drawer.notes.openFile'), 'open')) : null)
-  // The writer: a dashed box; pressed, the prompt box below gets /save-note.
   const isW = d.isNoteWriting === true
   s.parts.push(`<rect x="0.5" y="${boxY + 0.5}" width="${W - 1}" height="${boxH - 1}" rx="8" fill="${p.fld}" stroke="${isW ? p.acc : p.ctlE}" stroke-width="${isW ? 1.5 : 1}"${isW ? '' : ' stroke-dasharray="4 3"'}></rect>`)
   s.tile(14, boxY + 14, 'b', 'note')
@@ -860,7 +752,6 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
   helperLines.forEach((ln, i) => at(s, 48, boxY + 39 + i * 16, ln, { size: 11.5, color: p.t2 }))
   if (isW) s.icon('right', W - 30, boxY + (boxH - 16) / 2, 16, p.acc)
   s.hit('note-write', 0, boxY, W, boxH, { x: 0, y: boxY, w: W, h: boxH, r: 8 })
-  // The bar: how notes are typed, and the pages.
   footLines.forEach((ln, i) => at(s, 2, barY + 21 + i * 16, ln, { size: 11.5, color: p.t2 }))
   if (pages > 1) {
     s.iconButton('notes-older', W - 28, barY, 32, 'right', page >= pages - 1)
@@ -882,8 +773,6 @@ export function noteScene(d: MenuData, prev: MenuData | null) {
   })
   return s
 }
-
-// ---- Saves and All saves (sections) ----
 
 export function savesScene(d: MenuData, prev: MenuData | null) {
   const W = d.width
@@ -910,7 +799,6 @@ export function savesScene(d: MenuData, prev: MenuData | null) {
   const segY = headH + 6
   const listY = isAll && isNarrow ? segY + 28 + 10 : headH + 8
   const footY = listY + listH + 4
-  // The footer: the count or page line, Open folder, newer and older.
   const hasPages = isAll && !!sv && sv.pages > 1
   const folderLabel = d.flash?.id === 'folder' ? d.flash.label : t('drawer.openFolder')
   const folderW = Math.ceil(textW(folderLabel, 12, true) + 44)
@@ -938,11 +826,9 @@ export function savesScene(d: MenuData, prev: MenuData | null) {
   return s
 }
 
-// The scene for the open view, or null for a view without one.
 export function menuScene(d: MenuData, prev: MenuData | null = null) {
   if (d.view === 'home') return drawerScene(d, prev)
   if (d.view === 'note') return noteScene(d, prev)
-  // Settings live in the pane; a stale setup: view draws the drawer.
   if (d.view.startsWith('setup:')) return drawerScene(d, prev)
   if (d.view === 'saves' || d.view === 'all') return savesScene(d, prev)
   if (d.view === 'settle') return settleScene(d, prev)
@@ -950,18 +836,14 @@ export function menuScene(d: MenuData, prev: MenuData | null = null) {
   return null
 }
 
-// Rows in the band each view takes (whole rows: Client heights and absolute tops).
 export function sceneRows(h: number) {
   return Math.ceil(h / ROW)
 }
 
 export { CELL }
 
-// ---- Settle conflicts and Export (sections) ----
-
 const CAPS = (s: Scene, x: number, base: number, str: string) => at(s, x, base, str, { size: 10.5, bold: true, color: s.p.t3, caps: true })
 
-// An empty state: words at the left, the H2 thread ending in its tile at the right.
 const EMPTY_H = 104
 function emptyCard(s: Scene, y: number, w: number, kind: ThreadKind, title: string, hint: string) {
   box(s, 0, y, w, EMPTY_H, 12)
@@ -978,7 +860,6 @@ function emptyCard(s: Scene, y: number, w: number, kind: ThreadKind, title: stri
 
 type QuoteBox = { label: string; meta: string; lines: string[]; h: number }
 function quoteOf(label: string, meta: string, text: string, w: number): QuoteBox {
-  // Each language's own quotation marks; English keeps its straight ones.
   const marks: Record<string, [string, string]> = {
     ro: ['„', '”'],
     de: ['„', '“'],
@@ -1012,7 +893,6 @@ export function settleScene(d: MenuData, prev: MenuData | null) {
     const s = scene(d, up20(headH + 8 + EMPTY_H + 8 + 32 + 4), prev)
     viewHead(s, d, prev, t('drawer.settle.title'), meta, null)
     emptyCard(s, headH + 8, W, 'noconflicts', t('drawer.settle.emptyTitle'), t('drawer.settle.emptyHint'))
-    // A made-up conflict, labelled as an example, never written to a save.
     s.pill('settle-example', 0, headH + 8 + EMPTY_H + 8, 32, t('drawer.settle.example'), { icon: 'sparkles' })
     return s
   }
@@ -1026,7 +906,6 @@ export function settleScene(d: MenuData, prev: MenuData | null) {
     return 30
   }
   const headH = viewHead(probe, d, null, t('drawer.settle.title'), meta, right)
-  // Measure: the quotes, the four choices, the Why box and the footer.
   const quotes: QuoteBox[] = []
   if (c.older) quotes.push(quoteOf(t('drawer.settle.older'), c.older.id.startsWith('D') ? t('drawer.settle.dropped', { date: shortDate(c.older.date) }) : t('drawer.settle.ruling', { date: shortDate(c.older.date) }), c.older.text, W))
   if (c.newer) quotes.push(quoteOf(t('drawer.settle.newer'), c.newer.id ? t('drawer.settle.ruling', { date: shortDate(c.newer.date) }) : t('drawer.settle.newWords', { date: shortDate(c.newer.date) }), c.newer.text, W))
@@ -1088,11 +967,9 @@ export function settleScene(d: MenuData, prev: MenuData | null) {
     s.hit(`settle-pick:${ch.id}`, 0, ry, W, h, { x: 0, y: ry, w: W, h, r: 10 })
     ry += h + 6
   }
-  // The Why box: green, the reason for the recommended answer.
   s.parts.push(`<rect x="0" y="${whyY}" width="${W}" height="${whyH}" rx="10" fill="${p.tint.g[0]}"></rect>`)
   whyLines.forEach((ln, i) => {
     const base = whyY + 21 + i * 17
-    // The first line starts with the label this draw put there.
     if (i === 0 && ln.startsWith(why)) { // i18n-measure
       const ww = at(s, 14, base, why, { bold: true, color: p.ok })
       at(s, 14 + ww + 4, base, ln.slice(why.length).trim())
@@ -1104,7 +981,6 @@ export function settleScene(d: MenuData, prev: MenuData | null) {
   return s
 }
 
-// Pure: a preview line split into text and [hidden …] tokens.
 export function hiddenParts(line: string): { text: string; isHidden: boolean }[] {
   const out: { text: string; isHidden: boolean }[] = []
   let last = 0
@@ -1118,8 +994,6 @@ export function hiddenParts(line: string): { text: string; isHidden: boolean }[]
   return out.length ? out : [{ text: line, isHidden: false }]
 }
 
-// An amber chip: a part held back from the export.
-// The chip for one part held back: one whole sentence per part.
 function hiddenChip(id: PartId) {
   switch (id) {
     case 'summary': return t('drawer.export.hidden.summary')
@@ -1142,11 +1016,8 @@ function heldChip(s: Scene, x: number, base: number, label: string) {
 export function exportScene(d: MenuData, prev: MenuData | null) {
   const W = d.width
   const ev = d.exportView
-  // A save other than the latest: the header names it (title and time).
   const meta = ev?.which ? t('drawer.export.metaWhich', { which: ev.which }) : t('drawer.export.meta')
   const probe = new Scene(W, 0, palette(d.scheme), false)
-  // In the dock the header's thread runs into the share tile, top right,
-  // centred on the title block (title and its meta line).
   const ART_W = 150
   const art = d.isDock && W >= 560 ? () => ART_W : null
   const headH = viewHead(probe, d, null, t('drawer.export.title'), meta, art)
@@ -1197,7 +1068,6 @@ export function exportScene(d: MenuData, prev: MenuData | null) {
   hideHint.forEach((ln, i) => at(s, 18, hy + 22 + hideTitle.length * 17 + i * 16, ln, { size: 11.5, color: p.t2 }))
   s.toggle('export-hide', colW - 14 - 42, hy + (hideH - 22) / 2, 22, ev.isHiding)
   sumLines.forEach((ln, i) => at(s, 14, hy + hideH + 20 + i * 16, ln, { size: 11.5, color: p.t2 }))
-  // The preview.
   const px = isWide ? colW + 12 : 0
   box(s, px, pvY, pvW, previewH, 12)
   CAPS(s, px + 14, pvY + 22, t('drawer.export.preview'))
@@ -1212,7 +1082,6 @@ export function exportScene(d: MenuData, prev: MenuData | null) {
   pvLines.forEach(l => {
     const isHead = l.startsWith('## ')
     const body = isHead ? l.slice(3) : l
-    // A [hidden …] token shows as an amber chip inside its line.
     let x = bx + 12
     for (const part of hiddenParts(body)) {
       if (part.isHidden) x += heldChip(s, x, ly, part.text) + 4
@@ -1238,7 +1107,6 @@ export function exportScene(d: MenuData, prev: MenuData | null) {
   return s
 }
 
-// The keep-warm length in the shown language, for the Settings card summary.
 export function warmWord(v: string) {
   switch (v) {
     case 'off': return t('native.card.warm.off')

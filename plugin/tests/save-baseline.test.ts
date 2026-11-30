@@ -21,7 +21,6 @@ import { getBank, getMeter, S, setMeter, updateNow } from '../hooks/shared'
 const SAVE = 'C:/work/demo/.claude/savepoints/2026-11-24-abcdef12.md'
 const BODY = ['# Demo', '', '## Intent', '- Ship the demo.', '', '## State', `- Done: ${'the first part of the work. '.repeat(12)}`, '', '## Next', '- Write the tests.', ''].join('\n')
 
-// Any call the test does not name answers undefined.
 const quiet: any = new Proxy({}, { get: () => async () => undefined })
 
 function host() {
@@ -46,7 +45,6 @@ function host() {
       ui: { toast: () => undefined, status: async () => undefined, invalidate: async () => undefined },
       model: {
         complete: async () => {
-          // A text-only turn finishes while the model writes the save.
           await setMeter($, m => ({ ...(m as any), ctxTokens: 140_000 }))
           return { isAnswered: true, text: BODY, usage: {} }
         },
@@ -74,18 +72,14 @@ test('an automatic save fallback goes in only while the person is still away', a
   await updateNow($, n => ({ ...n, turnStartedAt: null, waitingSince: null, idleSince: since - 120_000 }))
   S.lastTypedAt = 0
   expect(await isStillAway($, since)).toBe(true)
-  // Typed since the attempt started.
   S.lastTypedAt = since + 5
   expect(await isStillAway($, since)).toBe(false)
   S.lastTypedAt = 0
-  // A draft in the box.
   box = 'wait'
   expect(await isStillAway($, since)).toBe(false)
   box = ''
-  // A new turn ran and ended since.
   await updateNow($, n => ({ ...n, idleSince: since + 10 }))
   expect(await isStillAway($, since)).toBe(false)
-  // A turn is running now.
   await updateNow($, n => ({ ...n, turnStartedAt: since + 20, idleSince: since - 1 }))
   expect(await isStillAway($, since)).toBe(false)
 })

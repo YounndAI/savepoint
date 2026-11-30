@@ -14,19 +14,12 @@
  * limitations under the License.
  */
 
-// Where saves go: the global folder, this project's, the one set in the
-// settings, or one for this session alone. A continuation (Clear, Compact,
-// New session, a restore by wording) adopts the folder its save lives in.
-// Nothing here imports save.ts.
-
 import { normPath, parentDir, saveFolder } from './core'
 import { noteCompact } from './diag'
 import { ref, t, tr, type MessageRef } from './i18n/index'
 import { isLocalFolder } from './open'
 import { S } from './shared'
 
-// Every folder a session was set to, newest first: a restore by wording
-// accepts saves from these (hop.ts isSaveFilePath).
 export const SESSION_FOLDERS_KEY = 'session-folders'
 const SESSION_FOLDERS_MAX = 20
 const keyOf = (id8: string) => `session-folder:${id8}`
@@ -41,7 +34,6 @@ async function id8Of($: any) {
   return S.sessionId8 ?? String(await $.session.id().catch(() => '')).slice(0, 8)
 }
 
-// This session's stored folder, read once per session (save.ts reprimeTarget).
 export async function readSessionFolder($: any) {
   if (S.isSessionFolderRead) return S.sessionFolder
   const id8 = await id8Of($)
@@ -52,7 +44,6 @@ export async function readSessionFolder($: any) {
   return S.sessionFolder
 }
 
-// Set (or with null, clear) this session's folder. Returns why not, or null.
 export async function setSessionFolder($: any, folder: string | null): Promise<string | null> {
   const f = folder === null ? null : folder.trim().replace(/[\\/]+$/, '')
   if (f !== null && (f === '' || !isLocalFolder(f) || !/^([A-Za-z]:[\\/]|[\\/])/.test(f))) return t('msg.folder.needFull')
@@ -60,11 +51,9 @@ export async function setSessionFolder($: any, folder: string | null): Promise<s
   if (id8 === '') return t('msg.folder.noSession')
   const isStored = await (f === null ? $.store.delete(keyOf(id8)) : $.store.set(keyOf(id8), f)).then(() => true).catch(() => false)
   if (!isStored) return t('msg.folder.notStored')
-  // The living save in the old folder carries into the first save in the new one.
   if (S.myReprime !== null && (await $.fs.exists(S.myReprime).catch(() => false))) S.folderMovedFrom = S.myReprime
   S.sessionFolder = f
   S.isSessionFolderRead = true
-  // The next save resolves its file again, in the new folder.
   S.myReprime = null
   S.isSavesStale = true
   if (f !== null) {
@@ -81,15 +70,12 @@ export async function knownSessionFolders($: any): Promise<string[]> {
   return Array.isArray(kept) ? kept.filter((x: any) => typeof x === 'string') : []
 }
 
-// ---------- this project's own folder (every chat in the project uses it)
-
 const projectKeyOf = (root: string) => `project-folder:${normPath(root)}`
 
 async function rootOf($: any) {
   return String(S.sessionRoot ?? (await $.session.root().catch(() => '')) ?? '').replace(/[\\/]+$/, '')
 }
 
-// This project's custom folder, or null (the default .claude/savepoints).
 export async function readProjectFolder($: any): Promise<string | null> {
   const root = await rootOf($)
   if (root === '') return null
@@ -102,7 +88,6 @@ export async function readProjectFolder($: any): Promise<string | null> {
 
 export type FolderCheck = { isOk: boolean; lines: string[] }
 
-// Pure: the path rules a save folder must meet before anything is read.
 export function folderPathProblems(folder: string): string[] {
   const f = folder.trim()
   const out: string[] = []
@@ -116,9 +101,6 @@ export function folderPathProblems(folder: string): string[] {
   return out
 }
 
-// The path and every ancestor that exists: the first link (symlink,
-// junction) found, or null. A write into a folder below a link lands
-// somewhere else.
 export async function linkInChain($: any, path: string): Promise<string | null> {
   let p = path.replace(/[\\/]+$/, '')
   for (let i = 0; i < 64 && p !== ''; i++) {
@@ -131,7 +113,6 @@ export async function linkInChain($: any, path: string): Promise<string | null> 
   return null
 }
 
-// The git repo a folder sits in (the folder holding .git), or null.
 export async function gitRootOf($: any, folder: string): Promise<string | null> {
   let p = folder.replace(/[\\/]+$/, '')
   for (let i = 0; i < 64 && p !== ''; i++) {
@@ -143,9 +124,6 @@ export async function gitRootOf($: any, folder: string): Promise<string | null> 
   return null
 }
 
-// Doctor-style check of a save folder: path rules, then what is on disk
-// (a folder, not a link, its parent there when it does not exist yet).
-// Reads only; write access shows on the first save.
 export async function checkFolder($: any, folder: string): Promise<FolderCheck> {
   const f = folder.trim().replace(/[\\/]+$/, '')
   const lines = folderPathProblems(f)
@@ -183,14 +161,10 @@ export async function checkFolder($: any, folder: string): Promise<FolderCheck> 
   return { isOk, lines: out }
 }
 
-// Why a project folder was not set, by id. `why` is the same reason in the
-// shown language, rendered at the call (toasted or replied at once).
 export type FolderRefusal = 'noProject' | 'failedCheck' | 'notStored'
 const FOLDER_WHY = { noProject: () => t('msg.folder.noProject'), failedCheck: () => t('msg.folder.failedCheck'), notStored: () => t('msg.folder.notStored') } satisfies Record<FolderRefusal, () => string>
 const refuse = (reason: FolderRefusal, check: FolderCheck | null) => ({ why: FOLDER_WHY[reason](), reason, check })
 
-// Set (or with null, reset) this project's folder after the check. Returns
-// the check lines and why not (`reason` its id), or null when set.
 export async function setProjectFolder($: any, folder: string | null): Promise<{ why: string | null; reason: FolderRefusal | null; check: FolderCheck | null }> {
   const root = await rootOf($)
   if (root === '') return refuse('noProject', null)
@@ -200,7 +174,6 @@ export async function setProjectFolder($: any, folder: string | null): Promise<{
   const isStored = await (f === null ? $.store.delete(projectKeyOf(root)) : $.store.set(projectKeyOf(root), f)).then(() => true).catch(() => false)
   if (!isStored) return refuse('notStored', check)
   S.projectFolder = { root: normPath(root), path: f }
-  // Inside a repo: a .gitignore keeps the saves out of commits (never overwrites one).
   if (f !== null && (await gitRootOf($, f)) !== null && !(await $.fs.exists(`${f}/.gitignore`).catch(() => true))) await $.fs.write(`${f}/.gitignore`, '*\n').catch(() => undefined)
   if (S.sessionFolder === null) {
     if (S.myReprime !== null && (await $.fs.exists(S.myReprime).catch(() => false))) S.folderMovedFrom = S.myReprime
@@ -211,7 +184,6 @@ export async function setProjectFolder($: any, folder: string | null): Promise<{
   return { why: null, reason: null, check }
 }
 
-// The folder the settings send saves to, ignoring this session's own.
 export async function settingsFolder($: any) {
   const root = String(await $.session.root().catch(() => '')).replace(/[\\/]+$/, '')
   const p = S.opts.reprimePath
@@ -219,8 +191,6 @@ export async function settingsFolder($: any) {
   return saveFolder(p, root, await homeOf($))
 }
 
-// A continuation from a save outside the settings' folder keeps that folder
-// for this session: the save's place is its way of working.
 export async function adoptFolderOf($: any, savePath: string) {
   const dir = parentDir(savePath)
   if (!dir) return
@@ -231,8 +201,6 @@ export async function adoptFolderOf($: any, savePath: string) {
   if (why === null) $.ui.toast(t('msg.folder.adopted', { dir }))
 }
 
-// The Saves tab's Project and Global folders; Project is null
-// outside a project, where it would be the global one.
 export async function scopeRoots($: any): Promise<{ project: string | null; global: string | null }> {
   const root = String(await $.session.root().catch(() => '')).replace(/[\\/]+$/, '')
   const home = await homeOf($)
@@ -242,14 +210,11 @@ export async function scopeRoots($: any): Promise<{ project: string | null; glob
   return { project: normPath(project) === normPath(global) ? null : project, global }
 }
 
-// The rows of "Where saves go", the one in use marked.
 export async function folderRows($: any, inUse: string): Promise<FolderRow[]> {
   const root = String(await $.session.root().catch(() => '')).replace(/[\\/]+$/, '')
   const home = await homeOf($)
   const rows: FolderRow[] = []
   const def = await settingsFolder($).catch(() => '')
-  // `label` is a getter: a row list kept for a redraw shows the new language
-  // after a switch.
   const add = (id: FolderRow['id'], msg: MessageRef, path: string) => {
     if (path === '' || rows.some(r => normPath(r.path) === normPath(path))) return
     rows.push(Object.defineProperty({ id, path, isUsed: normPath(path) === normPath(inUse), isSettings: def !== '' && normPath(path) === normPath(def) } as any, 'label', { get: () => tr(msg), enumerable: true }) as FolderRow)

@@ -20,9 +20,6 @@ import { RAIL_GROUPS, SETUP_STEPS, setupMove, setupScene, type SetupData } from 
 import { RAIL_MIN } from '../hooks/pane-scenes'
 import { SAVES_QUERY, SESSION_QUERY } from '../hooks/views'
 
-// Wide docks: the step rail beside the body, grouped like the Settings rail,
-// drawn like the Settings rail: no thread, no choice sublines, a step number per row.
-
 const P = 'D:/w/.claude/savepoints'
 const opts = { bankMode: 'auto', autoBankAt: 75, saveModel: 'sonnet', keepWarm: 'off', compactModel: 'same', motion: 'off', language: 'auto', usagePrompt: 'on', effortMode: 'off', routeMode: 'off' }
 const setup = (width: number, step: number, extra: Partial<SetupData> = {}): SetupData => ({
@@ -39,7 +36,6 @@ test('the rail shows from RAIL_MIN; narrower docks keep the stepper', () => {
   const narrow = setupScene(setup(RAIL_MIN - 1, 2)).svg()
   for (const g of RAIL_GROUPS) expect(wide.includes(`>${g[0].toUpperCase()}<`)).toBe(true)
   expect(narrow.includes('>BASICS<')).toBe(false)
-  // The header count stays in both.
   expect(count(wide, 'STEP 3 OF 7')).toBe(1)
   expect(count(narrow, 'STEP 3 OF 7')).toBe(1)
 })
@@ -68,7 +64,6 @@ test('no thread and no choice sublines; one faint number per step', () => {
   expect(count(svg, 'This project')).toBe(0)
   expect(count(svg, 'Save for me · 75%')).toBe(0)
   for (let i = 1; i <= SETUP_STEPS; i++) expect(count(svg, String(i)) >= 1).toBe(true)
-  // Group labels at the rail's left edge, like WORK and SPEND.
   expect(/<text[^>]*x="28"[^>]*>BASICS</.test(svg)).toBe(true)
 })
 

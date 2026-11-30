@@ -54,7 +54,6 @@ test('session list: newest first or oldest first; kinds read as this session, cl
 test('session timeline: snapshots, hops or both; one session; the band\'s long-run line needs a hop', () => {
   expect(timelineView(EVENTS, { ...SESSION_QUERY, tl: 'hops' }).matched.length).toBe(1)
   expect(timelineView(EVENTS, { ...SESSION_QUERY, tl: 'snaps' }).matched.length).toBe(3)
-  // A picked session keeps its own snapshots and the hops in and out of it.
   expect(timelineView(EVENTS, { ...SESSION_QUERY, pick: '58852124' }).matched.length).toBe(2)
   expect(longRunLine('3ddd5926', INFOS, EVENTS, NOW)).toBe('session 3ddd5926 · day 10 of this work · 4 sessions, 1 hop · 7 saves')
   expect(longRunLine('3ddd5926', INFOS, EVENTS.filter(e => e.kind !== 'hop'), NOW)).toBe(null)

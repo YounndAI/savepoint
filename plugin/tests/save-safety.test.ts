@@ -65,7 +65,6 @@ test('/save-export asks before replacing an existing file, then replaces on a re
   expect(f.files['C:/out/trip.md']).toBe('mine')
   expect((await writeExport(f.$, 'C:/out/trip.md', 1000 + 25_000)).text).toContain('Replaced')
   expect(f.files['C:/out/trip.md']).not.toBe('mine')
-  // A new file is written at once.
   expect((await writeExport(f.$, 'C:/out/new.md', 2000)).text).toContain('Saved the export to')
 })
 
@@ -120,7 +119,6 @@ test('a stale lock from a closed window is taken', async () => {
 test('snapshots and the last-messages file are never written through a linked folder', async () => {
   const save = 'D:/s/2026-11-23-1a2b3c4d.md'
   const f = fakeFs({ [save]: SAVE }, { links: ['D:/s/history'] })
-  // An unmarked save always takes a snapshot before a rewrite: refused here.
   expect(await snapshotIfNewDay(f.$, save)).toBe(false)
   expect(f.writes.some(w => w.startsWith('D:/s/history'))).toBe(false)
   const g = fakeFs({ [save]: SAVE }, { links: ['D:/s'] })

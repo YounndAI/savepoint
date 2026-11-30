@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// check:yon-ts-parity: hooks/protocol.ts equals protocol.yon.
-// A small reader for the single-line records protocol.yon uses stands in for
-// the YON parser. Tests cannot read files, so tests/fixtures/protocol-yon.ts
-// mirrors protocol.yon.
-
 import { expect, test } from 'claude-code/testing'
 import { CAPS, CHECKS, FACT_SOURCES, FRONTMATTER, ID_FORM, IDS, LEDGER, LOCATIONS, MARKS, OVERLAP_ANSWERS, STATUSES } from '../hooks/protocol'
 import { hashOf } from '../hooks/ledger'
@@ -27,7 +22,6 @@ import YON, { YON_HASH } from './fixtures/protocol-yon'
 
 type Rec = { tag: string; f: Record<string, string> }
 
-// One record per line: "@TAG k=v | k:type=v | ..."; quoted values may hold " | ".
 function readYon(text: string): Rec[] {
   const out: Rec[] = []
   for (const line of text.split(/\r?\n/)) {
@@ -66,7 +60,6 @@ function readYon(text: string): Rec[] {
 
 const unq = (v: string) => (/^"(.*)"$/.test(v) ? v.slice(1, -1) : v)
 
-// [a=1,b="x y",c:int=3] as pairs.
 function setOf(v: string): Record<string, string> {
   const body = v.replace(/^\[/, '').replace(/\]$/, '')
   const o: Record<string, string> = {}
@@ -86,7 +79,6 @@ function setOf(v: string): Record<string, string> {
   return o
 }
 
-// ["a"->"b","c"->"d"] as pairs.
 function pairsOf(v: string): [string, string][] {
   return [...v.matchAll(/"((?:[^"\\]|\\.)*)"->"((?:[^"\\]|\\.)*)"/g)].map(m => [m[1]!, m[2]!])
 }
@@ -128,9 +120,6 @@ test('check:yon-ts-parity: every @CHECK rid is listed, and each has a test', () 
   expect(rids).toEqual([...CHECKS])
 })
 
-// The fixture is generated (node scripts/protocol-fixture.mjs) with the
-// source's hash: a hand edit fails here, and a stale copy fails
-// node scripts/protocol-fixture.mjs --check, which the lead runs with the tests.
 test('check:yon-ts-parity: the protocol.yon fixture is the generated copy, unedited', () => {
   expect(hashOf(YON)).toBe(YON_HASH)
 })

@@ -20,9 +20,6 @@ import { paneScene, type PaneData } from '../hooks/pane-scenes'
 import { paneOpts } from '../hooks/pane'
 import { readOptions } from '../hooks/core'
 
-// Who judges (Cost tab): the pane is handed the stored choice, both choices
-// have a press region, and the explainer is drawn.
-
 const scene = (judge: string, width = 520, jevKeyFrom: string | null = null) => {
   const d: any = {
     opts: paneOpts({ ...readOptions({}), judge }), jevKeyFrom, width, scheme: 'dark', version: '0', now: 0, applied: null, flash: null, undo: null, isArmed: false, isPaused: false,
@@ -43,7 +40,6 @@ test('Who judges: the pane gets the stored choice, both segments press, the expl
       expect(ids).toContain('set:judge:jev')
       const words = [...s.svg().matchAll(/>([^<]+)<\/text>/g)].map(m => m[1]).join(' ')
       expect(words.includes('Uses your Claude login.')).toBe(true)
-      // The fallback is said once, and only while Jev is picked.
       expect(words.split('Haiku decides').length - 1).toBe(judge === 'jev' ? 1 : 0)
     }
   }
@@ -56,7 +52,6 @@ test('Jev key tile: Open setting with or without a key; Key set or No key; never
     expect(none.regions.map(r => r.id)).toContain('jev-key:configure')
     expect(none.regions.map(r => r.id)).toContain('jev-key:get')
     expect(none.svg()).toContain('No key')
-    // The key lives inside the Jev choice: with Haiku picked it is not drawn.
     expect(scene('haiku', width, 'option').regions.map(r => r.id)).not.toContain('jev-key:configure')
     const set = scene('jev', width, 'option')
     const ids = set.regions.map(r => r.id)

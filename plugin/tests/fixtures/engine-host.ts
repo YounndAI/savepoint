@@ -23,12 +23,10 @@ export const SID = 'abcdef12-0000-0000-0000-000000000000'
 
 export function engine(on: any, seen: { submits: any[]; writes: Map<string, string>; forks: any[]; toasts: string[]; messages?: any[] }) {
   const clock = mock.clock(on, { now: Date.UTC(2026, 10, 20, 9, 0) })
-  // A store with entries already in it, or the kit's empty one.
   if ((seen as any).store) {
     const kept: Map<string, unknown> = new Map(Object.entries((seen as any).store))
-    ;(seen as any).kept = kept // tests read what the mod stored
+    ;(seen as any).kept = kept
     on('store.get', (_: any, e: any) => ({ value: kept.get(e.key) }))
-    // failSet: keys whose next write is refused, once each.
     const refuse = (k: string) => {
       const f: string[] | undefined = (seen as any).failSet
       const i = f ? f.indexOf(k) : -1
@@ -59,7 +57,6 @@ export function engine(on: any, seen: { submits: any[]; writes: Map<string, stri
   })
   on('ui.close', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))
-  // seen.locales: language files by name ("ro.json") in hooks/i18n/locales.
   const locales = (): Record<string, string> => (seen as any).locales ?? {}
   on('fs.list', (_: any, e: any) => ({ value: /hooks[\\/]i18n[\\/]locales$/.test(String(e.path)) ? Object.keys(locales()).map(name => ({ name, kind: 'file', size: 0, mtimeMs: 0, isLink: false })) : [] }))
   on('fs.exists', (_: any, e: any) => ({ value: seen.writes.has(e.path) }))
@@ -67,7 +64,6 @@ export function engine(on: any, seen: { submits: any[]; writes: Map<string, stri
     const lf = /hooks[\\/]i18n[\\/]locales[\\/]([\w-]+\.json)$/.exec(String(e.path))
     if (lf && locales()[lf[1]!] !== undefined) return { value: locales()[lf[1]!] }
     const whole = (seen as any).art && /[\\/]art[\\/]final[\\/]/.test(String(e.path)) ? (seen as any).art : (seen as any).logo && String(e.path).includes('assets/brand') ? (seen as any).logo : seen.writes.get(e.path) ?? null
-    // A ranged read (the transcript tail) gets that range only.
     const off = Number(e.offset ?? e.options?.offset)
     if (typeof whole === 'string' && Number.isFinite(off) && off > 0) return { value: whole.slice(off) }
     return { value: whole }
@@ -104,7 +100,6 @@ export const BAND = {
 
 export const click = async (ui: any, x: number, y: number, inKey: string = 'menu-hit-all') => {
   await ui.pointer({ type: 'down', x, y, button: 'left', ...(inKey ? { in: inKey } : {}) })
-  // A press that closes the menu removes the layer before the release.
   await ui.pointer({ type: 'up', x, y, button: 'left', ...(inKey ? { in: inKey } : {}) }).catch(() => undefined)
 }
 

@@ -23,10 +23,6 @@ import { drawerScene, type MenuData } from '../hooks/menu-scenes'
 import { paneScene } from '../hooks/pane-scenes'
 import { paneData } from './fixtures/pane-data'
 
-// Code round 2026-11-27 (keys): one key per noun for "Opened", the bug card's
-// button apart from its title, the empty saves folder, and the Automatic
-// saving line when keep warm is off.
-
 const NOW = new Date(2026, 10, 24, 18, 50).getTime()
 const words = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]!.replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'")).join(' ').replace(/\s+/g, ' ')
 

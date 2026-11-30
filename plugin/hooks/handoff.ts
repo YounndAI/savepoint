@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Handoff: carry this chat into a fresh one from its save. Keep chat & copy
-// verifies the save and copies a one-line resume prompt; nothing is cleared.
-// The handoff-skill list only ranks installed commands; nothing runs on its own.
-
 import { baseName, isBanked, winPath } from './core'
 import { getBank } from './shared'
 import { t } from './i18n/index'
@@ -27,8 +23,6 @@ const HINT = /hand-?off|re-?prim|checkpoint|resume|bank|save/i
 
 type Cmd = { name: string; description?: string; source?: string; plugin?: string }
 
-// Commands that could write a handoff, handoff-like first; built-ins and
-// savepoint's own left out. Pure.
 export function rankHandoffSkills(list: readonly Cmd[]) {
   const score = (c: Cmd) => (/hand-?off/i.test(c.name) ? 0 : HINT.test(c.name) ? 1 : HINT.test(c.description ?? '') ? 2 : 3)
   return list
@@ -39,8 +33,6 @@ export function rankHandoffSkills(list: readonly Cmd[]) {
 }
 
 export function resumePrompt(path: string) {
-  // The named-restore wording: the new chat restores through the same path
-  // as every handoff, ledger expansion included.
   return `Continue from my save: ${winPath(path)}`
 }
 
@@ -52,12 +44,9 @@ export async function handoffSkillsText($: any) {
   return [head, ...top.map(c => `  /${c.name}  ${String(c.description ?? '').slice(0, 80)}`)].join('\n')
 }
 
-// Why a save cannot be handed on, by id; `why` is its text in the shown
-// language, rendered at the call (toasted at once, never stored).
 export type SaveRefusal = 'saveFirst' | 'missing' | 'changed'
 export type Verified = { path: string; why: null; reason: null } | { path: null; why: string; reason: SaveRefusal }
 
-// The save must be this session's newest, unchanged since it was written.
 export async function verifiedSave($: any): Promise<Verified> {
   const bank = await getBank($)
   const path = bank.lastReprimePath
@@ -68,8 +57,6 @@ export async function verifiedSave($: any): Promise<Verified> {
   return { path, why: null, reason: null }
 }
 
-// What Keep chat & copy did: 'copied', or 'notCopied' (no current save, or
-// the copy failed; `reason` says which). `text` is the reply in words.
 export type CopyResult = { outcome: 'copied'; text: string } | { outcome: 'notCopied'; reason: SaveRefusal | 'copyFailed'; text: string }
 
 export async function handoffCopy($: any): Promise<CopyResult> {
@@ -79,7 +66,6 @@ export async function handoffCopy($: any): Promise<CopyResult> {
     return { outcome: 'notCopied', reason: v.reason, text: v.why }
   }
   const text = resumePrompt(v.path)
-  // `{ isCopied: false }` resolves too: only a true flag is a copy.
   const ok = await $.ui.copy({ text }).then((r: any) => r?.isCopied === true).catch(() => false)
   if (ok) {
     const msg = t('msg.handoff.copied')

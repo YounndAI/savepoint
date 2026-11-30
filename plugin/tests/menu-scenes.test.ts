@@ -83,7 +83,6 @@ test('settings live in the pane: its regions name the field and value; a click m
   expect(ids).toContain('tab:About')
   const r = s.regions.find(x => x.id === 'set:keepWarm:3h')!
   expect(regionAt(s.regions, r.x + r.w / 2, r.y + r.h / 2)).toBe('set:keepWarm:3h')
-  // A stale setup: view (the old band settings) draws the drawer, never a dead page.
   expect(menuScene(base('setup:Saving'))!.regions.map(x => x.id)).toContain('settings')
 })
 
@@ -147,7 +146,6 @@ test('settings pane: the tab picks the page; Coming soon sits in its own section
   const cost = paneScene(paneBase(760, 'Cost'))
   const judge = paneScene(paneBase(760, 'Judge'))
   expect(judge.svg()).toContain('Effort per message')
-  // Its two settings are live controls, not Coming soon.
   expect(judge.svg()).not.toContain('COMING SOON')
   expect(judge.regions.map(r => r.id)).toContain('set:effortMode:auto')
   expect(judge.regions.map(r => r.id)).toContain('set:routeMode:haiku')
@@ -182,9 +180,7 @@ test('settings pane Saves (M2): the folder row with Copy, Open and Use here; row
   const svg = s.svg()
   expect(svg).toContain('savepoint mod')
   expect(svg).toContain('a very long tag t…')
-  // The fourth tag shows only in the Tags filter row, not on the save's row.
   expect(svg.split('hidden fourth').length - 1).toBe(1)
-  // The folder in use says so and offers no "Use here"; a session folder offers Reset.
   const own = paneScene(paneBase(760, 'Saves', { savesScope: 'session', sessionFolder: 'D:/x/.claude/savepoints', scopeFolders: { session: 'D:/x/.claude/savepoints' } }))
   expect(own.svg()).toContain('In use')
   expect(own.regions.map(r => r.id)).toContain('reset-folder')
@@ -217,13 +213,10 @@ test('settings pane Session (M2): header, the session list, and a timeline acros
     for (const id of ['sess-review', 'sess-open-save', 'sess-open-note', 'sess-copy', 'sess-copy-id', 'sess-copyall', 'sess-pick:ffff0000', 'sess-copyid:ffff0000', 'sess-hopcopy:ffff0000:abcd1234', 'sess-sub:archive', 'sess-tl:hops', 'sess-row:D:/x/.claude/savepoints/history/ffff0000/2026-11-22-180000.md']) expect(ids).toContain(id)
     expect(sc.svg()).toContain('ffff0000')
   }
-  // No save yet: one plain line, no actions.
   const empty = paneScene(paneBase(520, 'Session', { session: null }))
   expect(empty.svg()).toContain('No save yet in this session')
   expect(empty.regions.map(r => r.id).some(id => id.startsWith('sess-'))).toBe(false)
 })
-
-// ---- Drawer (bento layout) ----
 
 const words = (svg: string) => Array.from(svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)).map(m => m[1]!)
 const LONG_TITLE = 'A much longer save title that keeps going: the drawer redesign to the approved bento shape, every state and both widths'
@@ -234,13 +227,11 @@ test('drawer: bento at 701 px (three columns), tiles at 386 px; both keep every 
     const s = menuScene({ ...base('home', width), saves: listOf('project', 'Band icons and review') })!
     const ids = s.regions.map(r => r.id)
     for (const id of ['save', 'note', 'hop', 'newsession', 'settings', 'toggle-paused']) expect(ids).toContain(id)
-    // No credit row; Hide band and GitHub live in the band row.
     for (const id of ['hide-band', 'github', 'madeby']) expect(ids).not.toContain(id)
-    // Wide: the newest saves open from the drawer and All goes to the full list; narrow: a Saves tile.
     if (width === 701) {
       expect(ids).toContain('all')
       expect(ids).toContain('open:C:/p/.claude/savepoints/s1.md')
-      expect(s.svg()).not.toContain('Writes the save file') // the row's description is its hover tip
+      expect(s.svg()).not.toContain('Writes the save file')
     } else expect(ids).toContain('saves')
     expect(words(s.svg()).some(t => t.endsWith('…'))).toBe(false)
   }
@@ -248,7 +239,7 @@ test('drawer: bento at 701 px (three columns), tiles at 386 px; both keep every 
 
 test('drawer: the Settings summary and the Automatic saving switch say what is on, and Paused when off', () => {
   const on = menuScene({ ...base('home', 701), opts: { ...base('home').opts, bankMode: 'auto', autoBankAt: 75, keepWarm: 'off' } })!.svg()
-  expect(on).not.toContain('Save at 75%') // said once, on the Automatic saving card
+  expect(on).not.toContain('Save at 75%')
   expect(on).toContain('Keep warm off')
   expect(menuScene({ ...base('home', 701), opts: { ...base('home').opts, keepWarm: '24h' } })!.svg()).toContain('Kept warm up to 1 day')
   expect(on).toContain('Saves at 75%')
@@ -268,11 +259,10 @@ test('drawer: press twice shows its 20 s window; busy and saved confirm in place
   const narrow = menuScene({ ...base('home', 386), armSecs: 20, flash: { id: 'hop', label: 'Press again to confirm', kind: 'armed' } })!.svg()
   expect(narrow).toContain('>Press again<')
   expect(narrow).toContain('within 20 s')
-  expect(menuScene({ ...base('home', 701), flash: { id: 'save', label: 'Saving…', kind: 'pending' } })!.svg()).toContain('stroke-dasharray') // the spinner
+  expect(menuScene({ ...base('home', 701), flash: { id: 'save', label: 'Saving…', kind: 'pending' } })!.svg()).toContain('stroke-dasharray')
   const green = 'rgba(74,222,128,0.14)'
   expect(menuScene({ ...base('home', 701), flash: { id: 'save', label: 'Saved', kind: 'done' } })!.svg()).toContain(green)
   expect(menuScene({ ...base('home', 701), flash: { id: 'hop', label: 'Save first', kind: 'refused' } })!.svg()).not.toContain(green)
-  // A long continue label keeps the wide layout: "Compact and continue" takes its short form.
   const compact = menuScene({ ...base('home', 701), opts: { ...base('home').opts, continueBy: 'compact' } })!
   expect(compact.regions.map(r => r.id)).toContain('all')
 })
@@ -282,11 +272,9 @@ test('save lists: under 560 px a row takes two lines and the title is never cut;
     const narrow = menuScene({ ...base(view, 386), saves: listOf('all') })!
     const svg = narrow.svg()
     expect(words(svg).some(t => t.endsWith('…'))).toBe(false)
-    // Every word of the long title is drawn.
     for (const w of LONG_TITLE.split(' ')) expect(svg).toContain(w)
     const opens = narrow.regions.filter(r => r.id.startsWith('open:'))
     expect(opens.length).toBe(5)
-    // Rows are at least two lines (44 px) apart.
     for (let i = 1; i < opens.length; i++) expect(opens[i]!.y - opens[i - 1]!.y).toBeGreaterThanOrEqual(44)
     const wide = menuScene({ ...base(view, 701), saves: listOf('project', 'Short title') })!
     const wo = wide.regions.filter(r => r.id.startsWith('open:'))
@@ -307,7 +295,6 @@ test('All saves: This project and All projects at 735 and 420; All projects adds
       expect(svg).toContain('This project')
       expect(svg).toContain('All projects')
       expect(svg.includes('work-project')).toBe(scope === 'all')
-      // The scope switch sits under the title at 420, beside it at 735.
       const seg = s.regions.find(r => r.id === 'scope:project')!
       expect(seg.y > 20).toBe(width < 560)
     }
@@ -334,8 +321,6 @@ test('drawer tooltips name each control and fit the picture', () => {
   expect(drawerTip('toggle-paused', { isPaused: true }, 700)).toContain('back on')
 })
 
-// Narrow notes put the text under the time (by y), and a note cut at its
-// line cap ends in an ellipsis even when the next line would fit.
 test('Notes at 386: the note text sits below its time; a capped note shows its cut', () => {
   const svg = menuScene({ ...base('note', 386), notes: [{ stamp: '2026-11-22 10:00', text: 'Keep the band minimal: easier to use, never harder.', line: '- a' }] })!.svg()
   const rows = [...svg.matchAll(/<text\b[^>]*\by="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map(m => ({ y: Number(m[1]), text: m[2]! }))

@@ -22,11 +22,6 @@ import { bannedHits } from '../hooks/i18n/guards'
 import { resolveIn, type Candidate } from '../hooks/i18n/resolve'
 import { EN } from '../hooks/i18n/en'
 
-// Fifth fix round: a refused write that was stored, a repair racing another
-// window's pick, a key list that cannot be read, cleanup after a late write,
-// stamp bounds, picks that cannot stand in a key name, Chinese names,
-// invisible characters, price words.
-
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 const u = (...c: number[]) => String.fromCharCode(...c)
@@ -45,9 +40,7 @@ const pickOf = (v: unknown) => (v as any)?.pick
 type Opts = {
   shared?: Map<string, unknown>
   store?: Record<string, unknown>
-  // ms before a write lands (null: at once).
   delaySet?: (v: unknown) => number | null
-  // The write is stored, then reported as failed.
   rejectAfterStore?: (v: unknown) => boolean
   keysFail?: () => boolean
 }
@@ -95,11 +88,9 @@ test('a write the host stores but reports as failed is repaired: the shown pick 
     expect(await setLanguage(a.$, 'fr')).toBe(false)
     expect(snapshot().tag).toBe('de')
     expect(languageReport().isRepairDue).toBe(true)
-    // Another window reads the store now: the rejected French is the newest.
     const windowA = swapWindowForTest()
     expect((await loadLocales(host(files, { shared }).$)).tag).toBe('fr')
     const windowB = swapWindowForTest(windowA)
-    // A's tick stores German again, above the rejected French.
     await syncLanguage(a.$)
     expect(languageReport().isRepairDue).toBe(false)
     expect(snapshot().tag).toBe('de')
@@ -119,11 +110,8 @@ test('two windows: a slow repair never outranks a pick another window made after
   try {
     const shared = new Map<string, unknown>()
     const files = { 'fr.json': FR, 'ro.json': RO, 'de.json': DE }
-    // A peer's German, stamped 5 s ahead of this clock: every later stamp is
-    // taken from the stamps, as in the reviewer's run with a stopped clock.
     const peer = { v: 1 as const, pick: 'de', at: Date.now() + 5_000, by: 'peer', seq: 1 }
     shared.set(pickKey(peer), peer)
-    // A's French lands after 60 ms; A's repair (German again) only after 300 ms.
     const a = host(files, { shared, delaySet: v => (pickOf(v) === 'fr' ? 60 : pickOf(v) === 'de' ? 300 : null) })
     const b = host(files, { shared })
     await loadLocales(a.$)
@@ -132,14 +120,11 @@ test('two windows: a slow repair never outranks a pick another window made after
     const windowB = swapWindowForTest(windowA)
     expect(await setLanguage(a.$, 'fr')).toBe(false)
     await sleep(90)
-    // A's tick starts the repair; its write is still on the way.
     await syncLanguage(a.$)
     const windowA2 = swapWindowForTest(windowB)
-    // B sees the landed French, then picks Romanian.
     expect(await syncLanguage(b.$)).toBe(true)
     expect(snapshot().tag).toBe('fr')
     expect(await setLanguage(b.$, 'ro')).toBe(true)
-    // The repair lands.
     await sleep(320)
     expect([...shared.keys()].filter(k => k.endsWith('.de')).length >= 2).toBe(true)
     expect(await syncLanguage(b.$)).toBe(false)
@@ -161,13 +146,11 @@ test('a key list that cannot be read: a pick is refused, nothing changes, and th
     let isDown = false
     const h = host({ 'fr.json': FR, 'ro.json': RO }, { keysFail: () => isDown })
     await loadLocales(h.$)
-    // Another window stored French; this one has not looked yet.
     h.store.set(pickKey({ v: 1, pick: 'fr', at: Date.now() + 60_000, by: 'peer', seq: 1 }), { v: 1 })
     isDown = true
     expect(await setLanguage(h.$, 'ro')).toBe(false)
     expect(snapshot().tag).toBe('en')
     expect([...h.store.values()].some(v => pickOf(v) === 'ro')).toBe(false)
-    // The tick does not take the old key for the pick while the list is down.
     expect(await syncLanguage(h.$)).toBe(false)
     isDown = false
     expect(await syncLanguage(h.$)).toBe(true)
@@ -184,12 +167,10 @@ test('a key list that cannot be read at load keeps the language kept across the 
     const h = host({ 'fr.json': FR }, { keysFail: () => isDown })
     await loadLocales(h.$)
     expect(await setLanguage(h.$, 'fr')).toBe(true)
-    // A module reload: the in-memory state keeps the shown language.
     resetI18nForTest()
     isDown = true
     expect(await primeLanguage(h.$)).toBe(true)
     expect(snapshot().tag).toBe('fr')
-    // The older settings.language says German; the store cannot be listed.
     expect((await loadLocales(h.$, { fallbackPick: 'de' })).tag).toBe('fr')
     isDown = false
     expect(await syncLanguage(h.$)).toBe(false)
@@ -207,8 +188,6 @@ test('a late write stamped a week ahead never gets the previous pick removed', a
     await loadLocales(host(files, { shared }).$)
     expect(await setLanguage(host(files, { shared }).$, 'de')).toBe(true)
     const german = [...shared.keys()].find(k => k.startsWith(LANGUAGE_SLOT))!
-    // A window with its clock eight days ahead: its French was reported as
-    // failed, landed anyway, and that window closed before repairing.
     const late = { v: 1 as const, pick: 'fr', at: Date.now() + 8 * DAY, by: 'ahead', seq: 1 }
     shared.set(pickKey(late), late)
     resetI18nForTest()
@@ -282,9 +261,7 @@ test('Traditional Chinese names: Japanese katakana forms, Bopomofo, and generic 
   expect(resolveIn(chinese + u(0xff08, 0x7e41, 0x9ad4, 0xff09), [en, hans, hant])).toBe('zh-Hant')
   expect(resolveIn('Chinese (Taiwan)', [en, hans, hant])).toBe('zh-Hant')
   expect(resolveIn('Chinese (Hong Kong)', [en, hans])).toBe(null)
-  // Korean "Traditional".
   expect(resolveIn(u(0xc911, 0xad6d, 0xc5b4) + ' (' + u(0xc815, 0xccb4) + ')', [en, { tag: 'zh-Hans', names: [u(0xc911, 0xad6d, 0xc5b4)] }])).toBe(null)
-  // Simplified as before.
   expect(resolveIn('Chinese', [en, hans, hant])).toBe('zh-Hans')
   expect(resolveIn('zh-Hans-TW', [en, hans, hant])).toBe('zh-Hans')
 })
@@ -293,9 +270,7 @@ test('invisible and format characters: refused in text and names; text of only i
   const en = EN as any
   const bad = [0x85, 0x80, 0x9f, 0xad, 0x061c, 0x200b, 0x200e, 0x200f, 0x2060, 0x2064, 0xfeff, 0xfff9, 0xfffb]
   for (const c of bad) expect(BAD_CHARS.test(`a${u(c)}b`)).toBe(true)
-  // A tag character (U+E0041).
   expect(BAD_CHARS.test(`a${u(0xdb40, 0xdc41)}b`)).toBe(true)
-  // ZWNJ and ZWJ stay: Devanagari and emoji need them.
   expect(BAD_CHARS.test(`${u(0x0915, 0x094d, 0x200d, 0x0937)}`)).toBe(false)
   expect(BAD_CHARS.test(u(0x200c))).toBe(false)
   expect(isBlank(u(0x200d, 0x200c, 0x20, 0x034f, 0xfe0f))).toBe(true)
@@ -309,7 +284,6 @@ test('invisible and format characters: refused in text and names; text of only i
   const nel = validateLocale({ ...base, endonym: 'Francais', messages: { 'action.saveNow': `Enre${u(0x85)}gistrer` } }, en)
   expect(nel.file?.messages['action.saveNow']).toBe(undefined)
   expect(validateLocale({ ...base, endonym: 'Fran' + u(0x200f) + 'cais' }, en).file).toBe(null)
-  // A tag longer than any locale needs.
   expect(validateLocale({ ...base, tag: 'fr' + '-abcdefgh'.repeat(4), endonym: 'Francais' }, en).file).toBe(null)
 })
 
@@ -333,7 +307,6 @@ test('price and free-of-charge words per language', () => {
     ['en', 'at no charge'],
   ]
   for (const [tag, text] of cases) expect(bannedHits(tag, { k: text }).length > 0).toBe(true)
-  // Plain words stay clear.
   expect(bannedHits('en', { k: 'Saved recently, 80 percent' }).length).toBe(0)
   expect(bannedHits('de', { k: 'Ein günstiger Moment' }).length > 0).toBe(true)
   expect(bannedHits('de', { k: 'Ein guter Moment' }).length).toBe(0)

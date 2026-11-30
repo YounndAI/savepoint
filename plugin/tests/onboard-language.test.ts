@@ -18,15 +18,9 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { PANE_ROOT, PANE_SID, paneFresh, panePressIn, paneSvgByAlt, mountPane } from './fixtures/pane-host'
 
-// The language picker end to end: one JSON file in hooks/i18n/locales shows
-// in Settings, Look (the setup step draws the same grid, tests/onboard.test.ts);
-// a press switches to it and Undo brings the old pick back.
-
 const RO = JSON.stringify({ tag: 'ro', endonym: 'Română', aliases: ['romanian'], messages: { 'lang.auto': 'Auto' } })
 const IN_LOCALES = /hooks[\\/]i18n[\\/]locales$/
 
-// The pane host's engine, with one language file in the locales folder.
-// preset: a store with entries already in it, else the kit's empty one.
 function engine(on: any, seen: any, preset?: Record<string, unknown>) {
   const clock = mock.clock(on, { now: Date.UTC(2026, 10, 24, 9, 0) })
   if (preset) {
@@ -63,7 +57,6 @@ function engine(on: any, seen: any, preset?: Record<string, unknown>) {
   return clock
 }
 
-// The selected cell is the one drawn bold.
 const chosen = (svg: string) => [...svg.matchAll(/font-size="12" font-weight="600" fill="[^"]+" text-anchor="start">([^<]+)</g)].map(m => m[1])
 
 test('Look lists a dropped-in language file; a press switches to it and Undo brings Auto back', async ($, on) => {
@@ -92,7 +85,6 @@ test('Look lists a dropped-in language file; a press switches to it and Undo bri
 
 test('a pick with no language file: Look names it, Auto shows as picked, and Undo to it says it is not available', async ($, on) => {
   const seen = paneFresh()
-  // A pick stored earlier, for a language whose file is gone.
   const clock = engine(on, seen, { language: 'pl' })
   await $.session.start({ cwd: PANE_ROOT, surface: 'desktop', isInteractive: true } as any)
   await clock.settle()
@@ -105,8 +97,6 @@ test('a pick with no language file: Look names it, Auto shows as picked, and Und
   expect(chosen(await page())).toContain('Auto')
   await panePressIn(pane, 'set:language:ro', clock)
   expect(chosen(await page())).toContain('Română')
-  // The shared Undo (the drawer's too) tries to put back "pl": nothing is
-  // attempted, so the message says it is not available, not that a save failed.
   await panePressIn(pane, 'undo', clock)
   expect(chosen(await page())).toContain('Română')
   expect(seen.toasts.some((t: string) => /no language file for "pl"/.test(t))).toBe(true)

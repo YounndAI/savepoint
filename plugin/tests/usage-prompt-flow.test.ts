@@ -23,9 +23,6 @@ import { setupScene, type SetupData } from '../hooks/onboard-scenes'
 import { paneScene, type PaneData } from '../hooks/pane-scenes'
 import { SAVES_QUERY, SESSION_QUERY } from '../hooks/views'
 
-// The usage prompt option travels through paneOpts, the same path the pane
-// and onboarding use, so a stored Off reaches the drawn switch and cards.
-
 const P = 'D:/w/.claude/savepoints'
 const data = (usagePrompt: 'on' | 'off', width = 600): PaneData => ({
   opts: paneOpts(readOptions({ usagePrompt })), width, scheme: 'dark', version: '0', now: 0, applied: null, flash: null, undo: null, isArmed: false, isPaused: false,

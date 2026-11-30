@@ -25,8 +25,6 @@ import { loadLocales, resetI18nForTest, setLanguage } from '../hooks/i18n/index'
 import { CTX_GROWTH_MIN, isBanked, needsSave } from '../hooks/core'
 import { type BankState } from '../types'
 
-// docs/states.md: one state per snapshot, priority by group, the transition
-// table, reduced motion, and the token table's contrast promise.
 const AT = Date.UTC(2026, 10, 21, 9, 0)
 
 function snap(over: Partial<Snapshot> = {}): Snapshot {
@@ -86,7 +84,6 @@ test('a higher group wins when two triggers hold', () => {
   expect(derive(snap({ edits: 2, isWarming: true }))).toBe('unsaved')
   expect(derive(snap({ edits: 2, ctx: 90, cacheLeft: -1 }))).toBe('save-due')
   expect(derive(snap({ restoredAt: AT - 25_000 }))).toBe('saved')
-  // Asleep only matters on a chat big enough to cost a re-read.
   expect(derive(snap({ cacheLeft: -1, ctx: 10 }))).toBe('saved')
 })
 
@@ -98,7 +95,6 @@ test('the transition table and reduced motion', () => {
   expect(transition('unsaved', 'saved', false)).toBe('ease')
   for (const a of STATE_KEYS) for (const b of STATE_KEYS) expect(transition(a, b, true)).toBe('swap')
   for (const s of STATE_KEYS) expect(isAnimated(s, false, false)).toBe(false)
-  // Every state keeps moving while Claude works.
   for (const s of STATE_KEYS) expect(isAnimated(s, true, true)).toBe(true)
 })
 
@@ -107,7 +103,6 @@ test('every state has words, and actions exist only where the spec gives one', (
     const v = view(derive(snap(over)), snap(over))
     expect(v.word.length).toBeGreaterThan(0)
     expect(v.sentence.length).toBeGreaterThan(0)
-    // A save with no step count has no facts line: no filler words.
     if (!['saving', 'checking', 'compacting', 'handing-off'].includes(state)) expect(v.detail.length).toBeGreaterThan(0)
     const hasAction = !['saving', 'checking', 'compacting', 'handing-off', 'warming', 'working', 'saved'].includes(state)
     expect(v.action !== null).toBe(hasAction)
@@ -157,35 +152,30 @@ test('the chat cache clock moves only for the chat model; every model keeps its 
   const c0 = { lastMainAt: 1_000, ttlMs: 3_600_000, firstRead: 0, firstWrite: 0, lastSpawnWrite: null, lastGapMs: null, ttlFromEngine: true }
   const base = { isMain: true, isFirst: true, read: 9_000, write: 100, ctx: 60_000, chatModel: 'claude-opus-5-5' }
   const routed = cacheAfterStep(c0, { ...base, servedAt: 5_000, model: 'claude-haiku-5-5' })
-  expect(routed.lastMainAt).toBe(1_000) // a routed request never warms this chat's cache
+  expect(routed.lastMainAt).toBe(1_000)
   expect(routed.byModel?.['claude-haiku-5-5']).toBe(5_000)
   const own = cacheAfterStep(routed, { ...base, servedAt: 6_000, model: 'claude-opus-5-5' })
   expect(own.lastMainAt).toBe(6_000)
   expect(own.byModel?.['claude-opus-5-5']).toBe(6_000)
-  expect(isSameModel('opus', 'claude-opus-5-5')).toBe(true) // the session may report an alias
+  expect(isSameModel('opus', 'claude-opus-5-5')).toBe(true)
   expect(isSameModel('claude-opus-5-5', 'claude-opus-5-5-20261101')).toBe(true)
 })
 
 test('band lines: facts and verdict pack to the width, whole parts only, 3 lines at most', () => {
   const m = (x: string) => textW(x, 12.5)
   const detail = '1m ago · 2026-11-21-86826452.md · 7% of compact'
-  // Made by compactVerdict, so its blockers are known by id (a line typed by hand is one part).
   const verdict = compactVerdict(snap({ edits: 0, uncommitted: 22 }), true)
   expect(verdictText(verdict)).toBe('Before compacting: Claude is still working, 22 files not committed')
-  // Wide: one line each.
   const wide = bandLines(detail, verdict, 760, m)
   expect(wide.map(l => l.text)).toEqual([detail, verdictText(verdict)])
-  // Medium: the verdict flows onto a second line, nothing is cut.
   const mid = bandLines(detail, verdict, 330, m)
   expect(mid.length).toBe(3)
   expect(mid.every(l => m(l.text) <= 330)).toBe(true)
   expect(mid.map(l => l.text).join(' ')).toContain('22 files not committed')
-  // Narrow: still 3 lines at most, every line fits, the last may end in an ellipsis.
   const narrow = bandLines(detail, verdict, 180, m)
   expect(narrow.length).toBeLessThanOrEqual(3)
   expect(narrow.every(l => m(l.text) <= 180)).toBe(true)
   expect(narrow.some(l => l.kind === 'verdict')).toBe(true)
-  // Ready to compact stays one short line; no verdict, no line.
   expect(bandLines(detail, 'Ready to compact', 760, m).map(l => l.kind)).toEqual(['detail', 'verdict'])
   expect(bandLines(detail, null, 760, m).length).toBe(1)
 })
@@ -197,7 +187,6 @@ test('band rows: facts, the long-run line, the verdict; the long-run line goes f
   const verdict = 'Before compacting: Claude is still working'
   expect(bandLines(detail, verdict, 760, m, 3, run).map(l => l.kind)).toEqual(['detail', 'longrun', 'verdict'])
   expect(bandLines(detail, null, 760, m, 3, run).map(l => l.kind)).toEqual(['detail', 'longrun'])
-  // Narrow: the facts wrap, the verdict keeps its line, the long-run line drops.
   const narrow = bandLines(detail, compactVerdict(snap({ uncommitted: 22 }), true), 300, m, 3, run)
   expect(narrow.some(l => l.kind === 'longrun')).toBe(false)
   expect(narrow.length).toBeLessThanOrEqual(3)
@@ -211,7 +200,6 @@ test('a chat that edits no files still counts as unsaved once its context grew',
   const saved = bank({ lastBankAt: 1000, bankedCtx: 100_000 })
   expect(needsSave(saved, 100_000 + CTX_GROWTH_MIN - 1)).toBe(false)
   expect(needsSave(saved, 100_000 + CTX_GROWTH_MIN)).toBe(true)
-  // File edits since the save still count, as before.
   expect(needsSave(bank({ lastBankAt: 1000, bankedCtx: 100_000, lastEditAt: 2000 }), 100_000)).toBe(true)
 })
 
@@ -220,7 +208,6 @@ test('Asleep and Cooling show the tokens the next reply re-reads, short', () => 
   expect(shortTokens(345_400)).toBe('345k')
   expect(shortTokens(1_200_000)).toBe('1.2M')
   expect(shortTokens(2_000_000)).toBe('2M')
-  // The rows themselves carry the count, and say "the whole chat" without one.
   const sz = { ctx: 50, ctxTokens: 345_400, edits: 0 }
   expect(view('asleep', snap({ ...sz, cacheLeft: 0 })).sentence).toBe('The next reply re-reads all 345k.')
   expect(view('asleep', snap({ ...sz, cacheLeft: 0 })).sentenceShort).toContain('345k')
@@ -242,7 +229,6 @@ test('save and compact steps go by id, place and count from REFRESH_STEPS', () =
   expect(refreshJobOf('tail')).toEqual({ step: 'tail', index: 3, count: 5 })
   expect(refreshJobOf('compacting')).toEqual({ step: 'compacting', index: 4, count: 5 })
   expect(REFRESH_STEPS.length).toBe(5)
-  // No English is read: the old shown text is not a step.
   expect(refreshJobOf('2/5 double-checking')).toBe(null)
   expect(refreshJobOf(null)).toBe(null)
   expect(refreshJobOf('done')).toBe(null)
@@ -254,17 +240,13 @@ test('a line cut to the band width never splits a character', () => {
   const lines = bandLines([{ id: 'text', text: `Save ${face}${face}${face}${face}${face} now` }], null, 50, m)
   const text = lines[0]!.text
   expect(text.endsWith('\u2026')).toBe(true)
-  // No lone surrogate before the ellipsis.
   expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(text)).toBe(false)
-  // A Devanagari conjunct stays whole: the cut never leaves a bare virama.
   const deva = '\u0915\u094d\u0937'.repeat(10)
   const cut = bandLines([{ id: 'text', text: deva }], null, 60, m)[0]!.text
   expect(cut.replace('\u2026', '').endsWith('\u094d')).toBe(false)
-  // A trailing separator goes before the ellipsis, as in English.
   expect(bandLines([{ id: 'text', text: 'abcdef, ghijkl' }], null, 56, m)[0]!.text).toBe('abcdef\u2026')
 })
 
-// A host with one language file, for loadLocales and setLanguage.
 function langHost(tag: string, messages: Record<string, unknown>) {
   const store = new Map<string, unknown>()
   const state = new Map<string, unknown>()
@@ -289,12 +271,10 @@ test('the verdict head joins its blockers with the catalog separator: a space in
   const ja = verdictText(v)!
   expect(ja.startsWith('\u5727\u7e2e\u524d\uff1awork not saved')).toBe(true)
   expect(ja).not.toContain('\uff1a ')
-  // The band's packed line joins the same way.
   expect(bandLines([], v, 2000, m => m.length * 7)[0]!.text).toBe(ja)
   resetI18nForTest()
 })
 
-// The cut as it was counted down one grapheme at a time, for comparison.
 function countDown(text: string, maxPx: number, measure: (s: string) => number) {
   if (measure(text) <= maxPx) return text
   const gs = graphemes(text)
@@ -312,7 +292,6 @@ test('a long fact is cut the same as counting down, without measuring every shor
   for (const text of texts) {
     for (const w of [1, 9, 20, 47, 60, 113, 200, 333]) expect(bandLines([{ id: 'text', text }], null, w, measure, 1)[0]?.text).toBe(countDown(text.trim(), w, measure))
   }
-  // 20,000 characters took seconds counting down.
   const long = 'abc '.repeat(5_000)
   let calls = 0
   const counted = (x: string) => (calls++, measure(x))
@@ -320,13 +299,11 @@ test('a long fact is cut the same as counting down, without measuring every shor
   const cut = bandLines([{ id: 'text', text: long }], null, 300, counted, 1)[0]!.text
   expect(Date.now() - at).toBeLessThan(1_000)
   expect(calls).toBeLessThan(100)
-  // Only the start decides the cut, so a short start gives the same answer.
   expect(cut).toBe(countDown(long.slice(0, 400).trim(), 300, measure))
 })
 
 test('band lines: a narrow band that wraps and trims ends in one ellipsis, never two', () => {
   const m = (x: string) => textW(x, 12.5)
-  // Facts: one room, a part wider than the line, then more parts folded in.
   for (const [detail, px] of [['1234567890123 · 2 · 3', 55], ['1m ago · 2026-11-21-86826452.md · 7% of compact', 90]] as const) {
     const lines = bandLines(detail, null, px, m, 1)
     for (const l of lines) {
@@ -334,7 +311,6 @@ test('band lines: a narrow band that wraps and trims ends in one ellipsis, never
       expect(m(l.text)).toBeLessThanOrEqual(px)
     }
   }
-  // A blocked verdict at one line and a narrow width.
   const verdict = compactVerdict(snap({ edits: 3, uncommitted: 22 }), true)
   for (const px of [100, 110, 140]) {
     const v = bandLines('', verdict, px, m, 1)

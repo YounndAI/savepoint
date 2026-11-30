@@ -22,8 +22,6 @@ import { DEVANAGARI_EM, esc, fit, graphemes, graphemesFallback, textW, wrapLines
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 
-// The measure, cut and wrap as they were before grapheme support, kept as the
-// oracle: English text must measure, cut and wrap exactly as before.
 const NARROW = new Set([...'iljtfr.,:;|!\'"()[] '])
 const WIDE = new Set([...'mwMW@%'])
 function oldWide(ch: string) {
@@ -50,9 +48,6 @@ function oldFit(s: string, maxW: number, size = 12, bold = false) {
   while (out.length > 0 && oldW(`${out}…`, size, bold) > maxW) out = out.slice(0, -1)
   return out.length === 0 ? '' : `${out.trimEnd()}…`
 }
-// oldFit without the quadratic re-measure: the same per-character sums in the
-// same order, read from a table of the em at each UTF-16 cut (a split
-// surrogate pair counts as oldW counts it). Checked against oldFit below.
 function oldFitFast(s: string, maxW: number, size = 12, bold = false) {
   if (maxW <= 0) return ''
   const k = size * (bold ? 1.06 : 1)
@@ -91,8 +86,6 @@ function oldWrap(text: string, maxW: number, size = 12) {
   return out
 }
 
-// Every string in the English catalog, the band wording table and the
-// failure lines, plus fixed samples.
 function strings(v: unknown, out: string[] = []): string[] {
   if (typeof v === 'string') out.push(v)
   else if (v && typeof v === 'object') for (const x of Object.values(v as Record<string, unknown>)) strings(x, out)
@@ -133,8 +126,6 @@ test('the fast old-fit oracle equals the old fit', () => {
 })
 
 test('English cuts are identical to the old fit', () => {
-  // Every case is compared; one expect lists every mismatch (84k expect calls
-  // cost seconds on their own).
   const bad: string[] = []
   for (const s of SAMPLE) for (const size of [11, 12]) for (const w of FIT_W) for (const bold of [false, true]) {
     const got = fit(s, w, size, bold)
@@ -198,9 +189,7 @@ test('Hangul spelled as jamo is one syllable wide', () => {
 
 test('Devanagari letters use the tunable constant and marks do not count as letters', () => {
   expect(near(textW('क', 10), DEVANAGARI_EM * 10)).toBe(true)
-  // क + virama + ष = one conjunct cluster; virama is zero.
   expect(near(textW('क\u094Dष', 10), textW('कष', 10))).toBe(true)
-  // Nukta and anusvara are zero; vowel sign i (spacing) is narrow.
   expect(near(textW('क\u093C', 10), textW('क', 10))).toBe(true)
   expect(near(textW('ह\u093F\u0902', 10), DEVANAGARI_EM * 10 + 3)).toBe(true)
 })
@@ -240,7 +229,6 @@ test('the fallback split matches the segmenter on flags, conjuncts, keycaps and 
 })
 
 test('fit cuts at fixed points', () => {
-  // S .64, a/v/e/d .53, space .3, j .3, u/s .53, t .3, n/o .53, w .86 em; the ellipsis .5 em.
   expect(fit('Saved just now', 90, 12)).toBe('Saved just now')
   expect(fit('Saved just now', 60, 12)).toBe('Saved jus…')
   expect(fit('Saved just now', 44, 12)).toBe('Saved…')
@@ -279,7 +267,6 @@ test('a long unspaced run wraps in one pass', () => {
 })
 
 test('wrapLines: no line starts with CJK closing punctuation or ends with an opening bracket', () => {
-  // 20 px at size 10 holds two CJK characters.
   expect(wrapLines('日本。語', 20, 10)).toEqual(['日', '本。', '語'])
   expect(wrapLines('保存「設定」', 20, 10)).toEqual(['保存', '「設', '定」'])
   const NO_START = /^[、。，．・：；？！ー」』）］｝〉》〕】〗〙〛｠]/
@@ -314,7 +301,6 @@ test('esc drops lone surrogates and the non-characters, keeps paired ones', () =
 })
 
 test('decomposed Japanese voiced kana measure as one em, like the precomposed form', () => {
-  // The inputs really are decomposed: two code points, not the composed one.
   expect([...'か\u3099'].length).toBe(2)
   expect('か\u3099').not.toBe('が')
   expect('か\u3099'.normalize('NFC')).toBe('が')
@@ -338,7 +324,6 @@ test('wrapLines: small kana, the prolonged mark and closing quotes never start a
     expect(lines.join('')).toBe(text)
     for (const l of lines.slice(1)) expect(NO_START.test(l)).toBe(false)
     for (const l of lines.slice(0, -1)) expect(NO_END.test(l)).toBe(false)
-    // No line is a lone bracket.
     for (const l of lines) expect(l === '「' || l === '」').toBe(false)
   }
   expect(wrapLines('「あ」「い」', 20, 10)).toEqual(['「あ」', '「い」'])
@@ -351,7 +336,6 @@ test('curly quotes in English words still wrap as before', () => {
 })
 
 test('wrapLines: the iteration mark never starts a line', () => {
-  // 保存日々記録 at 30 px (10 px a character): the mark stays with 日.
   const lines = wrapLines('\u4fdd\u5b58\u65e5\u3005\u8a18\u9332', 30, 10)
   expect(lines.length).toBeGreaterThan(1)
   for (const l of lines) expect(l.startsWith('\u3005')).toBe(false)

@@ -27,8 +27,6 @@ import { cacheFact, cacheTemp, coolLeadMs, isCacheShown, derive, type Snapshot }
 import { textW } from '../hooks/svg-kit'
 import { cacheClockSub } from '../hooks/pane-scenes'
 
-// One cache clock for the band's rim and facts line, the drawer and the dock;
-// Cooling starts at the keep-warm lead (75 s for 5 min caches, 6 min for 1 h).
 const AT = Date.UTC(2026, 10, 23, 15, 0)
 
 const MIN = 60_000
@@ -51,15 +49,12 @@ test('Cooling starts at the keep-warm lead: 75 s for a 5 min cache, 6 min for 1 
   expect(coolLeadMs(5 * MIN)).toBe(75_000)
   expect(coolLeadMs(3_600_000)).toBe(6 * MIN)
   expect(coolLeadMs(null)).toBe(6 * MIN)
-  // 5 min cache: warm at 4 min and at 76 s, cooling at 75 s and 1 s.
   expect(derive(snap({ cacheTtl: 5 * MIN, cacheLeft: 4 * MIN }))).toBe('saved')
   expect(derive(snap({ cacheTtl: 5 * MIN, cacheLeft: 76_000 }))).toBe('saved')
   expect(derive(snap({ cacheTtl: 5 * MIN, cacheLeft: 75_000 }))).toBe('cooling')
   expect(derive(snap({ cacheTtl: 5 * MIN, cacheLeft: 1_000 }))).toBe('cooling')
-  // 1 h cache: warm at 7 min, cooling at 6 min.
   expect(derive(snap({ cacheLeft: 7 * MIN }))).toBe('saved')
   expect(derive(snap({ cacheLeft: 6 * MIN }))).toBe('cooling')
-  // The temperature follows the same lead; a keep-warm request running is warm.
   expect(cacheTemp(4 * MIN, 5 * MIN)).toBe('warm')
   expect(cacheTemp(60_000, 5 * MIN)).toBe('cooling')
   expect(cacheTemp(60_000, 5 * MIN, true)).toBe('warm')
@@ -69,7 +64,6 @@ test('Cooling starts at the keep-warm lead: 75 s for a 5 min cache, 6 min for 1 
 })
 
 test('the facts line names the cache, except in the states that already say it', () => {
-  // Only in the last half of the cache's life.
   expect(cacheFact('saved', 2 * MIN, 5 * MIN)).toBe('replies slow in 2m')
   expect(cacheFact('saved', 4 * MIN, 5 * MIN)).toBe(null)
   expect(cacheFact('unsaved', 50_000, 5 * MIN)).toBe('replies slow in 1m')
@@ -93,7 +87,6 @@ test('the rim: ember breathing, frost specks, still frost when cold, nothing whe
   expect(warm).toContain('#f08a3c')
   expect(warm).toContain('class="sp-rim-g"')
   expect(warm).toContain('@keyframes sp-rim-br')
-  // Motions are class rules, never inline style animations (they did not run on the desktop).
   expect(warm).not.toMatch(/style="[^"]*animation/)
   const cool = rimSvg('cooling', 700, 64, 'light', true)
   expect(cool).toContain(CACHE_HUE.frost.light)
@@ -103,9 +96,7 @@ test('the rim: ember breathing, frost specks, still frost when cold, nothing whe
   expect((cold.match(/<path d="M/g) ?? []).length).toBe(4)
   expect(rimSvg(null, 700, 64, 'dark', true)).toBe('')
   for (const t of ['warm', 'cooling'] as const) expect(rimSvg(t, 700, 64, 'dark', false)).not.toContain('@keyframes')
-  // The line sits at the band's bottom edge, inside its border.
   expect(warm).toContain('y1="62"')
-  // In the aura frame, outside the art's fade mask; alone when the art is off.
   const both = compose(null, '<svg class="x-root"><rect/></svg>', 700, 64, true, 'dark', 0, 480, warm)
   expect(both).toContain('mask="url(#sp-cm)"')
   expect(both.indexOf('data-rim')).toBeGreaterThan(both.indexOf('</svg></g>'))
@@ -125,19 +116,16 @@ test('the drawer keeps its 160 px and carries the clock in the Settings tile; Sa
       const svg = s.svg()
       expect(svg).not.toMatch(/NaN|undefined/)
       if (c && c.temp !== 'cold') expect(svg).toContain('stroke-linecap="round"></path>')
-      if (c === null) expect(svg).not.toContain('Writes the save file') // row descriptions are hover tips now
+      if (c === null) expect(svg).not.toContain('Writes the save file')
     }
   }
   const wide = menuScene(drawer(701, WARM))!.svg()
-  // Line 1: ring and when it cools; line 2: how long keep warm holds it.
   expect(wide).toContain('>Cools in 4 min<')
   expect(menuScene(drawer(701, { ...WARM, temp: 'cold', left: 0, coolsAt: null, isForkable: false }))!.svg()).toContain('>Cold now<')
   expect(wide).toContain('Keep warm off')
   expect(wide).not.toContain('Reads the warm chat')
   expect(menuScene(drawer(701, null))!.svg()).toContain('Keep warm off')
-  // Paused keeps its own words.
   expect(menuScene(drawer(701, WARM, { isPaused: true }))!.svg()).toContain('Save now still works')
-  // The line fits its tile at its wordings.
   expect(textW(cacheLine(drawer(701, WARM), 152) ?? '', 11.5)).toBeLessThanOrEqual(152)
 })
 
@@ -152,7 +140,6 @@ test('the ring clock is drawn with a path arc, full when fresh, dashed when unkn
   expect(ringSvg(20, 20, 10, 2, null, '#fff', '#333')).toContain('stroke-dasharray="3 3"')
 })
 
-// ---- Cache colour and clock ----
 test('one cache colour: ember while warm, frost cooling or cold, the same on the rim, the drawer ring and the Cost clock', () => {
   const kit = { t3: '#888' }
   for (const scheme of ['dark', 'light'] as const) {
@@ -164,11 +151,8 @@ test('one cache colour: ember while warm, frost cooling or cold, the same on the
   }
   expect(CACHE_HUE.ember.dark).toBe('#f08a3c')
   expect(cacheHue(null, 'dark', kit)).toBe('#888')
-  // The drawer ring and the Cost clock (ring, word, timeline, caption dot) draw ember, never the Cost yellow.
   const dr = menuScene(drawer(701, WARM))!.svg()
   expect(dr).toContain('stroke="#f08a3c" stroke-width="2" stroke-linecap="round"')
-  // The Cost clock's share of this rule: settings.test.ts.
-  // The rim is about half its first strength.
   expect(rimSvg('warm', 700, 64, 'dark', false)).toContain('opacity="0.42"')
 })
 
@@ -202,14 +186,11 @@ test('a stale chat: the last reply time comes from the transcript, never invente
     '',
   ].join('\n')
   expect(lastAssistantAt(file)).toBe(Date.parse(at1))
-  // A tail read cuts the first line: it is skipped, not misread.
   expect(lastAssistantAt(`istant","timestamp":"2026-11-20T09:59:00Z"}\n${file}`)).toBe(Date.parse(at1))
-  // No timestamp, or no assistant row: unknown stays unknown.
   expect(lastAssistantAt(row({ type: 'assistant', message: {} }))).toBe(null)
   expect(lastAssistantAt(row({ type: 'assistant', timestamp: 'not a time' }))).toBe(null)
   expect(lastAssistantAt(row({ type: 'user', timestamp: at1 }))).toBe(null)
   expect(lastAssistantAt('')).toBe(null)
-  // Seeded, a reply 3 days old reads cold.
   expect(cacheTemp(cacheLeft({ lastMainAt: Date.parse(at1), ttlMs: 3_600_000 } as any, Date.parse('2026-11-23T09:00:00Z')), 3_600_000)).toBe('cold')
 })
 
@@ -221,7 +202,6 @@ test('the drawer: the clock rides the Settings summary line, the tile keeps its 
   }
   expect(DRAWER_H).toBe(160)
   const wide = menuScene(drawer(701, WARM))!.svg()
-  // Two lines: the minutes first, "Keep warm off" under them.
   const y1 = /<text x="[\d.]+" y="([\d.]+)"[^>]*>Cools in 4 min</.exec(wide)?.[1]
   const y2 = /<text x="[\d.]+" y="([\d.]+)"[^>]*>Keep warm off</.exec(wide)?.[1]
   expect(y1).toBeDefined()
@@ -230,15 +210,10 @@ test('the drawer: the clock rides the Settings summary line, the tile keeps its 
 })
 
 test('drawer height against the band cap: measured, reported', () => {
-  // The band card: 24 px of border and padding (two Text rows = 64 px on the
-  // desktop), the main row of at least 2 rows, then the drawer.
-  // The cap is about 247 px at 12 rows; 20 px of slack keeps it from scrolling.
   const CHROME = 24
   const CAP = 247
   const open = (headerRows: number) => CHROME + headerRows * 20 + Math.ceil(DRAWER_H / 20) * 20
-  // No credit row in the drawer: 8 rows.
   expect(Math.ceil(DRAWER_H / 20)).toBe(8)
-  // Two header rows: 224 px, under the 227 px target at maxRows 12.
   expect(open(2)).toBe(224)
   expect(open(2)).toBeLessThanOrEqual(227)
   expect(open(2)).toBeLessThanOrEqual(CAP)
@@ -247,7 +222,6 @@ test('drawer height against the band cap: measured, reported', () => {
 test('Save now tip adds the live hint; the Settings tip says why keep warm matters; keep-warm words', () => {
   expect(drawerTip('save', { saveHint: saveHintId(WARM, 'sonnet') }, 2000)).toBe('Write a save file of this chat now. Reads the warm chat.')
   expect(drawerTip('save', {}, 2000)).toBe('Write a save file of this chat now.')
-  // Too narrow for both: the static tip alone.
   expect(drawerTip('save', { saveHint: 'warm' }, textW('Write a save file of this chat now.', 11.5) + 20)).toBe('Write a save file of this chat now.')
   expect(drawerTip('settings', {}, 2000)).toBe('A warm chat answers faster. savepoint keeps it warm while you are away.')
   expect(coolsWords(WARM)).toBe('Cools in 4 min')

@@ -25,14 +25,10 @@ import { setupScene, SETUP_STEPS, twoLines, welcomeScene } from '../hooks/onboar
 import { textW } from '../hooks/svg-kit'
 import { paneData } from './fixtures/pane-data'
 
-// The settings dock and setup steps say each fact once, their sentences are whole in every language, and
-// their buttons fit in long languages.
-
 const NOW = Date.UTC(2026, 10, 24, 18, 50)
 const WARM = { temp: 'warm' as const, left: 3_480_000, ttl: 3_600_000, isWarming: false, coolsAt: null, isForkable: true }
 const pane = (tab: string, extra: any = {}) => paneData(760, tab, { opts: { ...DEFAULT_OPTIONS, keepWarm: '24h', motion: 'off' } as any, version: '1.0.0', now: NOW, cache: WARM as any, live: { ctx: 12, cacheLeft: 3_480_000, cacheTtl: 3_600_000, warmToday: 3, warmHours: Array.from({ length: 12 }, () => 0), judge: null } as any, ...extra })
 const setup = (step: number, width = 760) => setupScene({ ...pane('Saving'), width, step, fileName: '2026-11-24-example.md', folderWhere: 'project' } as any)
-// Every drawn text run, joined, so a phrase wrapped over two lines still counts once.
 const words = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(m => m[1]!.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")).join(' ').replace(/\s+/g, ' ').toLowerCase()
 const times = (text: string, phrase: string) => text.split(phrase.toLowerCase()).length - 1
 
@@ -86,13 +82,11 @@ test('whole sentences: by {author}, ofWay and today keep their order around the 
   expect(around(t('settings.saving.ofWay', { pct: MARK }))).toEqual(['', ' of the way to compact'])
   expect(around(t('settings.cost.today', { value: MARK }))).toEqual(['', ' today'])
   expect(around('作者 ' + MARK + ' 制作')).toEqual(['作者 ', ' 制作'])
-  // English draws as before: "by" then the name, "12%" then the words.
   const svg = paneScene(pane('Saving')).svg()
   expect(svg).toContain('>by<')
   expect(svg).toContain('>Alexandru Mareș<')
   expect(svg).toContain('>12%<')
   expect(svg).toContain('>of the way to compact<')
-  // No reading is one value, not "No reading" plus a trailing "yet".
   expect(paneScene(pane('Saving', { live: { ctx: null, cacheLeft: null, cacheTtl: null, warmToday: 0, warmHours: [], judge: null } })).svg()).toContain('>No reading yet<')
 })
 
@@ -105,7 +99,6 @@ test('plurals: counted sentences are plural entries and English agrees with its 
   expect(t('settings.saves.emptyMatchText', { n: 1 })).not.toContain('all 1')
   expect(t('settings.saves.across', { n: 3 })).toContain('Across 3 projects.')
   expect(t('settings.saves.some.all', { n: 1, size: '4 KB', newest: '18:40' })).toBe('1 save across all projects · 4 KB · newest 18:40')
-  // The warm clock's text: whole sentences, no stitched clause.
   for (const k of Object.keys(EN)) expect(k.startsWith('settings.clock.save.')).toBe(false)
   expect('settings.say.bringWhy.unread' in EN).toBe(false)
 })
@@ -133,7 +126,6 @@ test('look: the language setting is built at most once per Look draw (opus runti
   expect(langSegBuildsForTest() - before).toBe(0)
 })
 
-// A language with long footer words, loaded the way a file is.
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 const DE = JSON.stringify({
@@ -170,11 +162,9 @@ test('setup footer: long Next, Finish and Back never overlap or run past the fra
         expect(back.x).toBeGreaterThanOrEqual(0)
         const isApart = back.x + back.w <= next.x || back.y >= next.y + next.h || next.y >= back.y + back.h
         expect(isApart).toBe(true)
-        // Each button holds its whole label.
         expect(next.w).toBeGreaterThanOrEqual(textW(step === SETUP_STEPS - 1 ? 'Fertigstellen' : 'Weiter zum n\u00e4chsten Schritt', 12, true))
       }
     }
-    // The Undo banner after a switch: field and value in the language shown now.
     const svg = paneScene({ ...pane('Look'), opts: { ...DEFAULT_OPTIONS, language: 'de' } as any, applied: 'language', undo: { label: undoWords({ label: 'Language: Deutsch', field: 'language' }, 'de'), at: NOW, field: 'language' } } as any).svg()
     expect(svg).toContain('Angewendet \u00b7 Sprache: Deutsch')
   } finally {

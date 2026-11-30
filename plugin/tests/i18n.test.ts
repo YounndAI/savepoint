@@ -24,14 +24,12 @@ import { EN, EN_META } from '../hooks/i18n/en'
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 
-// The newest pick in the store's language slots (what every window reads).
 function storedPick(store: Map<string, unknown>) {
   let best: any = null
   for (const [k, v] of store) if (k.startsWith(LANGUAGE_SLOT) && v && typeof v === 'object' && (!best || (v as any).at > best.at)) best = v
   return best?.pick
 }
 
-// A plural with every category the language's rules choose.
 function plural(tag: string, arg: string, word: (c: string) => string, over?: string) {
   const o: any = { plural: arg }
   for (const c of pluralCategories(tag)) o[c] = word(c)
@@ -57,7 +55,6 @@ const RO = file('ro', 'Română', ['romanian', 'romana'], {
   'drawer.saves.metaAll': plural('ro', 'n', c => (c === 'one' ? 'Salvat la {size} · {n} rând' : c === 'few' ? 'Salvat la {size} · {n} rânduri' : 'Salvat la {size} · {n} de rânduri')),
   'band.fact.changes': plural('ro', 'n', c => (c === 'one' ? '{n} schimbare' : c === 'few' ? '{n} schimbări' : '{n} de schimbări'), '{max}+ schimbări'),
 })
-// Japanese with one key left out: that key shows in English.
 const JA = file('ja', '日本語', ['japanese', 'nihongo'], {
   'lang.auto': '自動',
   'sep.facts': '・',
@@ -130,7 +127,6 @@ test('English plurals and the capped count', async () => {
   expect(t('band.fact.changes', { n: 99 })).toBe('99 changes')
   expect(t('band.fact.changes', { n: 140 })).toBe('99+ changes')
   expect(t('band.fact.changes', { n: 1 })).toBe('1 change')
-  // English numbers stay ungrouped, as before.
   expect(t('drawer.saves.metaAll', { n: 1234, size: '12:04' })).toBe('1234 saves · 12:04')
 })
 
@@ -153,7 +149,6 @@ test('a 13th language is one file: it appears, activates and persists', async ()
   expect(await setLanguage(h.$, 'nl')).toBe(true)
   expect(t('action.saveNow')).toBe('Nu opslaan')
   expect(storedPick(h.store)).toBe('nl')
-  // A module reload: fresh state, same store and files.
   resetI18nForTest()
   const s = await loadLocales(h.$)
   expect(s.tag).toBe('nl')
@@ -172,7 +167,6 @@ test('a missing key falls back to English with English plural rules, logged once
   expect(t('drawer.saves.metaAll', { n: 1, size: '12:04' })).toBe('1 save · 12:04')
   expect(t('drawer.saves.metaAll', { n: 2, size: '12:04' })).toBe('2 saves · 12:04')
   expect(lines.filter(l => l.includes('drawer.saves.metaAll') && l.includes('English shown')).length).toBe(1)
-  // Japanese has one plural category.
   expect(t('band.fact.changes', { n: 1 })).toBe('変更 1 件')
   expect(t('band.fact.changes', { n: 500 })).toBe('99+ 件の変更')
 })
@@ -230,21 +224,16 @@ test('Auto follows Claude Code language setting, else English; a pick overrides'
   await setLanguage(h.$, 'fr')
   s = snapshot()
   expect([s.tag, s.pick, s.source]).toEqual(['fr', 'fr', 'pick'])
-  // Traditional Chinese in Claude Code: English, not Simplified.
   resetI18nForTest()
   s = await loadLocales(host(ALL, { claude: 'zh-TW' }).$)
   expect([s.tag, s.source]).toEqual(['en', 'default'])
-  // A pick with no file acts as Auto: English with no Claude setting, and
-  // the report says why.
   resetI18nForTest()
   s = await loadLocales(host(ALL, { store: { [LANGUAGE_KEY]: 'de' } }).$)
   expect([s.tag, s.pick, s.source]).toEqual(['en', 'de', 'missing'])
-  // ...and Claude Code's language setting when there is one, as Auto would.
   resetI18nForTest()
   s = await loadLocales(host(ALL, { claude: 'japanese', store: { [LANGUAGE_KEY]: 'de' } }).$)
   expect([s.tag, s.pick, s.source]).toEqual(['ja', 'de', 'missing'])
   expect(t('lang.auto')).toBe('自動')
-  // Traditional Chinese with no zh-Hant file: English, never Simplified.
   resetI18nForTest()
   s = await loadLocales(host(ALL, { claude: 'zh-TW', store: { [LANGUAGE_KEY]: 'de' } }).$)
   expect([s.tag, s.source]).toEqual(['en', 'missing'])
@@ -282,16 +271,13 @@ test('live switch bumps the revision; a refused write changes nothing', async ()
   expect(s1.revision).toBeGreaterThan(s0.revision)
   expect(langKey()).not.toBe(k0)
   expect(t('action.saveNow')).toBe('Enregistrer maintenant')
-  // Same pick again: no bump.
   expect(await setLanguage(h.$, 'fr')).toBe(true)
   expect(snapshot().revision).toBe(s1.revision)
-  // Refused store write: still French, same revision, store unchanged.
   h.failSet.push(LANGUAGE_SLOT)
   expect(await setLanguage(h.$, 'ro')).toBe(false)
   expect(snapshot().tag).toBe('fr')
   expect(snapshot().revision).toBe(s1.revision)
   expect(storedPick(h.store)).toBe('fr')
-  // Unknown tag: refused before any write.
   expect(await setLanguage(h.$, 'xx')).toBe(false)
   expect(snapshot().tag).toBe('fr')
 })
@@ -320,7 +306,6 @@ test('syncLanguage picks up another window and a changed Claude setting', async 
   const h = host(ALL)
   await loadLocales(h.$)
   expect(await syncLanguage(h.$)).toBe(false)
-  // Another window's slot, stamped later than anything shown here.
   h.store.set(`${LANGUAGE_SLOT}other`, { v: 1, pick: 'ro', at: Date.now() + 1000, by: 'other', seq: 1 })
   expect(await syncLanguage(h.$)).toBe(true)
   expect(snapshot().tag).toBe('ro')
@@ -339,7 +324,6 @@ test('a missing-file pick follows a changed Claude Code language on the tick, li
   expect(await syncLanguage(h.$)).toBe(true)
   s = snapshot()
   expect([s.tag, s.pick, s.source]).toEqual(['fr', 'de', 'missing'])
-  // A pick with a file does not follow Claude Code.
   resetI18nForTest()
   const p = host(ALL, { claude: 'japanese', store: { [LANGUAGE_KEY]: 'ro' } })
   await loadLocales(p.$)
@@ -355,11 +339,9 @@ test('a missing Traditional Chinese pick never shows Simplified', async () => {
     const s = await loadLocales(host({ ...ALL, 'zh-Hans.json': ZH }, { claude: 'zh-CN', store: { [LANGUAGE_KEY]: pick } }).$)
     expect([s.tag, s.pick, s.source]).toEqual(['en', pick, 'missing'])
   }
-  // Claude Code in another language still does not win over the Traditional pick.
   resetI18nForTest()
   let s = await loadLocales(host({ ...ALL, 'zh-Hans.json': ZH }, { claude: 'japanese', store: { [LANGUAGE_KEY]: 'zh-Hant' } }).$)
   expect(s.tag).toBe('en')
-  // A Traditional file under another code serves it.
   const HANT = file('zh-Hant', '繁體中文', [], { 'lang.auto': '自動' })
   resetI18nForTest()
   s = await loadLocales(host({ 'zh-Hans.json': ZH, 'zh-Hant.json': HANT }, { claude: 'zh-CN', store: { [LANGUAGE_KEY]: 'zh-TW' } }).$)
@@ -430,7 +412,6 @@ test('plural-category parity per language file', () => {
 test('missing keys are reported but do not reject the file', () => {
   const v = validateLocale({ tag: 'fr', endonym: 'Français', messages: { 'lang.auto': 'Auto' } }, EN as any)
   expect(v.file!.messages['lang.auto']).toBe('Auto')
-  // Problems are capped per file; the rest are counted in `more`.
   const missing = v.problems.filter(p => p.reason === 'missing').map(p => p.key as string)
   const want = Object.keys(EN).filter(k => k !== 'lang.auto')
   expect(missing.length + v.more).toBe(want.length)
@@ -453,7 +434,6 @@ test('alias collisions keep the first owner', async () => {
   await loadLocales(host({ 'fr.json': A, 'ro.json': B }).$)
   expect(resolveLang('french')).toBe('fr')
   expect(resolveLang('romanian')).toBe('ro')
-  // The taken alias is one more problem for ro.json (listed or counted, within the cap).
   const total = () => {
     const f = languageReport().files.find(f => f.name === 'ro.json')!
     return f.problems.length + f.more
@@ -471,7 +451,6 @@ test('banned price words per language', () => {
   expect(bannedHits('ja', { a: '料金がかかります', b: '保存しました' }).map(h => h.key)).toEqual(['a'])
   expect(bannedHits('de', { a: { full: 'Günstiger', short: 'ok' } }).map(h => h.key)).toEqual(['a'])
   expect(bannedHits('ko', { a: { plural: 'n', other: '비용 {n}' } } as any).map(h => h.key)).toEqual(['a'])
-  // An untranslated English word still counts.
   expect(bannedHits('id', { a: 'Cheaper' }).map(h => h.word)).toEqual(['cheaper'])
   expect(Object.keys(PRICE_WORDS).sort()).toEqual(['de', 'en', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'pt-BR', 'ro', 'zh-Hans', 'zh-Hant'])
 })
@@ -488,13 +467,11 @@ test('key uses: unused and unknown keys are reported; reuse is allowed', () => {
   const r = checkKeyUses({ 'band.tsx': "t('a.one') t('a.two')", 'menu.tsx': "ts('a.two') t('a.four')" }, cat)
   expect(r.unused).toEqual(['a.three'])
   expect(r.unknown).toEqual(['menu.tsx: a.four'])
-  // The real catalog has only example keys; no sources use it yet.
   expect(checkKeyUses({}, EN).unknown).toEqual([])
 })
 
 test('English meta and catalog are well formed', () => {
   expect(EN_META.tag).toBe('en')
-  // English checked as a language file, its caps aside (they belong to English).
   const messages = Object.fromEntries(Object.entries(EN).map(([k, e]) => [k, typeof e === 'object' && 'cap' in e ? (({ cap: _, ...rest }) => rest)(e as any) : e]))
   expect(validateLocale({ tag: 'en', endonym: 'English', messages }, EN as any).problems).toEqual([])
   for (const e of Object.values(EN) as any[]) if (typeof e === 'object' && 'plural' in e) expect('cap' in e).toBe('over' in e)

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// Writes design/tokens.json from the code: hooks/theme.ts and hooks/svg-kit.ts palette().
-// usage: node --import ./design/render/reg.mjs design/render/tokens.ts
 import { writeFileSync } from 'node:fs'
 import { DARK, SHARED, STATE_KEYS, tone } from '../../plugin/hooks/theme.ts'
 import { palette } from '../../plugin/hooks/svg-kit.ts'

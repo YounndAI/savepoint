@@ -21,18 +21,12 @@ import { jevKeyButtons, judgeWhoList, jevKeyLine, jevKeyState, paneScene, type P
 import { messageBlock, redactKeys } from '../hooks/transcript'
 import { S } from '../hooks/shared'
 
-// The Jev key comes only from the plugin's jevKey option (secure storage).
-// savepoint never reads, writes or removes ~/.config/jev/.env; it only checks
-// that the file exists, for a one-time note.
-
-// The real path: the Judge page scene, as the dock draws it.
 const card = (extra: Partial<PaneData>, width = 560) => paneScene({
   opts: { ...DEFAULT_OPTIONS, judge: 'jev', effortMode: 'auto' }, width, scheme: 'dark', version: '0.1.0', now: Date.UTC(2026, 10, 24, 12), applied: null, flash: null, undo: null, isArmed: false, isPaused: false,
   saveFolder: 'D:/w/.claude/savepoints', saves: [], savesCount: 0, savesPerPage: 5, tab: 'Judge', session: null, lastSaveMs: null, lastSaveName: null,
   live: { ctx: 10, cacheLeft: null, cacheTtl: null, warmToday: 0, warmHours: Array.from({ length: 12 }, () => 0), judge: null }, cache: null, ...extra,
 } as any)
 
-// A host that records every file call: the .env file must never be opened.
 function fileSpy(present: string[]) {
   const reads: string[] = []
   const writes: string[] = []
@@ -86,13 +80,11 @@ test('the old ~/.config/jev/.env is never read, written or removed; only its exi
   expect(w.toasts[0]).toContain('no longer reads ~/.config/jev/.env')
   expect(w.toasts[0]).not.toContain('ts_from_file')
   expect(w.store[JEV_ENV_NOTED_KEY]).toBe(true)
-  // One time only.
   expect(await noteOldJevEnv(w.$)).toBe(false)
   expect(w.toasts.length).toBe(1)
   expect(w.reads).toEqual([])
   expect(w.writes).toEqual([])
   expect(w.runs).toEqual([])
-  // No file, no note.
   const none = fileSpy([])
   expect(await noteOldJevEnv(none.$)).toBe(false)
   expect(none.toasts).toEqual([])

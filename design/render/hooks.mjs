@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// Resolves the hooks' extensionless relative imports to their .ts files, and
-// a folder import (./i18n) to its index.ts, as the mod loader does.
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 export async function resolve(spec, ctx, next) {

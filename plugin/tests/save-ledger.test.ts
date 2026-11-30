@@ -22,7 +22,6 @@ import { hashOf, itemKey, itemsOf, ledgerPathOf, marksOf, parseLedger, restoreTe
 import { S } from '../hooks/shared'
 import { commitSave, crashAt, ledgerRowsFor, recoverStaged, resetPendingForTest, stagedBody, stagedPathOf, stagedText, ARCHIVE_PENDING_KEY } from '../hooks/vault'
 
-
 const NL = String.fromCharCode(10)
 
 const FOLDER = 'D:/work/demo/.claude/savepoints'
@@ -103,7 +102,6 @@ test('a crash after the target write leaves a whole staged copy; a torn target i
   expect(String(r)).toContain('crash after target')
   const staged = stagedBody(f.files[stagedPathOf(PATH)] ?? '')
   expect(staged).not.toBe(null)
-  // The disk tore the target mid-write.
   f.files[PATH] = staged!.slice(0, 40)
   expect(await recoverStaged(f.$, PATH)).toBe(true)
   expect(f.files[PATH]).toBe(staged!)
@@ -116,7 +114,6 @@ test('a torn staged copy never replaces the file; the ledger is appended, never 
   const before = f.files[PATH]
   expect(await recoverStaged(f.$, PATH)).toBe(false)
   expect(f.files[PATH]).toBe(before)
-  // Another window appended a row after this save read the ledger: it stays.
   let reads = 0
   f.hooks.onRead = p => {
     if (p === LEDGER && ++reads === 2) f.files[LEDGER] += serializeRows([row('L1', 'another window learned this', 'active', { save: 'other' })])
@@ -134,7 +131,6 @@ test('a failed first save writes no empty living file', async () => {
   const r = await save(f, doc('## Rulings', '- [new] "first" (2026-11-24)')).catch(() => null)
   expect(r === null || r.ok === false).toBe(true)
   expect(f.files[PATH] === undefined || f.files[PATH] !== '').toBe(true)
-  // The staged copy holds the whole save for the next attempt.
   expect(stagedBody(f.files[stagedPathOf(PATH)] ?? '')).toContain('"first"')
 })
 
@@ -174,7 +170,6 @@ test('two saves at once get distinct ids for distinct texts', async () => {
   const idA = [...st.values()].find(i => i.text.includes('window A'))!.id
   const idB = [...st.values()].find(i => i.text.includes('window B'))!.id
   expect(idA).not.toBe(idB)
-  // One first row per id.
   const firsts = new Map<string, string>()
   for (const r of rowsOf(f)) if (!firsts.has(r.id)) firsts.set(r.id, r.text)
   expect(new Set(firsts.keys()).size).toBe(firsts.size)
@@ -231,7 +226,6 @@ test('"newer wins" keeps the older active with a scope; split scope beats a "new
   expect(sp.text).toContain('- [R3] "Hire a car for Sintra" (2026-11-24) (scope: the newer car rule only on the Sintra day)')
   expect(sp.text).toContain('- [R1] "No car" (2026-11-24)')
   expect(sp.text).not.toContain('(overlaps [R1])')
-  // A later save with a status-neutral row keeps the scope.
   const later = await save(f, doc('## Rulings', '- [R3]', '- [R1]'), AT + 120_000)
   expect(later.text).toContain('(scope: the newer car rule only on the Sintra day)')
 })

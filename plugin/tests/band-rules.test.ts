@@ -25,7 +25,6 @@ import { archiveItems, ARCHIVE_PENDING_KEY, resetPendingForTest, snapOrder, snap
 
 const NL = String.fromCharCode(10)
 
-// An in-memory $ with a file system and a store; failing paths throw on read or write.
 function fake(files: Record<string, string> = {}) {
   const store: Record<string, unknown> = {}
   const readFails = new Set<string>()
@@ -89,7 +88,6 @@ test('queued archive items survive a failed note write and a restart, and a dele
   await updateSessionNote(f.$, SAVE)
   expect(f.files[NOTE]).toBe(undefined)
   expect(JSON.stringify(f.store[ARCHIVE_PENDING_KEY])).toContain('gone ruling')
-  // A restart: memory is empty, the store still has the items.
   resetPendingForTest()
   f.writeFails.clear()
   await updateSessionNote(f.$, SAVE)

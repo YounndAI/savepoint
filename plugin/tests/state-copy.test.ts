@@ -21,13 +21,8 @@ import { CELL, textW } from '../hooks/svg-kit'
 import { COPY, copyIdOf, copyText, derive, FAIL_KEYS, failKeyOf, type CopyId, type Snapshot, view } from '../hooks/state'
 import { STATE_KEYS } from '../hooks/theme'
 
-// The wording table in state.ts COPY: every row complete, short forms that
-// fit, no fact twice, no price words, cache or file names, and every
-// failure reason the code sets mapped to its own line.
-
 const M = 60_000
 const AT = Date.UTC(2026, 10, 24, 15, 0)
-// Distinct sample numbers, so a repeated fact is a repeated number.
 const sample: Snapshot = { ctx: 78, ctxTokens: 480_000, cacheLeft: 7 * M, cacheTtl: 60 * M, isWarming: false, edits: 12, agentEdits: 4, uncommitted: 3, unchecked: 0, savedAt: AT - 14 * M, step: 'checking', stepIndex: 2, stepCount: 5, isCold: false, isSaveQueued: false, isModelSave: false, heldEdits: 12, paused: { share: 82 }, failed: null, restoredAt: AT - 1000, restoredFile: 'x.md', carriedFrom: null, sourceSavedAt: AT - 2 * 60 * M, warmPausedUntil: AT + 100 * M, suggest: false, savePoint: 75, at: AT }
 const ids = Object.keys(COPY) as CopyId[]
 
@@ -55,7 +50,6 @@ test('short forms: line 1 at most 40 with the word, line 2 at most 30, and both 
     if (textW(r.factsShort, 12.5) > room) bad.push(`${id} line 2 width`)
   }
   expect(bad).toEqual([])
-  // The band picks the short forms when the full line 1 does not fit.
   const v = view('unsaved', sample)
   const n = narrowOf(v, textCols)
   expect(textW(v.sentence, 12.5) > room - 31 - textW(v.word, 12.5, true) ? n.sentence : v.sentence).toBe(n.sentence)
@@ -79,7 +73,6 @@ test('no fact twice: line 1 and line 2 share no number and no fact phrase, acros
       const one = nums(a)
       for (const x of nums(b ?? '')) if (one.has(x)) bad.push(`${id}: ${x} in "${a}" and "${b}"`)
     }
-    // The share is stated once on line 1.
     if (/(\d+)% full, past your \1%/.test(r.line1)) bad.push(`${id}: share twice in "${r.line1}"`)
   }
   expect(bad).toEqual([])
@@ -95,14 +88,11 @@ test('no price words, no cache, no file names, no edits in any row', () => {
 })
 
 test('every failure reason save.ts and refresh.ts set maps to its own line, whole', () => {
-  // save.ts and refresh.ts pass only failure ids to setFailed (typed: FailKey).
   const keys = Object.keys(FAIL_KEYS) as (keyof typeof FAIL_KEYS)[]
   expect(keys.length).toBe(10)
   for (const k of keys) expect(failKeyOf(FAIL_KEYS[k])).toBe(k)
   for (const k of keys) expect(COPY[`failed-${k}`]).toBeDefined()
-  // A failure's English words are not an id: nothing is read from text.
   expect(failKeyOf('Compaction was skipped.')).toBe('unknown')
-  // Distinct lines, never cut at 60 characters.
   const lines = keys.map(r => view('failed', { ...sample, step: null, failed: { reason: r } }).sentence)
   expect(new Set(lines).size).toBe(lines.length)
   expect(lines.some(l => l.length > 60)).toBe(true)
@@ -115,14 +105,12 @@ test('needs code: source save age, chat growth, keep warm pause', () => {
   expect(view('restored', quiet).sentence).toBe('Back where you left off, from your save of 2h ago.')
   expect(view('restored', { ...quiet, sourceSavedAt: null }).sentence).toBe('Back where you left off, from your save.')
   expect(view('saved', { ...quiet, savedAt: null, carriedFrom: 'x.md' }).sentence).toBe('Continuing from your save of 2h ago.')
-  // Chat growth past the save point with no file changes is Save due.
   const grown = { ...quiet, restoredAt: null, chatGrew: true }
   expect(derive(grown)).toBe('save-due')
   expect(copyIdOf('save-due', grown)).toBe('save-due-chat')
   expect(view('save-due', grown).detail).toBe('saved 14m ago · saves once idle')
   expect(derive({ ...grown, ctx: 50 })).toBe('saved')
   expect(derive({ ...grown, chatGrew: false })).not.toBe('save-due')
-  // The keep-warm pause end on Asleep and Cooling line 2.
   const hhmm = (ms: number) => `${String(new Date(ms).getHours()).padStart(2, '0')}:${String(new Date(ms).getMinutes()).padStart(2, '0')}`
   expect(view('asleep', quiet).detail.startsWith(`keep warm off until ${hhmm(AT + 100 * M)}`)).toBe(true)
   expect(view('cooling', quiet).detail.startsWith('keep warm off until')).toBe(true)

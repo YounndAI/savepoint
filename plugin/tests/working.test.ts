@@ -21,9 +21,6 @@ import { backgroundOf, emptyTrack, FINISHED_MS, onPoll, onStop, onSubagent, POLL
 import { EN, PENDING_KEYS } from '../hooks/i18n/en'
 import { bandBase } from './fixtures/samples'
 
-// The Working state: background tasks still running
-// after Claude's turn. Its count sources, its place in the priority order,
-// its words and its art variant.
 const AT = Date.UTC(2026, 10, 27, 9, 0)
 const base = (over: Partial<Snapshot> = {}): Snapshot => ({ ...bandBase(AT), edits: 0, agentEdits: 0, uncommitted: 0, restoredFile: 'save.md', ...over })
 const bg = (n: number, finished = 0) => ({ background: { n, finished } })
@@ -66,7 +63,6 @@ test('SubagentStart and SubagentStop move the subagent part between Stops', () =
   expect(backgroundOf(w1, AT + 1000)).toEqual({ n: 2, finished: 1 })
   const w2 = onSubagent(w1, true, AT + 2000)
   expect(workingCount(w2, AT + 2000)).toBe(3)
-  // A subagent starting with nothing in the background is foreground work.
   expect(onSubagent(emptyTrack(), true, AT)).toEqual(emptyTrack())
 })
 
@@ -74,25 +70,22 @@ test('a fresh agent list replaces the subagent count; a stale or failed one does
   const w0 = onStop(emptyTrack(), [shell('a'), agent('b'), agent('c')], AT)
   const w1 = onPoll(w0, 0, AT + 1000)
   expect(workingCount(w1, AT + 1000)).toBe(1)
-  expect(backgroundOf(w1, AT + 1000)?.finished).toBe(2) // both subagents ended
+  expect(backgroundOf(w1, AT + 1000)?.finished).toBe(2)
   expect(workingCount(w1, AT + 1000 + POLL_FRESH_MS + 1)).toBe(3)
   expect(onPoll(w0, null, AT + 1000)).toBe(w0)
 })
 
 test('Working sits below the save states and above the cache states', () => {
   expect(derive(base(bg(2)))).toBe('working')
-  // Unsaved and Save due win.
   expect(derive(base({ ...bg(2), edits: 3 }))).toBe('unsaved')
   expect(derive(base({ ...bg(2), edits: 3, ctx: 80 }))).toBe('save-due')
   expect(derive(base({ ...bg(2), failed: { reason: 'no-start' } }))).toBe('failed')
   expect(derive(base({ ...bg(2), step: 'saving' }))).toBe('saving')
   expect(derive(base({ ...bg(2), heldEdits: 2 }))).toBe('held')
-  // Above Warming, Cooling, Asleep and Saved.
   expect(derive(base({ ...bg(2), isWarming: true }))).toBe('working')
   expect(derive(base({ ...bg(2), keptWarm: '3h' }))).toBe('working')
   expect(derive(base({ ...bg(2), cacheLeft: 4 * 60_000 }))).toBe('working')
   expect(derive(base({ ...bg(2), cacheLeft: 0, ctx: 60 }))).toBe('working')
-  // No Fresh start offer while work runs.
   expect(derive(base({ ...bg(1), suggest: true }))).toBe('working')
   expect(derive(base({ ...bg(0) }))).toBe('saved')
 })

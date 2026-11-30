@@ -15,8 +15,6 @@
  * limitations under the License.
  */
 
-// Read-only checks on the real language files and sources (tests cannot read
-// files). Needs Node 22.18 or later (runs the TypeScript checks directly).
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -59,8 +57,6 @@ const problems = []
 const notes = []
 const isRelease = process.argv.includes('--release')
 
-// Duplicate keys inside any JSON object: JSON.parse keeps only the last one.
-// Keys are compared decoded, so "one" and "\u006fne" are the same key.
 function duplicateKeys(text) {
   const out = []
   const stack = []
@@ -89,12 +85,10 @@ const names = existsSync(dir) ? readdirSync(dir).filter(n => /\.json$/i.test(n))
 const english = new Intl.DisplayNames('en', { type: 'language' })
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const seenTags = new Map()
-// Every name a file claims (tag, endonym, aliases), folded, to its file; English first.
 const owners = new Map([EN_META.tag, EN_META.endonym, ...EN_META.aliases].map(n => [fold(n), 'English']))
 for (const name of names) {
   const p = join(dir, name)
   try {
-    // lstat: a link is reported, never followed.
     const st = lstatSync(p)
     if (st.isSymbolicLink() || !st.isFile()) {
       problems.push(`${name}: not a plain file`)
@@ -110,12 +104,7 @@ for (const name of names) {
     }
     for (const k of duplicateKeys(text)) problems.push(`${name}: duplicate key "${k}"`)
     const v = validateLocale(json, EN)
-    // A key still waiting for its translation (en.ts PENDING_KEYS) shows in
-    // English: noted, and a failure only with --release.
     const isPending = pr => pr.reason === 'missing' && pr.key !== null && PENDING_KEYS.has(pr.key)
-    // Pending keys are counted from the file itself: the validator lists at
-    // most MAX_PROBLEMS, so a long pending list would otherwise spill into
-    // "more problems" and fail a non-release check.
     const msgs = json && typeof json === 'object' && json.messages && typeof json.messages === 'object' ? json.messages : {}
     const pendingKeys = [...PENDING_KEYS].filter(k => !Object.hasOwn(msgs, k))
     const unlisted = pendingKeys.length - v.problems.filter(isPending).length
@@ -133,7 +122,6 @@ for (const name of names) {
       exonyms = [english.of(v.file.tag), english.of(v.file.tag.split('-')[0])].filter(Boolean).map(fold)
     } catch {}
     if (!v.file.aliases.map(fold).some(a => exonyms.includes(a))) problems.push(`${name}: aliases lack the English name (${exonyms.join(' or ') || 'unknown'})`)
-    // The runtime keeps the first owner of a name and drops the rest; say so here.
     for (const n of [v.file.tag, v.file.endonym, ...v.file.aliases]) {
       const k = fold(n)
       if (k === '') continue
@@ -141,14 +129,12 @@ for (const name of names) {
       if (o !== undefined && o !== name) problems.push(`${name}: "${n}" is already a name of ${o}`)
       else owners.set(k, name)
     }
-    // Only the checked text (what can show), the picker label included.
     for (const h of bannedHits(v.file.tag, { endonym: v.file.endonym, ...v.file.messages })) problems.push(`${name}: ${h.key}: price word "${h.word}"`)
   } catch (e) {
     problems.push(`${name}: could not be checked: ${e?.message ?? e}`)
   }
 }
 
-// The launch languages (English is built in). --release requires each.
 const ROSTER = ['de', 'es', 'fr', 'id', 'it', 'ja', 'ko', 'pt-BR', 'ro', 'zh-Hans']
 const absent = ROSTER.filter(tag => !seenTags.has(tag.toLowerCase()))
 if (absent.length > 0) {
@@ -157,11 +143,8 @@ if (absent.length > 0) {
   else notes.push(`${line} (required with --release)`)
 }
 
-// Source guards.
 const hooks = join(repo, 'plugin/hooks')
 const sources = readdirSync(hooks).filter(n => /\.tsx?$/.test(n)).map(n => [n, readFileSync(join(hooks, n), 'utf8')])
-// The band slice has moved to ids, so a hit there fails; the other files are
-// reported until their string slices land.
 const BAND_FILES = new Set(['state.ts', 'band-pure.ts', 'band.tsx', 'usage.ts', 'model.ts', 'footer.tsx'])
 const englishCatalog = englishTexts(EN)
 for (const [n, src] of sources) {
@@ -170,8 +153,6 @@ for (const [n, src] of sources) {
   if (BAND_FILES.has(n)) for (const hit of hits) problems.push(`hooks/${n}: rendered text parsed, ${hit}`)
   else notes.push(`hooks/${n}: ${hits.length} place${hits.length === 1 ? '' : 's'} parse shown text (fails once its strings move): ${hits.slice(0, 3).join('; ')}`)
 }
-// Key uses: every literal key in t(), ts() and ref() must exist (fails);
-// catalog keys no source names are reported, so dead keys are seen.
 {
   const i18nDir = join(hooks, 'i18n')
   const keySources = Object.fromEntries([
@@ -184,8 +165,6 @@ for (const [n, src] of sources) {
   if (uses.dynamic.length > 0) notes.push(`${uses.dynamic.length} call${uses.dynamic.length === 1 ? '' : 's'} with a key that is not a literal: ${uses.dynamic.slice(0, 3).join('; ')}`)
 }
 
-// Report only until the strings move into the catalog.
-// Only the bare product name: "savepoint could not ..." is a sentence.
 const ALLOW = [/^savepoint$/i]
 for (const [n, src] of sources) {
   if (!/(?:scenes|pane|menu|band|tabs|footer|onboard)/.test(n)) continue

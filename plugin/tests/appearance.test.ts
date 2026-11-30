@@ -21,9 +21,6 @@ import { schemeFor } from '../hooks/theme'
 import { paneScene, type PaneData } from '../hooks/pane-scenes'
 import { SAVES_QUERY, SESSION_QUERY } from '../hooks/views'
 
-// Appearance auto follows Claude Code's /config theme row; Dark and Light
-// ignore it.
-
 test('appearance parses to auto, dark or light; anything else is auto', () => {
   expect(DEFAULT_OPTIONS.appearance).toBe('auto')
   expect(readOptions({}).appearance).toBe('auto')
@@ -66,7 +63,6 @@ test('Look (old Band tab): Theme is a real segment, echoed, and no longer under 
     expect(svg).not.toContain('Coming soon')
     expect(svg).not.toContain('1 planned')
   }
-  // Each fact once: the theme shows in its card and the echo, not in a status line.
   const light = paneScene(base(760, { opts: { ...opts, appearance: 'light' } as any })).svg()
   expect(light).toContain('Light · Auto')
   expect(light).not.toContain('light always')

@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// Doctor's pure part: the checks from gathered input, their counts and the
-// run-log line. No host calls, so the width harness can build real rows.
 import { DEFAULT_OPTIONS, readOptions } from './core'
 import { languageReport, ref, t, tr, type MessageRef } from './i18n/index'
 
@@ -23,10 +21,6 @@ export type CheckStatus = 'needs' | 'note' | 'ok' | 'skip'
 export type CheckFix = { readonly label: string; readonly what: string; files: string[] }
 export type DoctorCheck = { id: string; readonly title: string; detail: string; status: CheckStatus; fix?: CheckFix }
 
-// Row titles and fixes are kept as message refs and worded when read, so a
-// language switch repaints a finished run. Detail lines stay English
-// (diagnostics). `what` is a ref, or a function for the settings fix, which
-// lists setting ids and values.
 function row(id: string, title: MessageRef, detail: string, status: CheckStatus, fix?: { label: MessageRef; what: MessageRef | (() => string); files: string[] }): DoctorCheck {
   const c = Object.defineProperty({ id, detail, status } as any, 'title', { get: () => tr(title), enumerable: true })
   if (fix) {
@@ -46,35 +40,31 @@ export type DoctorInput = {
   folderExists: boolean | null
   folderLink: string | null
   runLog: { path: string; state: 'ok' | 'missing' | 'bad' } | null
-  leftovers: string[] | null // installed hooks files the release does not ship; null: not checked
-  hooksDir?: string | null // the folder the leftover check listed
+  leftovers: string[] | null
+  hooksDir?: string | null
   installedVersion: string | null
   runningVersion: string
-  stored: Record<string, unknown> | null // the mod's stored settings; null: none or unreadable
+  stored: Record<string, unknown> | null
   opts: { keepWarm: string; effortMode: string; routeMode: string; saveModel: string; compactModel: string; appearance: string; language: string }
   appScheme: 'dark' | 'light' | null
-  lang?: LangReport | null // languageReport() from hooks/i18n; null: not read
+  lang?: LangReport | null
 }
 
 type LangReport = ReturnType<typeof languageReport>
 
 const LANG_SOURCE: Record<string, string> = { pick: 'your pick', claude: "Claude Code's language setting", default: 'the default', missing: "Auto (Claude Code's language setting, else English), because no file is loaded for your pick" }
 
-// Pure: the language row. Its text stays English (diagnostics), whatever
-// language savepoint shows.
 export function languageCheck(r: LangReport | null): DoctorCheck {
   if (r === null) return row('language', ref('doctor.lang.title'), 'Not checked: the language files have not loaded yet.', 'skip')
   const bad = r.files.filter(f => f.problems.length > 0)
   const loaded = r.files.filter(f => f.tag !== null && !f.problems.some(p => p.drop && p.key === null)).length
   const shows = `Shows ${r.tag}, from ${LANG_SOURCE[r.source] ?? r.source}.`
-  // Keys a drawn view asked for and the shown language lacked, per language.
   const missed = Object.entries(r.missing ?? {}).filter(([, keys]) => keys.length > 0)
   const missText = missed.length === 0 ? '' : ` Missing while drawing, shown in English: ${missed.map(([tag, keys]) => `${tag} ${keys.length} key${keys.length === 1 ? '' : 's'}`).join(', ')}.`
   if (r.source === 'missing') return row('language', ref('doctor.lang.noFile', { pick: r.pick }), `${shows} Add hooks/i18n/locales/${r.pick}.json, or pick another language in Look.`, 'note')
   if (bad.length > 0) {
     const words = bad.slice(0, 3).map(f => {
       const p = f.problems[0]!
-      // The report keeps the first problems and counts the rest in more.
       const n = f.problems.length + (f.more ?? 0)
       return `${f.name}: ${n} problem${n === 1 ? '' : 's'}, first ${p.key ? `${p.key}: ` : ''}${p.reason}`
     })
@@ -89,24 +79,18 @@ export function languageCheck(r: LangReport | null): DoctorCheck {
 const ORDER: Record<CheckStatus, number> = { needs: 0, note: 1, ok: 2, skip: 3 }
 const RESETTABLE = Object.keys(DEFAULT_OPTIONS).filter(k => k !== 'reprimePath')
 
-// Pure: stored values the reader would not accept, with what they become.
 export function badSettings(stored: Record<string, unknown> | null): { key: string; old: string; now: string }[] {
   if (!stored) return []
   const read = readOptions(stored) as Record<string, unknown>
   return RESETTABLE.filter(k => k in stored && String(stored[k]) !== String(read[k])).map(k => ({ key: k, old: String(stored[k]), now: String(read[k]) }))
 }
 
-// Pure: a hooks file a release never ships (probe and backup leftovers).
 export function isLeftover(name: string) {
   return /probe/i.test(name) || /\.(bak|orig|tmp|old)$/i.test(name) || /~$/.test(name)
 }
 
-// Folders under hooks/ that hold code, scanned like hooks/ itself.
 export const LEFTOVER_SUBDIRS = ['i18n', 'i18n/en']
 
-// Pure: leftover paths from one folder listing. The host may list names
-// only (strings) or entries with a name; an entry that says it is not a
-// file is skipped.
 export function leftoversIn(dir: string, list: unknown[]): string[] {
   const out: string[] = []
   for (const e of list) {
@@ -119,7 +103,6 @@ export function leftoversIn(dir: string, list: unknown[]): string[] {
   return out
 }
 
-// Pure: every check from what was read, needs-you first.
 export function buildChecks(i: DoctorInput): DoctorCheck[] {
   const out: DoctorCheck[] = []
   out.push(i.isPaused
@@ -147,7 +130,6 @@ export function buildChecks(i: DoctorInput): DoctorCheck[] {
   out.push(spend.length > 0
     ? row('spending', ref('doctor.spend.some'), `On: ${spend.join(', ')}. Each request is a row in the Run log; Requests and Judge turn them off.`, 'note')
     : row('spending', ref('doctor.spend.none'), 'Keep warm, effort per message and model routing are off.', 'ok'))
-  // appearance is 'dark' or 'light' here: readOptions keeps only known values.
   if (i.opts.appearance !== 'auto') out.push(row('theme', i.opts.appearance === 'light' ? ref('doctor.theme.light') : ref('doctor.theme.dark'), 'Match Claude Code in Look follows the app instead.', 'ok'))
   else if (i.appScheme === null) out.push(row('theme', ref('doctor.theme.title'), 'Not checked: the app has not reported its Appearance yet. Open the menu once.', 'skip'))
   else out.push(row('theme', ref('doctor.theme.follows'), `The app reports ${i.appScheme}.`, 'ok'))
@@ -160,7 +142,6 @@ export function doctorCounts(checks: readonly DoctorCheck[]) {
   return { healthy: run.filter(c => c.status !== 'needs').length, total: run.length, needs: checks.filter(c => c.status === 'needs').length, skipped: checks.length - run.length }
 }
 
-// Pure: one run-log row for a Doctor run (no paths, no values).
 export function doctorLogLine(run: DoctorRun) {
   const c = doctorCounts(run.checks)
   const left = run.checks.find(x => x.id === 'leftovers')

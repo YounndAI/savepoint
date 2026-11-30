@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// Renders the design boards from the real scene code into design/boards/.
-// usage: node --import ./design/render/reg.mjs design/render/boards.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { DEFAULT_OPTIONS } from '../../plugin/hooks/core.ts'
 import { drawerScene } from '../../plugin/hooks/menu-scenes.ts'
@@ -33,7 +31,6 @@ const saves = [
   { path: 'a.md', title: 'Launch plan for the spring newsletter', mtimeMs: NOW - 4 * 60_000, bytes: 40000, project: 'example', tags: ['newsletter', 'launch', 'research'] },
   { path: 'b.md', title: 'Research notes on reader interviews', mtimeMs: NOW - 26 * 3_600_000, bytes: 12000, project: 'example' },
 ]
-// The brand marks and logo, read from assets/brand as the mod reads them.
 const BRAND = new URL('../../plugin/assets/brand/', import.meta.url)
 function brandOf(sch: Sch) {
   const out: Record<string, string> = {}
@@ -47,7 +44,6 @@ const SURF: Record<Sch, string> = { dark: '#1c1d21', light: '#fcfcfd' }
 const done: string[] = [], failed: string[] = []
 
 function write(name: string, sch: Sch, s: { w: number; h: number; svg(): string }) {
-  // A plain surface behind the picture so the board reads on its own.
   const inner = s.svg()
   const w = (s as any).w ?? (s as any).width, h = s.h
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w + 32}" height="${h + 32}" viewBox="0 0 ${w + 32} ${h + 32}"><rect width="100%" height="100%" fill="${SURF[sch]}"/><g transform="translate(16 16)">${inner.replace(/^<\?xml[^>]*>/, '')}</g></svg>\n`
@@ -76,12 +72,10 @@ for (const sch of ['dark', 'light'] as Sch[]) {
   run(`settings-about-doctor-${sch}`, sch, () => paneScene(pane(sch, 'About', { aboutView: 'doctor' })))
   for (let i = 0; i <= SETUP_STEPS; i++) run(`onboarding-${i + 1 > SETUP_STEPS ? 'done' : 'step-' + (i + 1)}-${sch}`, sch, () => setupScene({ ...pane(sch, 'Saving'), step: i, fileName: '2026-11-24-example.md', folderWhere: 'project' }))
   run(`settings-saving-wide-${sch}`, sch, () => paneScene(pane(sch, 'Saving', { width: 900 })))
-  // The brand pages and About at the rail width and at a narrow dock.
   for (const tab of ['About', 'Lyt', 'YounndAI']) {
     run(`settings-${tab.toLowerCase()}-wide-${sch}`, sch, () => paneScene(pane(sch, tab, { width: 900 })))
     run(`settings-${tab.toLowerCase()}-narrow-${sch}`, sch, () => paneScene(pane(sch, tab, { width: 420 })))
   }
-  // Wide docks (900 px): the step rail beside the body.
   for (let i = 0; i <= SETUP_STEPS; i++) run(`onboarding-wide-${i + 1 > SETUP_STEPS ? 'done' : 'step-' + (i + 1)}-${sch}`, sch, () => setupScene({ ...pane(sch, 'Saving'), width: 900, step: i, fileName: '2026-11-24-example.md', folderWhere: 'project' }))
 }
 console.log(`rendered ${done.length}`)

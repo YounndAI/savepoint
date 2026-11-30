@@ -20,7 +20,6 @@ import { SAVES_QUERY, SESSION_QUERY } from '../../hooks/views'
 
 export const PANE_NOW = Date.UTC(2026, 10, 24, 12)
 
-// A settings dock view's data with empty saves and no cache; each test file overrides what it checks.
 export function paneData(width: number, tab: string, extra: Partial<PaneData> = {}): PaneData {
   return {
     opts: { ...DEFAULT_OPTIONS }, width, scheme: 'dark', version: '0.1.0', now: PANE_NOW, applied: null, flash: null, undo: null, isArmed: false, isPaused: false,

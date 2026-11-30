@@ -14,26 +14,13 @@
  * limitations under the License.
  */
 
-// Aura art preparation. Pure: no engine imports, nothing that takes $.
-//
-// 1. classify: every inline style="..." becomes a generated class rule in the
-//    art's own <style>. The desktop draws a band Svg as an image, where
-//    class-rule animations loop and inline-style animations do not.
-// 2. compose: one image per state change, holding the outgoing aura (fading
-//    out) and the incoming one (its own entrance, then its loop). The source
-//    stays the same until the next change, so the image never reloads mid-loop.
-
 import { iconPath, palette, shadowDefs, svgRoot } from './svg-kit'
 
-export const ART_W = 360 // the art's viewBox: every aura file is 360 x 30 (12:1)
+export const ART_W = 360
 export const ART_H = 30
 export const EXIT_MS = 600
 
-// Inline styles to class rules. Specificity (0,4,0) keeps them above the
-// art's own single-class rules, as an inline style was; they stay normal
-// declarations, so animations still override them.
 export function classify(svg: string): string {
-  // The root <svg>'s own class names the art (most end in "-root"; six do not).
   const root = /class="([^"\s]+)/.exec(/<svg[^>]*>/.exec(svg)?.[0] ?? '')?.[1]
   if (!root) return svg
   const byStyle = new Map<string, string>()
@@ -54,8 +41,6 @@ export function classify(svg: string): string {
   return body.includes('</style>') ? body.replace('</style>', `${rules}</style>`) : body.replace(/(<svg[^>]*>)/, `$1<style>${rules}</style>`)
 }
 
-// The art inside its root <svg>, as a <g> carrying the root's class, so its
-// own scoped rules (".x-root *") keep applying inside a wrapper.
 export function inner(svg: string): string | null {
   const open = /<svg[^>]*>/.exec(svg)
   const end = svg.lastIndexOf('</svg>')
@@ -64,13 +49,8 @@ export function inner(svg: string): string | null {
   return `<g class="${root}">${svg.slice(open.index + open[0].length, end)}</g>`
 }
 
-export const CLEAR_FADE = 100 // px over which the aura fades in after the text
+export const CLEAR_FADE = 100
 
-// Right-anchored at full band height: narrower than 12:1 crops the art's
-// left side (slice), wider leaves it empty (meet). `clearLeft` keeps the
-// first px clear of the text. A sandboxed frame must name one concrete colour
-// scheme on a transparent background: a frame whose scheme differs from the
-// app's paints an opaque box. `fade` over its width uses an ease-in curve.
 export function compose(prev: string | null, next: string, width: number, height: number, isMotion: boolean, scheme: 'dark' | 'light' = 'dark', clearLeft = 0, fade = CLEAR_FADE, rim = ''): string {
   const a = next === '' ? '' : (inner(next) ?? '')
   const b = prev !== null && isMotion ? inner(prev) : null
@@ -103,12 +83,7 @@ export function compose(prev: string | null, next: string, width: number, height
   )
 }
 
-// ---- The cache rim ----
-// The rim never encodes the time left, so the aura frame's source changes
-// only when the temperature does. Every motion is a class rule.
 export type RimTemp = 'warm' | 'cooling' | 'cold'
-// One cache colour everywhere: band rim, drawer ring and Requests clock.
-// Light values reach 4.5:1 on the light panel (#f6f6f9) as text.
 export const CACHE_HUE: Record<'ember' | 'frost', Record<'dark' | 'light', string>> = {
   ember: { dark: '#f08a3c', light: '#a8520f' },
   frost: { dark: '#7cc4ff', light: '#1f6aa8' },
@@ -116,13 +91,11 @@ export const CACHE_HUE: Record<'ember' | 'frost', Record<'dark' | 'light', strin
 export function cacheHueOf(temp: RimTemp, scheme: 'dark' | 'light') {
   return CACHE_HUE[temp === 'warm' ? 'ember' : 'frost'][scheme]
 }
-// Line and glow opacity.
 const RIM: Record<RimTemp, Record<'dark' | 'light', [number, number]>> = {
   warm: { dark: [0.42, 0.21], light: [0.42, 0.15] },
   cooling: { dark: [0.45, 0.2], light: [0.42, 0.14] },
   cold: { dark: [0.28, 0], light: [0.28, 0] },
 }
-// The line sits this far above the picture's bottom, inside the band's 1 px border.
 export const RIM_INSET = 2
 
 export function rimSvg(temp: RimTemp | null, width: number, height: number, scheme: 'dark' | 'light', isMotion: boolean): string {
@@ -153,17 +126,11 @@ export function rimSvg(temp: RimTemp | null, width: number, height: number, sche
   return `${css.length ? `<style>${css.join('')}</style>` : ''}${defs}<g class="sp-rim" data-rim="${temp}">${body.join('')}</g>`
 }
 
-// A small animated picture (the state icon) for a sandboxed frame: one
-// concrete scheme on a transparent background, and its motion paused while
-// the band is still (motion off, or Claude working).
 export function framed(svg: string, scheme: 'dark' | 'light', isMotion: boolean): string {
   const css = `<style>:root,svg{color-scheme:${scheme};background:transparent}${isMotion ? '' : '*{animation-play-state:paused !important}'}</style>`
   return svg.replace(/(<svg[^>]*>)/, `$1${css}`)
 }
 
-// The native button cannot carry a shadow, so this picture sits beneath it
-// and the button, laid over it, keeps its clicks. A desktop button is about
-// 7 px per character plus 21 px, 26 px tall.
 export function pillShadow(label: string, scheme: 'dark' | 'light'): { svg: string; width: number; height: number } {
   const w = Math.round(label.length * 7 + 21)
   const h = 26
@@ -179,14 +146,9 @@ export function pillShadow(label: string, scheme: 'dark' | 'light'): { svg: stri
   return { svg, width, height }
 }
 
-// ---- H2 assets: a thread that ends in an icon tile ----
-// One picture language for empty states, the Export and Settle cards and the
-// onboarding welcome and Language step. Accent for the thread and tile;
-// green only for agreement and health, amber only for a conflict waiting.
 export type ThreadKind = 'welcome' | 'language' | 'nosaves' | 'noconflicts' | 'healthy' | 'doctor' | 'export' | 'settle'
 type ArtInk = { t2: string; ctl: string; ctlE: string; acc: string; accF: string; accS: string; tint: { g: [string, string]; a: [string, string] } }
 
-// Glyphs the kit does not carry yet; iconPath() wins once it has them.
 const THREAD_GLYPH_FALLBACK: Record<string, string> = {
   globe: 'M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M3 12h18 M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9 M12 3c-2.5 2.5-3.5 5.5-3.5 9s1 6.5 3.5 9',
   pulse: 'M3 12h4l2-5 3 10 2-5h7',
@@ -197,8 +159,6 @@ export function threadGlyph(kind: ThreadKind) {
   return iconPath(name) ?? THREAD_GLYPH_FALLBACK[name] ?? ''
 }
 
-// Pure: the art inside a box (x, y, w, h), as SVG parts for a picture that
-// already holds the kit's shadow filter (#sh). The tile sits at the right end.
 export function threadArtBody(kind: ThreadKind, ink: ArtInk, x: number, y: number, w: number, h: number) {
   const cy = y + h / 2
   const x0 = x + 8
@@ -250,8 +210,6 @@ export function threadArtBody(kind: ThreadKind, ink: ArtInk, x: number, y: numbe
   return o + tile
 }
 
-// Pure: the art as its own picture (w x h, transparent, one scheme), for a
-// surface that draws it alone: the onboarding steps, a dock tile.
 export function threadArt(kind: ThreadKind, scheme: 'dark' | 'light', w: number, h: number) {
   const p = palette(scheme)
   return svgRoot(w, h, p, shadowDefs(p) + threadArtBody(kind, p, 0, 0, w, h))

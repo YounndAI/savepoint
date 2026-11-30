@@ -47,7 +47,6 @@ test('Doctor runs from the dock are written to the run log', async ($, on) => {
   await panePressIn(pane, 'tab:About', clock)
   await panePressIn(pane, 'about:doctor', clock)
   await panePressIn(pane, 'doc-run', clock)
-  // The mod runs in its own module instance: read the run log it wrote.
   const log = JSON.parse(String(seen.writes.get(PANE_DIAG) ?? '{}'))
   expect((log.compacts ?? []).some((r: any) => r.how === 'doctor' && String(r.result).startsWith('run '))).toBe(true)
   await pane.unmount()
@@ -70,7 +69,6 @@ test('Doctor language row: from the language report, in English', () => {
   expect(bad.status).toBe('note')
   expect(bad.title).toBe('A language file has problems')
   expect(bad.detail).toContain('fr.json: 2 problems, first drawer.saves.metaAll: missing plural category many')
-  // buildChecks carries the row; with no report it is skipped, not a fault.
   expect(buildChecks(input()).find(c => c.id === 'language')!.status).toBe('skip')
   expect(buildChecks(input({ lang: rep() })).find(c => c.id === 'language')!.status).toBe('ok')
 })
@@ -83,7 +81,6 @@ test('Doctor language row: capped problems count in full; keys missing while dra
   expect(miss.status).toBe('note')
   expect(miss.title).toBe('Some text shows in English')
   expect(miss.detail).toBe('Shows ro, from your pick. 1 language file loaded besides English. Missing while drawing, shown in English: ro 3 keys.')
-  // No missing keys: the row stays as it was.
   expect(languageCheck(rep()).detail).toBe('Shows en, from the default. No language files besides English.')
 })
 

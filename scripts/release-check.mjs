@@ -15,8 +15,6 @@
  * limitations under the License.
  */
 
-// Read-only release checks: one version everywhere, referenced assets exist,
-// no private paths, other mod names, probe files or tool trailers.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -43,17 +41,12 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const git = a => spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 })
 const problems = []
-// Why a git call failed: spawn error, signal or timeout, or its stderr.
 const why = r => r.error ? r.error.message : r.status === null ? `no exit status (signal ${r.signal ?? 'none'})` : String(r.stderr ?? '').trim() || `exit ${r.status}`
-// Inline code spans hold examples, not real links or paths.
 const stripCode = s => s.replace(/`[^`\n]*`/g, '')
-// Test fixtures may use placeholder home paths such as /Users/me.
 const PLACEHOLDER = /\/Users\/(me|you|user|username|name|example|someone|alice|bob)\b|[A-Za-z]:\\Users\\(me|you|user|username|name|example|someone|alice|bob)\b/i
 const isFixture = f => /^plugin\/tests\//.test(f)
-// A tracked file deleted in the working tree reads as empty instead of crashing.
 const read = p => (existsSync(join(repo, p)) ? readFileSync(join(repo, p), 'utf8') : '')
 
-// 1. Versions.
 const versions = {}
 try { versions['plugin/.claude-plugin/plugin.json'] = JSON.parse(read('plugin/.claude-plugin/plugin.json')).version } catch (e) { problems.push(`plugin.json unreadable: ${e.message}`) }
 for (const m of ['marketplace.json', '.claude-plugin/marketplace.json']) {
@@ -72,12 +65,10 @@ if (existsSync(join(repo, 'CHANGELOG.md'))) {
 const vs = Object.entries(versions).filter(([, v]) => v !== undefined)
 if (new Set(vs.map(([, v]) => v)).size > 1) problems.push(`versions disagree: ${vs.map(([f, v]) => `${f}=${v}`).join(', ')}`)
 
-// Tracked files.
 const ls = git(['ls-files', '-z'])
 const tracked = ls.status === 0 ? ls.stdout.split('\0').filter(Boolean) : []
 if (ls.status !== 0) problems.push(`git ls-files failed: ${why(ls)}`)
 
-// 2. Referenced local assets.
 const docs = tracked.filter(f => f === 'README.md' || /^docs\/.*\.md$/.test(f))
 for (const d of docs) {
   const text = stripCode(read(d).replace(/^```[\s\S]*?^```/gm, ''))
@@ -89,7 +80,6 @@ for (const d of docs) {
   }
 }
 
-// 3. Leak scan.
 const LEAKS = [
   [/[A-Za-z]:\\Users\\/, 'private Windows path'],
   [/(^|[\s"'`(])\/Users\/[A-Za-z]/, 'private macOS path'],
@@ -108,7 +98,6 @@ for (const f of tracked) {
   })
 }
 
-// 4. Trailers.
 const log = git(['log', '--format=%H%x00%B%x01'])
 if (log.status === 0) {
   for (const entry of log.stdout.split('\x01')) {
@@ -119,9 +108,7 @@ if (log.status === 0) {
   }
 } else problems.push(`git log failed: ${why(log)}`)
 
-// 5. Languages.
 const localesDir = join(repo, 'plugin/hooks/i18n/locales')
-// Strict whether or not files exist: losing the whole folder must fail too.
 const localeCount = existsSync(localesDir) ? readdirSync(localesDir).filter(n => /\.json$/i.test(n)).length : 0
 if (localeCount === 0) problems.push('languages: plugin/hooks/i18n/locales holds no language files; the 1.0.0 release needs every launch language')
 const i18n = spawnSync(process.execPath, [join(repo, 'scripts/i18n-check.mjs'), '--release'], { cwd: repo, encoding: 'utf8', timeout: 120_000 })

@@ -27,9 +27,6 @@ import { settle } from '../hooks/settle'
 import { BAND, pic, pressIn } from './fixtures/engine-host'
 import { PANE_ROOT, PANE_SID, paneFresh, panePressIn, mountPane } from './fixtures/pane-host'
 
-// Slice 2c: the drawer, the shared option names and the flashes come from
-// the catalog and follow a live language switch; flashes decide by kind.
-
 const RO = {
   tag: 'ro', endonym: 'Rom\u00e2n\u0103', aliases: ['romanian'], messages: {
     'drawer.act.note': 'Adaug\u0103 o not\u0103',
@@ -51,7 +48,6 @@ const RO = {
 }
 const IN_LOCALES = /hooks[\\/]i18n[\\/]locales$/
 
-// A pure host for loadLocales: one ro.json in the locales folder.
 function host(): any {
   const kept = new Map<string, unknown>()
   return {
@@ -93,9 +89,7 @@ test('drawer words, option names and tips switch live, with English per key wher
   expect(ro).toContain('>Set\u0103ri<')
   expect(ro).toContain('>Salvare automat\u0103<')
   expect(ro).not.toContain('>Add a note<')
-  // A key the file lacks shows English: Save now.
   expect(ro).toContain('>Save now<')
-  // The shared table is read when drawn: the same object, new words.
   expect(segOf('keepWarm')!.options.find(o => o[0] === '3h')![1]).toBe('3 ore')
   expect(SEGMENTS.bankMode!.options[0]![1]).toBe('Aminte\u0219te-mi')
   expect(keptWarmWords('3h')).toBe('Ținut cald până la 3 ore')
@@ -117,14 +111,13 @@ test('a flash keeps its message, not its words: shown in the new language after 
   expect(f.label).toBe('Se salveaz\u0103\u2026')
   const svg = drawerScene(base(760, { flash: f }), null).svg()
   expect(svg).toContain('Se salveaz\u0103\u2026')
-  expect(svg).toContain('stroke-dasharray') // the spinner: decided by the kind
+  expect(svg).toContain('stroke-dasharray')
   resetI18nForTest()
 })
 
 test('flash decisions go by kind, never by the English words', () => {
   resetI18nForTest()
   const green = 'rgba(74,222,128,0.14)'
-  // Words that once meant "armed", "busy" or "done" do nothing without their kind.
   const plainArmed = menuScene(base(701, { armSecs: 20, flash: { id: 'hop', label: 'Press again to confirm', kind: 'info' } }))!.svg()
   expect(plainArmed).not.toContain('within 20 s')
   const armed = menuScene(base(701, { armSecs: 20, flash: { id: 'hop', label: 'Anything', kind: 'armed' } }))!.svg()
@@ -142,7 +135,6 @@ test('the slice 2c keys say no price, money, cache or transcript words in Englis
   for (const k of src) expect((t as any)(k)).not.toMatch(/\b(price|cost|money|cache|transcript)\b/i)
 })
 
-// The dock-words-flow host: the pane fixture's files plus one language file.
 function paneEngine(on: any, seen: any) {
   const clock = mock.clock(on, { now: Date.UTC(2026, 10, 24, 9, 0) })
   mock.store(on)
@@ -182,14 +174,12 @@ test('through the real drawer: a live switch repaints it, and a flash after the 
   await clock.settle()
   const band = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
   expect(await pic(band)).toContain('>Add a note<')
-  // The switch goes through the real dock's language picker.
   await ($ as any).command.run({ command: 'savepoint', args: 'settings' })
   await clock.settle()
   const pane = await mountPane($)
   await panePressIn(pane, 'tab:Look', clock)
   await panePressIn(pane, 'set:language:ro', clock)
   await clock.settle()
-  // The open drawer repaints in Romanian on its next draw.
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   if (!(await pic(band)).includes('Setări')) {
@@ -199,16 +189,12 @@ test('through the real drawer: a live switch repaints it, and a flash after the 
   const ro = await pic(band)
   expect(ro).toContain('Adaugă o notă')
   expect(ro).not.toContain('>Add a note<')
-  // Clear and continue: its first press answers in place, in Romanian.
   await pressIn(band, 'menu-hit-all', 'hop', clock)
   const after = await pic(band)
   expect(after.includes('Mai întâi salvează') || after.includes('Apăsă din nou')).toBe(true)
   await band.unmount()
 })
 
-// Fix round 7 (item 11): the same mounted drawer, after the switch and one
-// clock tick and before any further /savepoint command, shows a flash and a
-// Settle footer message already on screen in the new language.
 test('the open drawer repaints a flash and a Settle message on screen after a switch, with no new command', async ($, on) => {
   const seen = paneFresh()
   const clock = paneEngine(on, seen)
@@ -217,13 +203,10 @@ test('the open drawer repaints a flash and a Settle message on screen after a sw
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const band = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  // A refusal flash in English, on screen.
   await pressIn(band, 'menu-hit-all', 'hop', clock)
   expect(await pic(band)).toContain('Save first')
-  // A Settle footer message kept as a message, rendered when drawn.
   settle.flash = ref('drawer.settle.flash.example')
   expect(tr(settle.flash)).toBe('This is an example: nothing is recorded.')
-  // The switch, from the dock, while the drawer stays mounted.
   await ($ as any).command.run({ command: 'savepoint', args: 'settings' })
   await clock.settle()
   const pane = await mountPane($)
@@ -234,9 +217,6 @@ test('the open drawer repaints a flash and a Settle message on screen after a sw
   const ro = await pic(band)
   expect(ro).not.toContain('>Add a note<')
   expect(ro).toContain('Adaugă o notă')
-  // The dock's own press replaces the drawer's flash, and this file's module
-  // copy is not the engine's, so flash and Settle words are checked in the
-  // pure test below.
   settle.flash = null
   await band.unmount()
 })

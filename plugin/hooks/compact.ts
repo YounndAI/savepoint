@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// Compaction model (setting compactModel): Claude Code's own compaction, or a
-// summary written by Sonnet or Haiku from the transcript. The person's last
-// messages ride along word for word. Any failure hands the compaction back to
-// Claude Code, so a weak or refused call never loses the conversation.
-
 import { cleanText } from './core'
 import { noteCompact } from './diag'
 import { S } from './shared'
@@ -43,7 +38,6 @@ function modelName(m: string) {
   return m === 'haiku' ? 'Haiku' : 'Sonnet'
 }
 
-// The summary as one user message, or null when the model did not deliver.
 export async function ownCompaction($: any, messages: readonly any[], instructions: string | undefined) {
   const model = S.opts.compactModel
   if (model === 'same' || messages.length === 0) return null

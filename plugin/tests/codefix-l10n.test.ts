@@ -24,9 +24,6 @@ import { alignRows } from '../hooks/save'
 import { ringCaption, RING_CAPTION_W } from '../hooks/pane-scenes'
 import { textW } from '../hooks/svg-kit'
 
-// Fixes from the French, German and Romanian reviews: formatters, the held
-// compaction reply and the /can-compact columns.
-
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 
@@ -107,7 +104,6 @@ test('the reset time uses the language hour and minute; English keeps its 24-hou
 })
 
 test('/can-compact columns are as wide as the longest mark and label', () => {
-  // English widths are unchanged: marks to 3, labels to 8.
   expect(alignRows([['ok', 'save', 'a'], ['--', 're-prime', 'b']])).toEqual(['ok   save     a', '--   re-prime b'])
   const rows = alignRows([['oui', 'sauvegarde', 'a'], ['non', 'tour', 'b'], ['--', 'contexte', 'c']])
   expect(rows).toEqual(['oui  sauvegarde a', 'non  tour       b', '--   contexte   c'])
@@ -118,7 +114,6 @@ test('a ring caption with no short form steps down in size before it is dropped'
   const wide = ['minutes rest']
   const c = ringCaption(wide)
   if (c) expect(textW(c.text, c.size)).toBeLessThanOrEqual(RING_CAPTION_W)
-  // Something that fits at 8 but not at 9 now shows at 8 or 7.5 instead of nothing.
   const probe = 'Restminuten'
   if (textW(probe, 9) > RING_CAPTION_W && textW(probe, 7.5) <= RING_CAPTION_W) expect(ringCaption([probe])?.size).toBeLessThan(9)
 })

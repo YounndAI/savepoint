@@ -32,7 +32,6 @@ const input = (extra: Partial<DoctorInput> = {}): DoctorInput => ({
   appScheme: 'dark', ...extra,
 })
 
-
 function fits(s: { regions: { id: string; x: number; y: number; w: number; h: number }[]; svg: () => string }, width: number, where: string) {
   for (const r of s.regions) {
     if (r.x < -0.5 || r.x + r.w > width + 0.5) throw new Error(`${where}: ${r.id} outside ${width}`)
@@ -56,7 +55,6 @@ test('Look: Motion and Background art are the same On/Off control with the same 
     expect(r('set:motion:on').w).toBe(r('set:bandArt:on').w)
     fits(s, w, `Look ${w}`)
   }
-  // Background art shows On when stored on (the live store holds "on").
   const svg = paneScene(paneData(720, 'Look', { opts: { ...DEFAULT_OPTIONS, bandArt: 'on' } as any })).svg()
   expect(words(svg)).toContain('Background art')
 })

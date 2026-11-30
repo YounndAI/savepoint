@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// Writes plugin/tests/fixtures/protocol-yon.ts from protocol.yon. Tests cannot read
-// files, so the fixture is a copy with the source's hash; tests check the
-// copy against that hash, and --check fails when the copy is stale.
-//   node scripts/protocol-fixture.mjs           regenerate
-//   node scripts/protocol-fixture.mjs --check   exit 1 when the fixture is stale
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +22,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = fs.readFileSync(path.join(root, 'protocol.yon'), 'utf8').replace(/\r\n/g, '\n')
 const out = path.join(root, 'plugin', 'tests', 'fixtures', 'protocol-yon.ts')
 
-// FNV-1a, 8 hex digits: the same hash as hooks/ledger.ts hashOf.
 function hashOf(s) {
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) {

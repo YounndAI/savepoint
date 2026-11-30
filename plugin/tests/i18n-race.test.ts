@@ -22,12 +22,8 @@ import { validateLocale } from '../hooks/i18n/check'
 import { after, waitAtMost } from '../hooks/i18n/timer'
 import { EN } from '../hooks/i18n/en'
 
-// Second fix round: late writes, reads that never answer, exact tags, case,
-// control characters, short forms, Traditional Chinese words, CJK tokens.
-
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
-// Code points kept out of the source as raw characters.
 const u = (...c: number[]) => String.fromCharCode(...c)
 const never = () => new Promise<never>(() => undefined)
 const sleep = (ms: number) => new Promise(done => setTimeout(done, ms))
@@ -36,14 +32,12 @@ function file(tag: string, endonym: string, aliases: string[], m: Record<string,
   return JSON.stringify({ tag, endonym, aliases, messages: m })
 }
 
-// The newest pick in the store's language slots (what every window reads).
 function storedPick(store: Map<string, unknown>) {
   let best: any = null
   for (const [k, v] of store) if (k.startsWith(LANGUAGE_SLOT) && v && typeof v === 'object' && (!best || (v as any).at > best.at)) best = v
   return best?.pick
 }
 
-// The pick a store write carries (a stamped record).
 const pickOf = (v: unknown) => (v as any)?.pick
 
 type Opts = { store?: Record<string, unknown>; shared?: Map<string, unknown>; entries?: unknown[]; delaySet?: (k: string, v: unknown) => number | null; listNever?: boolean; stateNever?: boolean; setNever?: boolean | ((v: unknown) => boolean); holdDelete?: () => Promise<void> }
@@ -95,7 +89,6 @@ test('a write that times out never lands later: a newer pick stays, the tick kee
   resetI18nForTest()
   setI18nWaitsForTest({ readMs: 20 })
   try {
-    // The French write answers after 80 ms, past both waits.
     const h = host({ 'fr.json': FR, 'ro.json': RO }, { delaySet: (_k, v) => (pickOf(v) === 'fr' ? 80 : null) })
     await loadLocales(h.$)
     expect(await setLanguage(h.$, 'fr')).toBe(false)
@@ -103,7 +96,6 @@ test('a write that times out never lands later: a newer pick stays, the tick kee
     expect(await setLanguage(h.$, 'ro')).toBe(true)
     expect(snapshot().tag).toBe('ro')
     await sleep(120)
-    // The late French write landed and was put back.
     expect(await syncLanguage(h.$)).toBe(false)
     expect(snapshot().tag).toBe('ro')
     expect(storedPick(h.store)).toBe('ro')
@@ -122,7 +114,6 @@ test('a write that times out with no newer pick is undone: "nothing changed" hol
     await sleep(100)
     expect(await syncLanguage(h.$)).toBe(false)
     expect(snapshot().tag).toBe('en')
-    // The old plain key is never written; the shown pick was stored again above the late French one.
     expect(h.store.get(LANGUAGE_KEY)).toBe('auto')
     expect(storedPick(h.store)).toBe('auto')
     resetI18nForTest()
@@ -159,7 +150,6 @@ test('a folder listing that never answers: the load gives up, English shows, Doc
     expect(Date.now() - at < 1000).toBe(true)
     expect(s.tag).toBe('en')
     expect(languageReport().files[0]!.problems[0]!.reason).toContain('no answer')
-    // The queue is free again.
     expect(await syncLanguage(host({}).$)).toBe(false)
   } finally {
     setI18nWaitsForTest()
@@ -206,7 +196,6 @@ test('an exact installed tag wins; the generic file beats an unrelated region; t
   expect(resolveLang('fr-FR')).toBe('fr-FR')
   expect(resolveLang('fr_FR.UTF-8')).toBe('fr-FR')
   expect(resolveLang('fr-FR-posix')).toBe('fr-FR-posix')
-  // A script-tagged file is reachable from the bare language; ties go by tag, not by file order.
   resetI18nForTest()
   const S = (tag: string) => file(tag, `Srpski ${tag}`, [], {})
   const entries = ['sr-Latn.json', 'sr-Cyrl.json'].map(name => ({ name, kind: 'file', size: 1, isLink: false }))
@@ -292,33 +281,26 @@ test('duration: English exactly as the band shows ages; units come from the cata
   expect(languages().map(l => l.tag)).toEqual(['en', 'fr'])
 })
 
-// ---- fix round 3: stamped slots, two windows, press budget, failed load ----
-
 test('two windows, one store: a late write never displaces a newer pick in either window', async () => {
   resetI18nForTest()
   setI18nWaitsForTest({ readMs: 20 })
   try {
     const shared = new Map<string, unknown>()
     const files = { 'fr.json': FR, 'ro.json': RO }
-    // Window A's French write answers after 200 ms, past both of A's waits.
     const a = host(files, { shared, delaySet: (_k, v) => (pickOf(v) === 'fr' ? 200 : null) })
     const b = host(files, { shared })
     await loadLocales(a.$)
     expect(await setLanguage(a.$, 'fr')).toBe(false)
-    // A's queue lets go after its late wait; then window B picks Romanian.
     await sleep(40)
     const windowA = swapWindowForTest()
     await loadLocales(b.$)
     expect(await setLanguage(b.$, 'ro')).toBe(true)
     const windowB = swapWindowForTest(windowA)
-    // A's French lands under its own key; A stores the newest pick (B's) again above it.
     await sleep(240)
     expect(languageReport().isRepairDue).toBe(false)
     expect(storedPick(shared)).toBe('ro')
-    // A picks up B's newer pick, never its own late one.
     expect(await syncLanguage(a.$)).toBe(true)
     expect(snapshot().tag).toBe('ro')
-    // B never moved off its pick.
     swapWindowForTest(windowB)
     expect(await syncLanguage(b.$)).toBe(false)
     expect(snapshot().tag).toBe('ro')
@@ -339,7 +321,6 @@ test('two windows: a superseded write landing late in its own slot is ignored by
     await loadLocales(b.$)
     expect(await setLanguage(b.$, 'ro')).toBe(true)
     const windowB = swapWindowForTest()
-    // A stale record lands in a third window's slot, stamped before B's pick.
     shared.set(`${LANGUAGE_SLOT}stale`, { v: 1, pick: 'fr', at: 1, by: 'stale', seq: 1 })
     swapWindowForTest(windowB)
     expect(await syncLanguage(b.$)).toBe(false)
@@ -426,7 +407,6 @@ test('Chinese: every part decides the script before a Chinese alias may match', 
   await loadLocales(host({ 'zh-Hans.json': ZH }).$)
   const traditional = ['Chinese (yue)', '中文 (zh-yue)', 'Chinese (hak)', 'zh-hakka', 'zh-min', 'zh-lzh', 'Chinese (lzh)', 'yue', 'Chinois (cantonais)', 'Chino (cantonés)', 'Chinesisch (Kantonesisch)', 'Chinese (Hokkien)', 'Chinese (Hakka)', '中文（客家话）', '중국어 (광둥어)']
   for (const s of traditional) expect([s, resolveLang(s)]).toEqual([s, null])
-  // A code that names its script wins over the region.
   expect(resolveLang('zh-Hans-TW')).toBe('zh-Hans')
   expect(resolveLang('Chinese (zh-Hans-HK)')).toBe('zh-Hans')
   expect(resolveLang('chinese')).toBe('zh-Hans')
@@ -444,8 +424,6 @@ test("an alias never takes another language's code", async () => {
   expect(resolveLang('french')).toBe('fr')
 })
 
-// ---- fix round 4: one key per pick, repairs that store, no deletes that race ----
-
 const DAY = 24 * 60 * 60 * 1000
 const DE = file('de', 'Deutsch', ['german'], {})
 
@@ -453,7 +431,6 @@ test('one window: a late repair never erases a later pick', async () => {
   resetI18nForTest()
   setI18nWaitsForTest({ readMs: 20 })
   try {
-    // French lands after 60 ms; the repair that stores Auto again lands after 300 ms.
     const h = host({ 'fr.json': FR, 'ro.json': RO }, { delaySet: (_k, v) => (pickOf(v) === 'fr' ? 60 : pickOf(v) === 'auto' ? 300 : null) })
     await loadLocales(h.$)
     expect(await setLanguage(h.$, 'fr')).toBe(false)
@@ -476,7 +453,6 @@ test('two windows: a peer that took a failed pick comes back once it is repaired
   try {
     const shared = new Map<string, unknown>()
     const files = { 'fr.json': FR, 'de.json': DE }
-    // A's French lands after 60 ms; A's repair (German, B's pick) after 200 ms.
     const a = host(files, { shared, delaySet: (_k, v) => (pickOf(v) === 'fr' ? 60 : pickOf(v) === 'de' ? 200 : null) })
     const b = host(files, { shared })
     await loadLocales(b.$)
@@ -485,7 +461,6 @@ test('two windows: a peer that took a failed pick comes back once it is repaired
     await loadLocales(a.$)
     expect(snapshot().tag).toBe('de')
     expect(await setLanguage(a.$, 'fr')).toBe(false)
-    // French has landed; A's repair is on its way.
     await sleep(90)
     const windowA = swapWindowForTest(windowB)
     expect(await syncLanguage(b.$)).toBe(true)
@@ -516,9 +491,7 @@ test('cleanup of an old pick never erases a newer pick of its owner', async () =
     const shared = new Map<string, unknown>()
     const files = { 'fr.json': FR, 'ro.json': RO, 'de.json': DE }
     const a = host(files, { shared })
-    // B's deletes wait until released.
     const b = host(files, { shared, holdDelete: () => gate })
-    // A picked French eight days ago and is still open: its key, stamped then.
     await loadLocales(a.$)
     expect(await setLanguage(a.$, 'fr')).toBe(true)
     const [key, rec] = [...shared].find(([k]) => k.startsWith(LANGUAGE_SLOT)) as [string, any]
@@ -528,7 +501,6 @@ test('cleanup of an old pick never erases a newer pick of its owner', async () =
     const windowA = swapWindowForTest()
     await loadLocales(b.$)
     expect(await setLanguage(b.$, 'de')).toBe(true)
-    // B's tick finds A's French old and starts removing it.
     await syncLanguage(b.$)
     const windowB = swapWindowForTest(windowA)
     expect(await setLanguage(a.$, 'ro')).toBe(true)
@@ -537,7 +509,6 @@ test('cleanup of an old pick never erases a newer pick of its owner', async () =
     await sleep(10)
     swapWindowForTest()
     expect((await loadLocales(b.$)).tag).toBe('ro')
-    // Only the old French key went.
     expect([...shared.values()].some(v => pickOf(v) === 'fr')).toBe(false)
   } finally {
     release()
@@ -564,7 +535,6 @@ test('a clock behind a peer: a successful pick still outranks the peer and is ne
   resetI18nForTest()
   const h = host({ 'fr.json': FR, 'ro.json': RO })
   await loadLocales(h.$)
-  // A peer stored French stamped an hour ahead of this clock; this window has not looked yet.
   h.store.set(pickKey({ v: 1, pick: 'fr', at: Date.now() + 3_600_000, by: 'peer', seq: 1 }), { v: 1 })
   expect(await setLanguage(h.$, 'ro')).toBe(true)
   expect(await syncLanguage(h.$)).toBe(false)
@@ -604,7 +574,6 @@ test('old picks go: a closed window after a week, this window at once; the newes
   const keys = [...h.store.keys()]
   expect(keys.includes(old)).toBe(false)
   expect(keys.includes(recent)).toBe(true)
-  // One key of this window: its newest pick.
   expect(keys.filter(k => k.startsWith(LANGUAGE_SLOT) && k !== recent).length).toBe(1)
   expect(storedPick(h.store)).toBe('fr')
 })
@@ -634,7 +603,6 @@ test('the $.clock.after fallback runs when setTimeout is missing', async () => {
   expect(asked).toBe(2)
   stop()
   expect(cancels > 0).toBe(true)
-  // A host clock that refuses: no deadline, and no throw.
   g.setTimeout = undefined
   try {
     expect(typeof after({ clock: { after: () => { throw new Error('refused') } } }, 10, () => undefined)).toBe('function')
@@ -661,6 +629,5 @@ test('Gan resolves to Simplified, never to a Traditional file', async () => {
   const HANT = file('zh-Hant', '繁體中文', ['traditional chinese'], {})
   await loadLocales(host({ 'zh-Hans.json': ZH, 'zh-Hant.json': HANT }).$)
   for (const s of ['gan', 'zh-gan', 'Chinese (gan)', 'gan-CN', 'zh-gan-CN']) expect([s, resolveLang(s)]).toEqual([s, 'zh-Hans'])
-  // Cantonese and Hakka stay Traditional.
   for (const s of ['yue', 'zh-hak']) expect([s, resolveLang(s)]).toEqual([s, 'zh-Hant'])
 })

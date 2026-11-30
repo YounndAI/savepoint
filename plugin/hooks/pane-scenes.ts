@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// The settings dock: plain data to a Scene (picture plus hit regions), with
-// the same click layer and marks as the drawer. Counts, never
-// money. Nothing is cut off: hints wrap in full; a control with no room moves
-// under its text at full width.
-
 import type { DoctorCheck, DoctorRun } from './doctor'
 import { threadArtBody } from './art'
 import { brandTip, pageLyt, pageYai } from './brand-pages'
@@ -28,67 +23,63 @@ import { esc, fit, isWideChar, palette, Scene, textRun, textW, wrapLines, type P
 import { size, when, type MenuOpts, type MenuSave } from './menu-scenes'
 import { archiveView, bareDay, dayLabel, dayOf, filterSaves, hhmmOf, hopLabel, kindLabel, orderSessions, pageList, PER_PAGES, perDay, rangeOf, SAVES_QUERY, savesListView, SCOPE_LABELS, SESSION_QUERY, SORTS, tagsShown, timelineView, type ArchiveItem, type DroppedItem, type SavesQuery, type SavesScope, type SessionInfo, type SessionKind, type SessionQuery, type TimeEvent } from './views'
 
-// One settings table for apply and Undo lives in menu-scenes.ts.
 import { previewH, usagePreview } from './usage'
 import { BAND_SEGMENTS, cacheHue, cacheMins, cacheShare, ringSvg, saveHint, segOf, type BandOpts, type MenuCache } from './menu-scenes'
 export { BAND_SEGMENTS, segOf, type BandOpts }
 
-// Only data savepoint tracks itself. Never money.
 export type PaneLive = {
-  ctx: number | null // share of the compact point, 0 to 100+
-  cacheLeft: number | null // ms until the prompt cache cools; null when unknown
-  cacheTtl: number | null // the cache's lifetime in ms (5 min or 1 h)
-  warmToday: number // keep-warm requests that read the cache today
-  warmHours: number[] // the last 12 hours, oldest first
-  warmReadMax?: number // the largest cached read of today's keep-warm requests (the chat's size then), 0: none
-  judge: { turns: number; low: number; medium: number; high: number; routed: number } | null // the session's tally, with the switches on or off; null: not read
+  ctx: number | null
+  cacheLeft: number | null
+  cacheTtl: number | null
+  warmToday: number
+  warmHours: number[]
+  warmReadMax?: number
+  judge: { turns: number; low: number; medium: number; high: number; routed: number } | null
 }
 
 export type PaneData = {
   opts: MenuOpts & BandOpts & { language?: string }
-  jevKeyFrom?: 'option' | null // whether the Jev key option is set; never the key
-  width: number // px
+  jevKeyFrom?: 'option' | null
+  width: number
   scheme: 'dark' | 'light'
   version: string
   now: number
   logo?: string
-  brand?: Record<string, string> // brand marks for this scheme by name (assets/brand), read at runtime
+  brand?: Record<string, string>
   applied: string | null
   flash: { id: string; label: string; kind?: FlashKind } | null
-  undo?: { label: string; at?: number; field?: string } | null // field: the setting Undo puts back
-  isArmed: boolean // Uninstall asks again
+  undo?: { label: string; at?: number; field?: string } | null
+  isArmed: boolean
   isPaused: boolean
   saveFolder: string
   folders?: { id: string; label: string; path: string; isUsed: boolean; isSettings: boolean }[]
   savesPerPage?: number
-  deleteArmed?: string | null // the save whose Delete asks again
+  deleteArmed?: string | null
   session?: { id8: string; title: string; now: string; hasSave: boolean; hasNote: boolean; sessions: number; continues?: string | null; infos?: SessionInfo[]; events?: TimeEvent[]; archive?: ArchiveItem[]; dropped?: DroppedItem[] } | null
-  sessQuery?: SessionQuery // the Session tab's sub-view, filters, picked session and page
-  saves: MenuSave[] // every save of the scope shown (the list filters, sorts and pages them)
+  sessQuery?: SessionQuery
+  saves: MenuSave[]
   savesCount: number
   savesScope?: SavesScope
   savesQuery?: SavesQuery
   scopeCounts?: Partial<Record<SavesScope, number>>
   scopeFolders?: Partial<Record<SavesScope, string>>
-  sessionFolder?: string | null // this session's own folder, when one is set (Reset)
-  projectCustom?: string | null // this project's own folder, when one is set (Set folder, Reset)
+  sessionFolder?: string | null
+  projectCustom?: string | null
   isSavesUnreadable?: boolean
   savesPage?: number
   savesPages?: number
-  lastSaveMs?: number | null // this chat's last save, else the project's newest; never the page's
-  lastSaveName?: string | null // that save's file name, when known
+  lastSaveMs?: number | null
+  lastSaveName?: string | null
   live?: PaneLive | null
-  tab?: string // the active tab (default Saving)
-  cache?: MenuCache | null // the band's cache clock; null or absent: not known yet
-  historyView?: 'session' | 'saves' // History's two-way switch
+  tab?: string
+  cache?: MenuCache | null
+  historyView?: 'session' | 'saves'
   aboutView?: 'about' | 'doctor'
-  doctor?: DoctorRun | null // the last Doctor run; null: not run yet
-  doctorArmed?: string | null // the check whose Fix confirm is open
-  doctorBusy?: boolean // Run checks pressed and still showing its running state
+  doctor?: DoctorRun | null
+  doctorArmed?: string | null
+  doctorBusy?: boolean
 }
 
-// Full explanations: what each setting does, in everyday words.
-// Getters: each read is in the shown language.
 export const LONG_HINTS: Record<string, string> = {
   get bankMode() { return t('settings.hint.bankMode') },
   get autoBankAt() { return t('settings.hint.autoBankAt') },
@@ -106,12 +97,6 @@ export const LONG_HINTS: Record<string, string> = {
   get language() { return t('settings.hint.language') },
 }
 
-// The Look page's language picker: a setting of its own beside the shared
-// table, so the dock's set: path and Undo read it like any other. Its
-// options are Auto, then every loaded language in its own name: a new
-// language file shows here with no code change.
-// Built once per language state (langKey changes on every switch and load),
-// so a Look draw, which asks for it from several parts, builds it once.
 let langSegMemo: { key: string; seg: ReturnType<typeof buildLangSeg> } | null = null
 let langSegBuilt = 0
 function buildLangSeg() {
@@ -124,14 +109,8 @@ export function langSeg() {
   if (langSegMemo?.key !== key) langSegMemo = { key, seg: buildLangSeg() }
   return langSegMemo.seg
 }
-// Tests: how many times the language setting was built.
 export const langSegBuildsForTest = () => langSegBuilt
 
-// Pure: the Undo banner's words, made when drawn: a language change names
-// the field and the pick in the language shown now, not the one pressed in.
-// A setting's Undo names the setting and the value it was set to; a removed
-// note quotes its first line. One keyed sentence each, so word order is the
-// language's own.
 export function undoWords(u: { label: string; field?: string; kind?: string; value?: string; first?: string }, pick: unknown) {
   if (u.kind === 'note' && u.first !== undefined) return t('drawer.undo.removed', { note: u.first })
   if (u.field === 'language') return t('drawer.undo.setting', { name: langSeg().label, value: languageWords(pick) })
@@ -145,27 +124,18 @@ export function paneSeg(field: string) {
   return field === 'language' ? langSeg() : segOf(field)
 }
 
-// A language pick in its own name. A tag with no file loaded is named as
-// typed, cut short so a long one cannot stretch the chip, and says so.
 export function languageWords(v: unknown) {
   const sel = typeof v === 'string' && v !== '' ? v : 'auto'
   const name = langSeg().options.find(o => o[0] === sel)?.[1]
   return name ?? t('settings.lang.noFile', { tag: fit(sel, 72, 12) })
 }
 
-// The grid cell shown as picked: a pick with no file loaded falls back, so
-// Auto takes the selection rather than no cell at all.
 export function shownLangPick(v: unknown) {
   const sel = typeof v === 'string' && v !== '' ? v : 'auto'
   return langSeg().options.some(o => o[0] === sel) ? sel : 'auto'
 }
 
-// Nine pages in four groups, the same order at every width. The tab ids
-// stay as stored (a remembered tab still opens); TAB_LABELS holds the names
-// shown where they differ.
 export const PANE_TABS = ['Saving', 'Continue', 'History', 'Cost', 'Judge', 'Look', 'About', 'Lyt', 'YounndAI'] as const
-// The stored tab ids, apart from the names shown (an id equals its English
-// name only by history; code compares ids, never names).
 export const TAB_ID = { Saving: 'Saving', Continue: 'Continue', History: 'History', Cost: 'Cost', Judge: 'Judge', Look: 'Look', About: 'About', Lyt: 'Lyt', YounndAI: 'YounndAI', Saves: 'Saves' } as const
 const TAB_NAME: Record<string, () => string> = {
   Saving: () => t('settings.tab.saving'),
@@ -175,14 +145,12 @@ const TAB_NAME: Record<string, () => string> = {
   Judge: () => t('settings.tab.judge'),
   Look: () => t('settings.tab.look'),
   About: () => t('settings.tab.about'),
-  // Brand names, never translated.
   Lyt: () => 'Lyt',
   YounndAI: () => 'YounndAI',
 }
 export function tabLabel(id: string) {
   return TAB_NAME[id]?.() ?? id
 }
-// Group labels are getters, read in the shown language.
 export const PANE_GROUPS: { readonly label: string | null; tabs: string[] }[] = [
   { get label() { return t('settings.group.work') }, tabs: ['Saving', 'Continue', 'History'] },
   { get label() { return t('settings.group.activity') }, tabs: ['Cost', 'Judge'] },
@@ -190,11 +158,9 @@ export const PANE_GROUPS: { readonly label: string | null; tabs: string[] }[] = 
   { label: null, tabs: ['About', 'Lyt', 'YounndAI'] },
 ]
 export const PANE_TAB_KEY = 'pane-tab'
-// The side rail from this dock width; a labelled top strip below it.
 export const RAIL_MIN = 880
 export const RAIL_W = 156
 const TAB_ICONS: Record<string, string> = { Saving: 'save', Continue: 'chat', History: 'history', Cost: 'send', Judge: 'scale', Look: 'sun', About: 'info', Lyt: 'brand:lyt-icon', YounndAI: 'brand:younndai-icon' }
-// Tabs of earlier versions, and the page that holds their settings now.
 const OLD_TABS: Record<string, string> = { Session: 'History', Saves: 'History', Band: 'Look' }
 export const SCOPE_ORDER: SavesScope[] = ['session', 'project', 'global', 'custom', 'all']
 
@@ -203,17 +169,10 @@ export function tabOf(t: string | undefined | null) {
   return t && (PANE_TABS as readonly string[]).includes(t) ? t : 'Saving'
 }
 
-// The language's clock time; a time that is not a number keeps the old
-// placeholder rather than throwing from Intl.
 const hhmm = (ms: number) => (Number.isFinite(ms) ? clock(ms) : 'NaN:NaN')
-
-// ---------------------------------------------------------------- measure
 
 export const FONT = 'Segoe UI, system-ui, sans-serif'
 export const MONO = 'Cascadia Mono, Consolas, ui-monospace, monospace'
-// Monospace text: 0.6 em a character, except wide characters (Hangul, kana,
-// ideographs), which the mono fonts lack: the fallback font draws them at
-// about 1 em, as textW counts them ("오후 1:59" in a timeline row).
 export const monoW = (s: string, sz: number) => {
   let em = 0
   for (const ch of s) em += isWideChar(ch) ? 1 : 0.6
@@ -223,12 +182,7 @@ const capsW = (s: string, sz: number) => textW(s.toUpperCase(), sz, true) + 0.6 
 const natW = (label: string) => Math.max(textW(label, 12, true) + 20, 32)
 const nrm = (x: string) => x.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
-// Pure: words to lines that fit a width. A word wider than the line breaks
-// by user-seen characters, with the line-start rules of svg-kit's wrapLines.
-// A stand-in for one placeholder, so a sentence can be drawn in parts around
-// it (a bold name, a large value) while the words keep the language's order.
 export const MARK = '\uE000'
-// Pure: the words before and after MARK in a rendered sentence.
 export function around(text: string): [string, string] {
   const i = text.indexOf(MARK)
   return i < 0 ? [text, ''] : [text.slice(0, i), text.slice(i + MARK.length)]
@@ -238,7 +192,6 @@ export function wrapText(text: string, sz: number, width: number, bold = false):
   return wrapLines(String(text), width, sz, bold)
 }
 
-// Pure: a path in lines that break after a separator, never inside a name.
 function wrapPath(path: string, sz: number, width: number) {
   const parts = path.match(/[^\\/]+[\\/]?|[\\/]/g) ?? [path]
   const out: string[] = []
@@ -259,8 +212,6 @@ function wrapPath(path: string, sz: number, width: number) {
   return out
 }
 
-// ---------------------------------------------------------------- tokens over the kit palette
-
 export type Tint = 'b' | 'g' | 'a' | 'r' | 'o' | 'n'
 type Tok = {
   text: string; dim: string; cap: string; panel: string; pedge: string; ctl: string; cedge: string; field: string
@@ -277,7 +228,6 @@ function tokOf(p: Palette): Tok {
   }
 }
 
-// Session lanes: one colour per session, the newest first (the accent).
 const LANES: Record<'dark' | 'light', string[]> = {
   dark: ['#9aa3ff', '#58c4b8', '#e8b860', '#d685c9', '#8fa0b0', '#f0907a'],
   light: ['#4352e0', '#13807a', '#a15c00', '#a8339a', '#5a6b7d', '#c2410c'],
@@ -291,17 +241,15 @@ export const PAD = 16
 export const GAP = 8
 
 export type Kind = 'normal' | 'primary' | 'quiet' | 'warn' | 'ok'
-export type Opt = [string, string] // [value, label]
+export type Opt = [string, string]
 
-// Shared with onboard-scenes.ts, so the setup steps are drawn from the same
-// parts as the dock.
 export class Frame {
   s: Scene
   t: Tok
   w: number
   cols: number
   inner: number
-  left: number // where page tiles start; beside the rail when it shows
+  left: number
   d: PaneData
   constructor(s: Scene, d: PaneData) {
     this.s = s
@@ -312,7 +260,6 @@ export class Frame {
     this.inner = d.width - 2 * PAD
     this.left = PAD
   }
-  // Page tiles from x, inner wide; columns follow the room (3 at 640, 2 at 440).
   setColumn(x: number, inner: number) {
     this.left = x
     this.inner = inner
@@ -331,8 +278,6 @@ export class Frame {
   line(x1: number, y1: number, x2: number, y2: number, color?: string) {
     this.add(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color ?? this.t.div}"></line>`)
   }
-  // Text at a baseline. A width cap cuts with an ellipsis, only as a last
-  // resort: the callers wrap first (nothing cut off).
   text(x: number, y: number, str: string, sz = 12, weight = 400, fill?: string, anchor: 'start' | 'middle' | 'end' = 'start', maxw?: number, mono = false, caps = false) {
     const raw = caps ? str.toUpperCase() : str
     const bold = weight >= 600
@@ -384,10 +329,6 @@ export class Frame {
     if (label === null) return 28
     return Math.ceil(textW(label, 12, kind === 'primary' || kind === 'warn') + (icon ? 20 : 0) + 24)
   }
-  // A button; a flash on its id shows in place (Opened, Copied), green only
-  // for a success.
-  // o.isIconRight puts the icon after the label (Next, Set it up); o.isOff
-  // draws a disabled button with no hit region (Back on the first step).
   button(id: string | null, x: number, y: number, label: string | null, kind: Kind = 'normal', icon?: string, w?: number, o: { isIconRight?: boolean; isOff?: boolean } = {}) {
     const tk = this.t
     const flash = id && this.d.flash?.id === id ? this.d.flash : null
@@ -436,7 +377,6 @@ export class Frame {
   pillW(label: string) {
     return Math.round(capsW(label, 9.5) + 14)
   }
-  // A small caps tag (Soon, Optional, Experimental).
   pill(x: number, y: number, label: string, tint: Tint = 'b', anchor: 'start' | 'end' = 'start') {
     const [bg, fg] = this.t.tint[tint]
     const w = this.pillW(label)
@@ -457,7 +397,6 @@ export class Frame {
     this.text(x + 8, y + h / 2 + sz * 0.36, label, sz, 400, fg)
     return w
   }
-  // Segmented rows: as few rows as fit, each option at its natural width or more.
   segRows(w: number, opts: Opt[]) {
     for (let k = 1; k <= opts.length; k++) {
       const per = Math.ceil(opts.length / k)
@@ -470,7 +409,6 @@ export class Frame {
   segH(w: number, opts: Opt[]) {
     return this.segRows(w, opts) * 36 - 8
   }
-  // One track; the picked option filled with the accent (tokens: white text in both themes).
   seg(prefix: string, x: number, y: number, w: number, opts: Opt[], sel: string) {
     const tk = this.t
     const k = this.segRows(w, opts)
@@ -499,7 +437,6 @@ export class Frame {
     }
     return yy - 8 - y
   }
-  // The kit toggle: 42 x 22, knob r 8; x, y is the track's corner.
   sw(id: string, x: number, y: number, on: boolean) {
     const tk = this.t
     if (on) {
@@ -526,7 +463,6 @@ export class Frame {
     this.hit(id, x, y, w, 28, { x, y, w, h: 28, r: 14 })
     return w
   }
-  // Pages: older and newer arrows around page numbers (0-based ids), anchored at its right end.
   pagerW(page: number, pages: number, slots: number) {
     return (pageList(page, pages, slots).length + 2) * 32 - 4
   }
@@ -548,7 +484,6 @@ export class Frame {
     }
     return items.length * 32 - 4
   }
-  // The current-value echo: a soft accent pill at the right (dashed when planned).
   echoW(label: string) {
     return Math.ceil(textW(label, 11.5, true) + 20)
   }
@@ -566,8 +501,6 @@ export class Frame {
   }
 }
 
-// ---------------------------------------------------------------- bento engine
-
 export type Tile = { kind: 'tile'; span: [number, number, number]; only?: number[]; height: (f: Frame, w: number) => number; draw: (f: Frame, x: number, y: number, w: number, h: number) => void }
 type Caption = { kind: 'cap'; cap: string; about: string; echo?: string; soon?: boolean }
 type Strip = { kind: 'strip'; tiles: Tile[] }
@@ -579,7 +512,6 @@ const caption = (cap: string, about: string, echo?: string, soon = false): Capti
 function placeCaption(f: Frame, c: Caption, y: number) {
   const ew = c.echo ? f.echo(f.w - PAD, y + 1, c.echo, c.soon, 22) : 0
   f.text(f.left + 2, y + 14, c.cap, 10.5, 600, f.t.cap, 'start', f.inner - 4 - (c.echo ? ew + 10 : 0), false, true)
-  // With an echo pill, the about text starts below it so the pill cannot overlap it.
   const ay = c.echo ? y + 40 : y + 32
   const n = f.para(f.left + 2, ay, c.about, 11.5, f.inner - 4, f.t.dim)
   return ay + (n - 1) * 16 + 12
@@ -644,25 +576,18 @@ export function layout(f: Frame, y: number, items: Item[]) {
   return y
 }
 
-// ---------------------------------------------------------------- tiles
-
 type Dot = 'ok' | 'cap' | 'warn'
 
-// The page's hero: tinted icon, title, the value echo, intro, one status line.
-// An empty status draws neither the line nor its divider (a page whose cards
-// already say each fact).
 function hero(icon: string, tint: Tint, title: string, intro: string, status: string, echo: string | null, dot: Dot = 'ok'): Tile {
   const geo = (f: Frame, w: number) => {
     const wide = w >= 420
     const ew = echo ? f.echoW(echo) : 0
     const tx0 = wide ? 76 : 68
-    // The echo sits beside the title when both fit, else on its own line under it.
     const isEchoBelow = echo !== null && tx0 + textW(title, 18, true) + 10 > w - 16 - ew
     const tx = wide ? 76 : 16
     const tw = w - tx - 16
     const lines = intro === '' ? [] : wrapText(intro, 12.5, tw)
-    // No intro: the status rule sits just under the title.
-    const top = (intro === '' ? (wide ? 50 : 56) : (wide ? 62 : 78)) + (isEchoBelow ? 30 : 0) // a clear gap so the echo pill cannot overlap the intro
+    const top = (intro === '' ? (wide ? 50 : 56) : (wide ? 62 : 78)) + (isEchoBelow ? 30 : 0)
     const st = wrapText(status, 12, w - 32 - 14, true)
     return { wide, tx, tw, lines, top, st, isEchoBelow }
   }
@@ -684,7 +609,6 @@ function hero(icon: string, tint: Tint, title: string, intro: string, status: st
     }
     if (echo) {
       if (g.isEchoBelow) f.echo(x + (g.wide ? 76 : 68) + f.echoW(echo), y + (g.wide ? 48 : 54), echo)
-      // Centred on the title, clear of the intro's first line.
       else f.echo(x + w - 16, y + (g.wide ? 14 : 20), echo)
     }
     g.lines.forEach((ln, i) => f.text(x + g.tx, y + g.top + i * 18, ln, 12.5, 400, tk.dim))
@@ -705,17 +629,10 @@ export type Ctl =
   | { kind: 'switch'; id: string; on: boolean }
   | { kind: 'buttons'; btns: { id: string; label: string; short?: string; icon?: string; kind?: Kind }[] }
   | { kind: 'value'; value: string }
-  // A key chip (status dot, masked key, small buttons at its right) in a
-  // KEYFIELD_H row; while editing the native Input takes the same row alone
-  // (it draws its own field and Save) and only a placement box is kept.
-  // One line under it: the store, the edit hint with Cancel, or the get link.
   | { kind: 'keychip'; id: string; mode: 'stored' | 'edit' | 'empty'; text: string; btns: { id: string; label: string | null; icon?: string; kind?: Kind }[]; line: string; link?: { id: string; label: string; icon?: string } }
 
-// look 'c': the setup's tighter tile rhythm (settingRhythm).
 type SettingOpts = { foot?: { text: string; btn: { id: string; label: string; icon?: string } }; span?: [number, number, number]; pill?: string; ptint?: Tint; applied?: boolean; soon?: boolean; inline?: boolean; warn?: boolean; look?: 'c' }
 
-// The text column starts beside the 28 px icon, so label and hint never run
-// under it.
 export const SETTING_TX = 50
 
 export function settingRhythm(look: 'c' | undefined, isInline: boolean) {
@@ -723,8 +640,6 @@ export function settingRhythm(look: 'c' | undefined, isInline: boolean) {
   return { chip: 12, lab: 30, hint: 48, gap: 6, ctlGap: 12, bottom: 14, min: 64 }
 }
 
-// The control sits at the right when it fits beside three lines of hint,
-// else under the text at full width.
 export function setting(icon: string, tint: Tint, label: string, hint: string, ctl: Ctl, o: SettingOpts = {}): Tile {
   const ctlW = (f: Frame, w: number) => {
     if (ctl.kind === 'seg') return Math.min(w - 24, Math.max(ctl.opts.reduce((n, op) => n + natW(op[1]), 0) + 4, 120))
@@ -733,8 +648,6 @@ export function setting(icon: string, tint: Tint, label: string, hint: string, c
     return w - 24
   }
   const isInline = (f: Frame, w: number) => {
-    // A switch sits beside its text while its label fits there; else it
-    // moves under the text.
     if (ctl.kind === 'switch') {
       const room = w - 50 - (12 + 42 + 8 + 24) - (o.applied ? 66 : 0)
       return room >= 90 && textW(label, 12.5, true) <= room
@@ -753,25 +666,20 @@ export function setting(icon: string, tint: Tint, label: string, hint: string, c
     let labExtra = 0
     if (o.pill) labExtra = f.pillW(o.pill) + 8
     if (o.applied) labExtra = Math.max(labExtra, 66)
-    // The value ("75%" at 18 px) gets its measured room beside the label.
     if (ctl.kind === 'slider') labExtra = Math.max(labExtra, Math.ceil(textW(percent(ctl.sel), 18, true)) + 12)
     const labRoom = inl ? tw : w - tx - 12
     const below = !!o.pill && textW(label, 12.5, true) > labRoom - labExtra
     if (below) labExtra = o.applied ? 66 : 0
-    // The hint stays in the text column beside the icon, inline or not.
     const hx = tx
     const lines = wrapText(hint, 11.5, labRoom)
-    // Labels wrap too (nothing cut off); each extra line moves the rest down.
     const labLines = wrapText(label, 12.5, Math.max(40, labRoom - labExtra), true)
     const extraL = (labLines.length - 1) * 17
     const R = settingRhythm(o.look, inl)
-    // Baseline of the hint's last line, and where a stacked control starts.
     const hintEnd = R.hint + (lines.length - 1) * 16 + (below ? 24 : 0) + extraL
     const ctlY = hintEnd + R.ctlGap + (ctl.kind === 'slider' ? 8 : 0)
     return { inl, tx, tw, labExtra, labRoom, below, hx, lines, labLines, extraL, R, hintEnd, ctlY }
   }
   const ctlH = (f: Frame, w: number) => (ctl.kind === 'seg' ? f.segH(w - 24, ctl.opts) : ctl.kind === 'slider' ? 50 : ctl.kind === 'switch' ? 22 : ctl.kind === 'keychip' ? keychipH(ctl) : 28)
-  // The bottom line: text then its button, or the button under the text when narrow.
   const footFits = (f: Frame, w: number) => !o.foot || SETTING_TX + textW(o.foot.text, 11.5) + 10 + f.btnW(o.foot.btn.label, o.foot.btn.icon, 'quiet') <= w - 12
   const footH = (f: Frame, w: number) => (!o.foot ? 0 : footFits(f, w) ? FOOT_H : FOOT_H + 24)
   const heightOf = (f: Frame, w: number) => {
@@ -809,14 +717,12 @@ export function setting(icon: string, tint: Tint, label: string, hint: string, c
         f.text(x + w - 12 - 42 - 8, y + sy + 15, ctl.on ? t('settings.on') : t('settings.off'), 11.5, 400, tk.dim, 'end')
         f.sw(ctl.id, x + w - 12 - 42, y + sy, ctl.on)
       } else {
-        // No room beside the text: the switch goes under it, its word after it.
         f.sw(ctl.id, x + 12, y + g.ctlY + 3, ctl.on)
         f.text(x + 12 + 42 + 8, y + g.ctlY + 18, ctl.on ? t('settings.on') : t('settings.off'), 11.5, 400, tk.dim)
       }
       return
     }
     if (o.foot) {
-      // One small muted line at the bottom, its link button after it.
       const fy = y + h - R.bottom - 28
       if (footFits(f, w)) {
         const tw = f.text(x + g.tx, fy + 18, o.foot.text, 11.5, 400, tk.dim)
@@ -844,28 +750,20 @@ export function setting(icon: string, tint: Tint, label: string, hint: string, c
   })
 }
 
-// The reserved band for the native Input: one 40 px row, nothing drawn in it.
 export const KEYFIELD_H = 40
-// Pure: the key row's height. A button row (Cancel, the get-a-key link) is
-// 28 px; a status line alone is one 20 px text row, so no slack stays below it.
 export function keychipH(ctl: { mode: string; link?: unknown }) {
   return KEYFIELD_H + 8 + (ctl.mode === 'edit' || ctl.link ? 28 : 20)
 }
-// The card's bottom line (hint text and its link button), with its gap.
 export const FOOT_H = 28 + 10
 
 export function drawCtl(f: Frame, ctl: Ctl, x: number, y: number, w: number, isSoon: boolean) {
   const tk = f.t
   if (ctl.kind === 'seg') f.seg(ctl.id, x, y, w, ctl.opts, ctl.sel)
   else if (ctl.kind === 'buttons') {
-    // A button with a short label uses it when the full row does not fit the width.
     const fullW = ctl.btns.reduce((n, b) => n + f.btnW(b.label, b.icon, b.kind), 0) + 8 * (ctl.btns.length - 1)
     let bx = x
     for (const b of ctl.btns) bx += f.button(isSoon ? null : b.id, bx, y, fullW > w && b.short ? b.short : b.label, b.kind ?? 'normal', b.icon) + 8
   } else if (ctl.kind === 'keychip') {
-    // The row starts at the card's text left edge. Stored or empty: the chip
-    // with its buttons inside at the right. Editing: only a placement box for
-    // the native Input, the same size, so nothing jumps.
     const kx = x + SETTING_TX - 12
     const kw = x + w - kx
     const ly = y + KEYFIELD_H + 8
@@ -878,10 +776,8 @@ export function drawCtl(f: Frame, ctl: Ctl, x: number, y: number, w: number, isS
       const bw = ctl.btns.reduce((n, b) => n + f.btnW(b.label, b.icon, b.kind) + 8, 0)
       f.text(kx + 28, y + 24.5, ctl.text, 12.5, 600, tk.text, 'start', kw - 28 - bw - 6)
       if (ctl.link) f.button(ctl.link.id, kx - 12, ly, ctl.link.label, 'quiet', ctl.link.icon, undefined, { isIconRight: true })
-      // The status line sits on the 20 px row under the chip.
       else if (ctl.line) f.text(kx, ly + 14.1, ctl.line, 11.5, 400, tk.dim, 'start', kw)
     }
-    // Buttons right-aligned: inside the chip, or on the line row while editing.
     let bx = kx + kw - (ctl.mode === 'edit' ? 0 : 6)
     const by = ctl.mode === 'edit' ? ly : y + (KEYFIELD_H - 28) / 2
     for (const b of [...ctl.btns].reverse()) {
@@ -917,8 +813,6 @@ export function drawCtl(f: Frame, ctl: Ctl, x: number, y: number, w: number, isS
   }
 }
 
-// A live tile: caption, a big value, an optional picture, the explanation.
-// pre: words drawn small before the value, for languages that put them first.
 function live(cap: string, value: string, unit: string, sub: string, o: { viz?: (f: Frame, x: number, y: number, w: number) => void; span?: [number, number, number]; only?: number[]; tint?: Tint; hid?: string; pre?: string } = {}): Tile {
   const subLines = (w: number) => wrapText(sub, 11.5, w - 24 - (o.hid ? 20 : 0))
   return tile(o.span ?? [1, 1, 1], (_f, w) => 58 + (o.viz ? 34 : 0) + subLines(w).length * 16 + 8, (f, x, y, w, h) => {
@@ -955,7 +849,6 @@ function info(icon: string, tint: Tint, cap: string, title: string, text: string
   })
 }
 
-// Choice cards: a setting whose options need their full text.
 function choice(icon: string, tint: Tint, label: string, hint: string, field: string, cards: [string, string, string][], sel: string, note: string | null, applied: boolean): Tile {
   const geo = (w: number) => {
     const cols = w >= 440 ? 2 : 1
@@ -1006,10 +899,6 @@ function choice(icon: string, tint: Tint, label: string, hint: string, field: st
   })
 }
 
-// ---------------------------------------------------------------- shell: header with the master switch, tabs, toast
-
-
-// The author's name, never translated.
 const AUTHOR = 'Alexandru Mareș'
 
 function shell(f: Frame, tab: string) {
@@ -1020,8 +909,6 @@ function shell(f: Frame, tab: string) {
   const tx = PAD + (lw ? 42 : 0)
   const nw = f.text(tx, 31, 'savepoint', 15, 600)
   f.text(tx + nw + 8, 31, d.version, 10.5, 600, tk.cap, 'start', undefined, false, true)
-  // "by {author}" as one sentence: the words around the name keep their
-  // language's order; the name is drawn bold and underlined.
   const [byPre, byPost] = around(t('settings.by', { author: MARK }))
   const bw = textW(byPre, 11.5)
   const nmw = textW(AUTHOR, 11.5, true)
@@ -1030,7 +917,6 @@ function shell(f: Frame, tab: string) {
   if (byPost.trim()) f.text(tx + bw + nmw + (textW(byPost, 11.5) - textW(byPost.trimStart(), 11.5)), 48, byPost.trim(), 11.5, 400, tk.dim)
   f.rect(tx + bw, 50.5, Math.round(nmw), 1, 0, tk.dim, undefined, 1, 'opacity="0.5"')
   f.hit('madeby-h', tx + bw - 4, 36, nmw + 8, 28)
-  // The master switch's word says what the switch does now.
   const paused = d.isPaused
   const word = paused ? t('settings.master.off') : t('settings.master.on')
   const ww = textW(word, 12, !paused)
@@ -1040,7 +926,6 @@ function shell(f: Frame, tab: string) {
   f.sw('toggle-paused', sx, 21, !paused)
   let y = 64
   if (paused) {
-    // One sentence plus Turn on.
     const turnOn = t('settings.master.turnOn')
     const bW = f.btnW(turnOn, 'power')
     const isSide = f.inner >= 400
@@ -1059,10 +944,8 @@ function shell(f: Frame, tab: string) {
     railEnd = rail(f, y, tab)
     f.setColumn(PAD + RAIL_W + PAD, W - 2 * PAD - RAIL_W - PAD)
   } else y = strip(f, y, tab)
-  // The Judge page draws Applied and Undo in the row that changed.
   const isRowUndo = tab === TAB_ID.Judge && !!d.undo && d.applied === d.undo.field && (JUDGE_FIELDS as readonly string[]).includes(d.undo.field ?? '')
   if (d.undo && !isRowUndo) {
-    // A setting changed: the toast over the page, with Undo.
     const L = f.left
     const R = L + f.inner
     const undo = t('settings.undo')
@@ -1081,13 +964,8 @@ function shell(f: Frame, tab: string) {
   return y
 }
 
-// The bottom of the rail, so the picture is never shorter than it.
 let railEnd = 0
 
-// Narrow docks: one labelled strip, WORK and ACTIVITY over their tabs. The
-// brand pages (Lyt, YounndAI) get full labelled tabs when every label fits
-// its cell at the width's size; otherwise they leave the strip and About's
-// buttons lead to them.
 const BRAND_TABS = new Set<string>(['Lyt', 'YounndAI'])
 const ICON_TABS = new Set<string>()
 const stripBase = (W: number) => W >= 480 ? 11.5 : W >= 400 ? 10.5 : 10
@@ -1097,10 +975,8 @@ export function stripTabs(inner: number, W = inner + 2 * PAD): readonly string[]
   return fits ? PANE_TABS : PANE_TABS.filter(n => !BRAND_TABS.has(n))
 }
 let STRIP: readonly string[] = PANE_TABS
-// The width of one labelled strip cell for a strip inner wide.
 export const stripCell = (inner: number) => inner / stripTabs(inner).length
 const unitsBefore = (i: number) => i
-// Narrow docks: one labelled strip, WORK and ACTIVITY over their tabs.
 export const STRIP_H = 76
 export const STRIP_INSET = 5
 function strip(f: Frame, y: number, tab: string) {
@@ -1110,8 +986,6 @@ function strip(f: Frame, y: number, tab: string) {
   f.tile(PAD, y, f.inner, H)
   STRIP = stripTabs(f.inner, W)
   const cell = f.inner / STRIP.length
-  // One size for every label, small enough that each fits its cell in bold
-  // (the active tab is bold), so a long label never takes an ellipsis.
   const sz = stripLabelSize(W, cell)
   let at = 0
   PANE_GROUPS.forEach((g, gi) => {
@@ -1121,8 +995,6 @@ function strip(f: Frame, y: number, tab: string) {
     if (gi > 0) f.line(gx + 0.5, y + 24, gx + 0.5, y + 66, tk.pedge)
     if (g.label) {
       f.text(gx + 10, y + 16, g.label, 10.5, 600, tk.cap, 'start', (gEnd - gx) - 14, false, true)
-      // The section line runs from after the label to the group's end.
-      // Measured as drawn: upper case with its letter spacing.
       const lx = Math.round(gx + 10 + capsW(g.label, 10.5) + 6)
       if (lx < gEnd - 12) f.line(lx, y + 12.5, gEnd - 8, y + 12.5, tk.pedge)
     }
@@ -1139,23 +1011,16 @@ function strip(f: Frame, y: number, tab: string) {
     const bx = Math.round(cx - 14)
     const ic = TAB_ICONS[name]!
     const top = y + 17
-    // One rect per tab: the active pill and the hover box are the same box,
-    // framing icon and label STRIP_INSET in from the cell edges and the
-    // tile's bottom, so even the focus ring (2 px wider) stays inside the tile.
     const box = { x: x0 + STRIP_INSET, y: top + 5, w: x1 - x0 - 2 * STRIP_INSET, h: H - 22 - STRIP_INSET, r: 8 }
     if (on) f.rect(box.x, box.y, box.w, box.h, box.r, tk.asoft)
     if (isIcon) f.icon(ic, Math.round(cx - 6.5), top + 22, 13, on ? tk.atext : tk.dim)
     else f.icon(ic, bx + 6, top + 10, 16, on ? tk.atext : tk.dim)
-    // The label may use its whole cell: "Requests" needs it at 340 px.
     if (!isIcon) f.text(Math.round(cx), top + 48, tabLabel(name), sz, on ? 600 : 400, on ? tk.atext : tk.dim, 'middle', x1 - x0)
     f.hit(`tab:${name}`, x0, top + 5, x1 - x0, H - 22 - STRIP_INSET, box)
   })
   return y + H + 8
 }
 
-// The strip's label size: the width's size, stepped down by half a point
-// while a bold label is wider than its cell (pt-BR "Salvamento").
-// Kept per width and label set (the labels change with the language).
 const stripSizes = new Map<string, number>()
 export function stripLabelSize(W: number, cell: number) {
   const base = stripBase(W)
@@ -1171,7 +1036,6 @@ export function stripLabelSize(W: number, cell: number) {
   return sz
 }
 
-// Wide docks: the side rail, WORK and ACTIVITY as headers (labels, not buttons).
 function rail(f: Frame, y: number, tab: string) {
   const tk = f.t
   const x = PAD
@@ -1197,7 +1061,6 @@ function rail(f: Frame, y: number, tab: string) {
     }
     for (const name of g.tabs) {
       const on = name === tab
-      // The active pill and the hover box are the same rect.
       const box = { x: x + 6, y: yy + 2, w: w - 12, h: ROW - 4, r: 8 }
       if (on) f.rect(box.x, box.y, box.w, box.h, box.r, tk.asoft)
       f.icon(TAB_ICONS[name]!, x + 14, yy + 6, 16, on ? tk.atext : tk.dim)
@@ -1208,8 +1071,6 @@ function rail(f: Frame, y: number, tab: string) {
   })
   return y + h + GAP
 }
-
-// ---------------------------------------------------------------- words for values
 
 const labelOf = (field: string, value: unknown) => segOf(field)?.options.find(o => o[0] === String(value))?.[1] ?? String(value ?? '')
 const optsOf = (field: string): Opt[] => (segOf(field)?.options ?? []).map(([v, l]) => [v, l])
@@ -1222,8 +1083,6 @@ function lastSaveWords(d: PaneData) {
   return { clock: isToday ? hhmm(ms) : dayLabel(dayOf(ms), true), ago: when(ms, d.now) }
 }
 
-// ---------------------------------------------------------------- live pictures
-
 function vizFill(at: number, used: number | null) {
   return (f: Frame, x: number, y: number, w: number) => {
     const tk = f.t
@@ -1233,8 +1092,6 @@ function vizFill(at: number, used: number | null) {
     f.rect(px - 1, y, 2, 14, 1, tk.text)
     const point = t('settings.saving.vizPoint', { pct: percent(at) })
     const compact = t('settings.saving.vizCompact')
-    // The two captions never overlap: the save point's moves left of the
-    // compact one, or under it when there is no room to the left.
     const pointW = textW(point, 10.5) // i18n-measure
     const limit = x + w - textW(compact, 10.5) - 8 // i18n-measure
     const end = Math.min(px - 5, limit)
@@ -1258,9 +1115,6 @@ function vizPings(hours: number[]) {
   }
 }
 
-// ---------------------------------------------------------------- pages
-
-
 function pageSaving(d: PaneData): Item[] {
   const o = d.opts
   const last = lastSaveWords(d)
@@ -1271,7 +1125,6 @@ function pageSaving(d: PaneData): Item[] {
   return [
     hero('save', 'b', t('settings.saving.title'), t('settings.saving.intro'), (last ? t('settings.saving.status', { last: t('settings.saving.lastAt', { when: last.clock }), quick }) : quick), echo),
     live(t('settings.saving.last'), last ? last.clock : t('settings.saving.lastNone'), last ? last.ago : '', last ? (d.lastSaveName ? t('settings.saving.lastNamed', { name: d.lastSaveName }) : t('settings.saving.lastOpen')) : t('settings.saving.lastFirst'), { hid: 'history:saves' }),
-    // The save point is said once, by the Save point setting below.
     ctx === null
       ? live(t('settings.saving.chat'), t('settings.saving.noReading'), '', '', { viz: vizFill(o.autoBankAt, ctx) })
       : (([pre, post]) => live(t('settings.saving.chat'), percent(ctx), post.trim(), '', { viz: vizFill(o.autoBankAt, ctx), pre }))(around(t('settings.saving.ofWay', { pct: MARK }))),
@@ -1283,7 +1136,6 @@ function pageSaving(d: PaneData): Item[] {
   ]
 }
 
-// Settings > Saving: the usage prompt switch with the row it turns on.
 function usageCardDraw(f: Frame, x: number, y: number, w: number, isOn: boolean, isMeasure: boolean) {
   const tk = f.t
   const lines = wrapText(t('settings.usage.hint'), 11.5, w - 50 - 12 - 42 - 12)
@@ -1308,19 +1160,13 @@ function usageCard(d: PaneData): Tile {
   return tile([1, 2, 3], (f, w) => usageCardDraw(f, 0, 0, w, isOn, true), (f, x, y, w) => void usageCardDraw(f, x, y, w, isOn, false))
 }
 
-// ---------------------------------------------------------------- the cache clock
-
 const clockWord = (temp: string) => (temp === 'warm' ? t('settings.clock.warm') : temp === 'cooling' ? t('settings.clock.cooling') : temp === 'cold' ? t('settings.clock.cold') : '')
 
-// Pure: the Cache clock tile's explanation: what the next reply and a save
-// now read, and what keep warm does. Only tracked data; never money.
 export function cacheClockSub(c: MenuCache | null | undefined, keepWarm: string, saveModel: string) {
   const who = saveModel === 'haiku' ? 'Haiku' : 'Sonnet'
   if (!c || c.temp === null) return t('settings.clock.sub.none')
   const save = c.isForkable && !c.isShortChat ? 'fork' : c.isShortChat ? 'short' : 'model'
-  // Whether keep warm is on is said once, by the pill beside Save now.
   if (c.temp === 'cold') return t('settings.clock.sub.cold', { model: who })
-  // Whole sentences, one per case, so each language keeps its own clause order.
   if (c.temp === 'cooling') return save === 'fork' ? t('settings.clock.sub.cooling.fork') : save === 'short' ? t('settings.clock.sub.cooling.short', { model: who }) : t('settings.clock.sub.cooling.model', { model: who })
   return save === 'fork' ? t('settings.clock.sub.warm.fork') : save === 'short' ? t('settings.clock.sub.warm.short', { model: who }) : t('settings.clock.sub.warm.model', { model: who })
 }
@@ -1332,13 +1178,10 @@ function cacheClock(d: PaneData): Tile {
   const TX = 108
   const lines = (w: number) => wrapText(cacheClockSub(c, d.opts.keepWarm, d.opts.saveModel), 11.5, w - TX - 12)
   const hasLine = (temp === 'warm' || temp === 'cooling') && c?.coolsAt != null
-  // The action row: the keep-warm control (button or pill), Save now, and
-  // the hint beside them, or under them when it does not fit (nothing cut).
   const lead = (f: Frame): { kind: 'btn' | 'pill' | null; label: string; w: number } => {
     if (temp === null) return { kind: null, label: '', w: 0 }
     if (c?.isWarming) return { kind: 'pill', label: t('settings.clock.warming'), w: f.badgeW(t('settings.clock.warming')) }
     if (isKw) {
-      // How long is said once, by the Keep warm setting on the same page.
       const label = t('settings.clock.keptOn')
       return { kind: 'pill', label, w: f.badgeW(label) }
     }
@@ -1365,7 +1208,6 @@ function cacheClock(d: PaneData): Tile {
     f.add(`<circle cx="${x + 15}" cy="${y + 18}" r="3" fill="${hue}"></circle>`)
     f.text(x + 24, y + 22, t('settings.clock.title'), 10.5, 600, tk.cap, 'start', w - 140, false, true)
     if (life) f.badge(x + w - 12, y + 9, life, 'o', 20, 'end')
-    // The ring, 84 px, the minutes inside.
     const cx = x + 54
     const cy = y + 82
     const breath = temp === 'cooling' ? f.s.loop('0%,100%{opacity:0.15}50%{opacity:0.8}', 2400) : null
@@ -1379,7 +1221,6 @@ function cacheClock(d: PaneData): Tile {
     const word = temp === null ? t('settings.clock.unknown') : clockWord(temp)
     const vw = f.text(tx, y + 62, word, 18, 600, temp === null ? tk.text : hue)
     const room = x + w - 12 - tx - vw - 8
-    // With the timeline drawn, its right end carries the cooling time.
     const unitsOf = (): string[] => {
       if (temp === null) return Array.of(t('settings.clock.thisChat'))
       if (temp === 'cold') return Array.of(t('settings.clock.cooled'), t('settings.clock.cooledShort'))
@@ -1390,7 +1231,6 @@ function cacheClock(d: PaneData): Tile {
     const unit = units.find(u => textW(u, 11.5) <= room) ?? ''
     if (unit) f.text(tx + vw + 8, y + 62, unit, 11.5, 400, tk.dim)
     lines(w).forEach((ln, i) => f.text(tx, y + 84 + i * 16, ln, 11.5, 400, tk.dim))
-    // From Claude's last reply to the moment it cools; now as a tick.
     if (hasLine && c) {
       const ty = y + g.top + 4
       const bx0 = x + 12
@@ -1399,17 +1239,13 @@ function cacheClock(d: PaneData): Tile {
       const nx = Math.round(bx0 + (bx1 - bx0) * (1 - cacheShare(c)))
       f.rect(nx, ty + 6, bx1 - nx, 6, 3, hue)
       f.rect(nx - 1, ty + 1, 2, 16, 1, tk.text)
-      // "now" sits above its tick, so the two ends always keep their times.
       const na = nx > bx1 - 20 ? 'end' : nx < bx0 + 20 ? 'start' : 'middle'
       f.text(nx, ty - 2, t('settings.now'), 10.5, 600, tk.text, na)
-      // The left end is when the cache last restarted; a keep-warm ping is no reply.
       const start = c.coolsAt! - (c.ttl ?? 3_600_000)
       const isPinged = c.lastReplyAt != null && c.lastReplyAt < start - 60_000
       f.text(bx0, ty + 30, isPinged ? t('settings.clock.keptWarm', { time: hhmmOf(start) }) : t('settings.clock.lastReply', { time: hhmmOf(c.lastReplyAt ?? start) }), 10.5, 400, tk.cap)
       f.text(bx1, ty + 30, t('settings.clock.cools', { time: hhmmOf(c.coolsAt!) }), 10.5, 400, tk.cap, 'end')
     }
-    // Actions: Keep warm now while it can help, else the keep-warm-on pill;
-    // Save now with its hint by warmth.
     const by = y + g.by
     if (temp === null) {
       f.text(x + 12, by + 18.2, t('settings.clock.nothing'), 11.5, 400, tk.dim)
@@ -1426,20 +1262,14 @@ function cacheClock(d: PaneData): Tile {
 }
 
 export const JEV_GET_URL = 'https://typesafe.ai'
-// The only link, shown only while there is no key.
 export const jevKeyGet = () => ({ id: 'jev-key:get', label: t('settings.jev.get'), icon: 'external' })
-// Pure: what the chip shows: Key set or No key, never any part of the key.
 export function jevKeyState(from: 'option' | null) {
   return from === null ? t('settings.jev.none') : t('settings.jev.stored')
 }
-// Pure: the one line under the chip (with no key, the get-a-key link shows instead).
 export function jevKeyLine(from: 'option' | null) {
   return from === 'option' ? t('settings.jev.env') : ''
 }
 
-// Pure: what keep warm did today, only once it read the cache today. The
-// count shows on the tile already, so the line gives the size each request
-// kept warm: the cold re-read it held off.
 export function warmBenefit(lv: PaneLive | null): string | null {
   const n = lv?.warmToday ?? 0
   const tok = lv?.warmReadMax ?? 0
@@ -1460,9 +1290,6 @@ function pageCost(d: PaneData): Item[] {
   ]
 }
 
-// Pure: the Jev key tile's buttons by where the key comes from. Remove only
-// for the key savepoint keeps itself; an outside key is removed where it lives.
-// Pure: the key card's control for the current state.
 export function jevKeyCtl(d: PaneData): Extract<Ctl, { kind: 'keychip' }> {
   const from = d.jevKeyFrom ?? null
   return {
@@ -1475,36 +1302,20 @@ export function jevKeyCtl(d: PaneData): Extract<Ctl, { kind: 'keychip' }> {
     link: from === null ? jevKeyGet() : undefined,
   }
 }
-// One button: it opens savepoint's settings dialog (/plugin configure),
-// where Claude Code keeps the key in secure storage.
 export function jevKeyButtons(from: 'option' | null): { id: string; label: string | null; icon?: string; kind?: Kind }[] {
   return [{ id: 'jev-key:configure', label: t('settings.jev.configure'), ...(from === null ? { kind: 'primary' as const } : {}) }]
 }
 
-// ---------------------------------------------------------------- Judge page
-// Two cards, decisions first, with one right-aligned control column. Card 1: what the judge may decide, each
-// switch a row with its effect and its own count, the session total and the
-// Run log at the foot. Card 2: who judges, the Jev key inside the Jev choice
-// while it is picked. Each fact once: Applied and Undo show in the row that
-// changed, so the shell's toast does not repeat the switch on this page.
-
-// The effect sentence names the judge picked: one whole sentence per judge.
 export function judgeEffortText(who: string) {
   return who === 'jev' ? t('settings.judge.effortTextJev') : t('settings.judge.effortTextHaiku')
 }
-// The rule as stepPlan applies it (hooks/effort.ts): only under
-// ROUTE_MAX_CTX, warm cache or cold, and the routed request is the whole
-// chat. The page names no token count (copy rule: no token jargon); the
-// Judge guide gives the number.
 export const judgeRouteText = () => t('settings.judge.routeText')
 export const jevFallback = () => t('settings.judge.jevFallback')
 export const judgeWhoList = (): [string, string, string][] => [
   ['haiku', t('settings.judge.haiku'), t('settings.judge.haikuText')],
   ['jev', t('settings.judge.jev'), t('settings.judge.jevText')],
 ]
-// The switches this page draws: their Applied and Undo show in their own row.
 export const JUDGE_FIELDS = ['effortMode', 'routeMode', 'judge'] as const
-// Pure: the count lines. Counts only, never money.
 export function judgeEffortCount(j: { low: number; medium: number; high: number }) {
   return t('settings.judge.effortCount', { low: count(j.low), medium: count(j.medium), high: count(j.high) })
 }
@@ -1515,11 +1326,8 @@ export function judgeTotal(n: number) {
   return t('settings.judge.total', { n })
 }
 
-const JUDGE_TX = 56 // the row text column, beside the 28 px icon
+const JUDGE_TX = 56
 
-// The one control column: every switch on the page the same width, right-aligned.
-// At least JUDGE_CTL_W; wider when a row's labels need it on one line, never
-// wider than the card's text column.
 export const JUDGE_CTL_W = 132
 export function judgeCtlW(rows: { opts: Opt[] }[], w: number) {
   const need = Math.max(JUDGE_CTL_W, ...rows.map(r => Math.ceil(r.opts.reduce((n, o) => n + natW(o[1]), 0) + 4)))
@@ -1528,13 +1336,10 @@ export function judgeCtlW(rows: { opts: Opt[] }[], w: number) {
 
 type JudgeRow = { field: string; icon: string; tint: Tint; label: string; pill?: string; text: string; opts: Opt[]; sel: string; count: string | null }
 
-// Applied, then Undo while it is offered for this field; x, y is the baseline start.
 function appliedMarkW(f: Frame, field: string) {
   const aw = 18 + textW(t('settings.applied'), 11.5, true)
   return f.d.undo?.field === field ? aw + 14 + 18 + textW(t('settings.undo'), 11.5, true) : aw
 }
-// Shown in the row while that row's change can still be undone: it clears
-// when Undo is pressed or its time runs out, so the row returns to its height.
 function isMarked(d: PaneData, field: string) {
   return d.applied === field && d.undo?.field === field
 }
@@ -1558,7 +1363,6 @@ function judgeDecisions(rows: JudgeRow[], isOn: boolean, total: number): Tile {
     return { wide, tx, lines, top, h: top + (lines.length - 1) * 18 + 16 }
   }
   const rowGeo = (f: Frame, w: number, r: JudgeRow) => {
-    // The switch keeps the right column while the text has room beside it, else it goes under the text.
     const cw = judgeCtlW(rows, w)
     const isStacked = w - JUDGE_TX - 16 - cw - 16 < 220
     const tw = w - JUDGE_TX - (isStacked ? 16 : 16 + cw + 16)
@@ -1570,7 +1374,6 @@ function judgeDecisions(rows: JudgeRow[], isOn: boolean, total: number): Tile {
     const appliedY = isMarked(f.d, r.field) ? (end += 22) : null
     const countY = r.count ? (end += 22) : null
     const ctlY = isStacked ? end + 14 : 16
-    // The switch's own measured height: two rows when its labels wrap.
     const sh = f.segH(cw, r.opts)
     const h = isStacked ? ctlY + sh + 16 : Math.max(60, end + 18, ctlY + sh + 16)
     return { cw, isStacked, tw, isPillBelow, lines, textY, appliedY, countY, ctlY, h }
@@ -1584,7 +1387,6 @@ function judgeDecisions(rows: JudgeRow[], isOn: boolean, total: number): Tile {
     const tk = f.t
     f.tile(x, y, w, h)
     f.rect(x, y, w, h, 12, 'url(#sp-glow)')
-    // The page's mark, title, On or Off, one intro sentence.
     const hg = head(w)
     if (hg.wide) {
       f.chip(x + 16, y + 16, 44, 'b', 'scale', 22, 12)
@@ -1607,7 +1409,6 @@ function judgeDecisions(rows: JudgeRow[], isOn: boolean, total: number): Tile {
         else f.pill(x + JUDGE_TX + lw + 8, yy + 21, r.pill, 'a')
       }
       g.lines.forEach((ln, i) => f.text(x + JUDGE_TX, yy + g.textY + i * 16, ln, 11.5, 400, tk.dim))
-      // The change and its Undo, in the row that changed: nothing over the pill.
       if (g.appliedY !== null) appliedMark(f, x + JUDGE_TX, yy + g.appliedY, r.field)
       if (g.countY !== null && r.count) {
         f.add(`<circle cx="${x + JUDGE_TX + 3}" cy="${yy + g.countY - 4}" r="3" fill="${tk.tint[r.tint][1]}"></circle>`)
@@ -1616,7 +1417,6 @@ function judgeDecisions(rows: JudgeRow[], isOn: boolean, total: number): Tile {
       f.seg(`set:${r.field}:`, g.isStacked ? x + JUDGE_TX : x + w - 16 - g.cw, yy + g.ctlY, g.cw, r.opts, r.sel)
       yy += g.h
     }
-    // The session total once, and the Run log.
     const fg = foot(f, w)
     f.line(x + 16, yy + 0.5, x + w - 16, yy + 0.5, tk.pedge)
     f.text(x + 16, yy + 30, judgeTotal(total), 11.5, 400, tk.dim, 'start', w - 32)
@@ -1643,7 +1443,6 @@ function judgeWho(d: PaneData, who: string): Tile {
     f.tile(x, y, w, h)
     f.chip(x + 12, y + 12, 28, 'b', 'user')
     const lw = f.text(x + 50, y + 31, t('settings.judge.who'), 12.5, 600, tk.text, 'start', w - 62)
-    // Right-aligned on the title line; after the title when the card is narrow.
     if (isMarked(d, 'judge')) appliedMark(f, Math.max(x + 50 + lw + 12, x + w - 16 - appliedMarkW(f, 'judge')), y + 31, 'judge')
     let ry = y + 52
     const rx = x + 12
@@ -1661,12 +1460,10 @@ function judgeWho(d: PaneData, who: string): Tile {
       }
       f.text(rx + 38, ry + 26.5, title, 12.5, 600, tk.text, 'start', rw - 50)
       r.lines.forEach((ln, i) => f.text(rx + 38, ry + 45 + i * 16, ln, 11.5, 400, tk.dim))
-      // The pick is the part above the key, so the key's buttons keep their own presses.
       const ph = r.isOpen ? r.pickH - 8 : r.h
       f.hit(`set:judge:${key}`, rx, ry, rw, ph, { x: rx, y: ry, w: rw, h: ph, r: 10 })
       if (r.isOpen) {
         const ky = ry + r.pickH - 2
-        // drawCtl starts the key row at x + 38, this row's text column.
         drawCtl(f, ctl, rx, ky, rw - 12, false)
         const fy = ky + keychipH(ctl) + 4
         r.fb.forEach((ln, i) => f.text(rx + 38, fy + 11 + i * 15, ln, 11, 400, tk.cap))
@@ -1695,8 +1492,6 @@ function pageContinue(d: PaneData): Item[] {
   const by = o.continueBy ?? 'clear'
   const send = o.hopContinue ?? 'auto'
   return [
-    // No status or echo: the intro says both act from the save, and the two
-    // choices below show what is picked.
     hero('chat', 'g', t('settings.cont.title'), t('settings.cont.intro'), '', null),
     info('restore', 'g', t('settings.cont.inMenu'), t('settings.cont.clear'), t('settings.cont.clearText')),
     info('chat-plus', 'g', t('settings.cont.inMenu'), t('settings.cont.new'), t('settings.cont.newText')),
@@ -1714,7 +1509,6 @@ function pageContinue(d: PaneData): Item[] {
   ]
 }
 
-// The Band tab's preview: the strip as it reads with the settings below.
 function bandPreview(d: PaneData): Tile {
   const o = d.opts
   const detail = o.bandVerdict === 'always' ? t('settings.look.detailVerdict') : t('settings.look.detail')
@@ -1724,7 +1518,6 @@ function bandPreview(d: PaneData): Tile {
     const isDetail = o.bandDetail !== 'hidden'
     const isBadge = o.bandUncommitted !== 'hidden'
     const badgeW = isBadge ? f.badgeW(badge, 10.5) : 0
-    // Narrow: the count moves under the detail line instead of cutting it.
     const isBadgeBelow = isBadge && isDetail && 24 + textW(detail, 11.5) + 12 + badgeW + 12 > bw
     const boxH = 52 + (isBadgeBelow ? 22 : 0)
     return { bw, isDetail, isBadge, isBadgeBelow, boxH }
@@ -1756,11 +1549,8 @@ function bandPreview(d: PaneData): Tile {
   })
 }
 
-// The theme picker: Match, Light, Dark.
 const themeOpts = (): Opt[] => [['auto', t('settings.look.match')], ['light', t('settings.look.light')], ['dark', t('settings.look.dark')]]
 
-// The language grid: Auto first, then each language in its own name. Cells
-// are measured with the CJK-aware textW, so no name is cut.
 export function langGrid(w: number) {
   const opts = langSeg().options
   const natural = Math.max(...opts.map(o => textW(o[1], 12, true))) + 24
@@ -1769,8 +1559,6 @@ export function langGrid(w: number) {
   return { cols, cw, rows: Math.ceil(opts.length / cols) }
 }
 
-// isBare: setup's Language step, where the hero above already names it:
-// the art, then the grid, with no second title.
 export function languageTile(d: PaneData, isArt = false, isBare = false): Tile {
   const sel = shownLangPick(d.opts.language)
   const hint = LONG_HINTS.language!
@@ -1820,13 +1608,10 @@ function pageLook(d: PaneData): Item[] {
   const isArt = o.bandArt !== 'off'
   const isMotion = o.motion !== 'off'
   const lang = languageWords(o.language)
-  // No status line: the cards below say the theme, language, art and motion once.
   return [
     hero('sun', 'a', t('settings.look.title'), t('settings.look.intro'), '', t('settings.look.echo', { theme: labelOf('appearance', o.appearance ?? 'auto'), lang })),
     setting('sun', 'a', t('settings.look.theme'), LONG_HINTS.appearance!, { kind: 'seg', id: 'set:appearance:', opts: themeOpts(), sel: o.appearance ?? 'auto' }, { span: [1, 2, 3], applied: d.applied === 'appearance' }),
     languageTile(d),
-    // Motion and Background art: the same On/Off control and the same span.
-    // Two equal halves at every width (a strip), so neither stretches.
     { kind: 'strip', tiles: [
       setting('wind', 'a', t('settings.look.motion'), LONG_HINTS.motion!, { kind: 'seg', id: 'set:motion:', opts: onOffOpts(), sel: isMotion ? 'on' : 'off' }, { inline: false, applied: d.applied === 'motion' }),
       setting('image', 'a', t('settings.look.art'), LONG_HINTS.bandArt!, { kind: 'seg', id: 'set:bandArt:', opts: onOffOpts(), sel: isArt ? 'on' : 'off' }, { inline: false, applied: d.applied === 'bandArt' }),
@@ -1839,12 +1624,9 @@ function pageLook(d: PaneData): Item[] {
   ]
 }
 
-// ---------------------------------------------------------------- Doctor
-
 const STATUS_TINT: Record<string, Tint> = { needs: 'r', note: 'a', ok: 'g', skip: 'n' }
 const STATUS_ICON: Record<string, string> = { needs: 'alert', note: 'bell', ok: 'check', skip: 'clock' }
 
-// About's first tile: the health summary and the way in.
 function doctorTile(d: PaneData): Tile {
   const run = d.doctor ?? null
   const c = run ? doctorCountsOf(run.checks) : null
@@ -1857,8 +1639,6 @@ function doctorCountsOf(checks: readonly DoctorCheck[]) {
   return { healthy: run.filter(x => x.status !== 'needs').length, total: run.length, needs: checks.filter(x => x.status === 'needs').length }
 }
 
-// A's checklist: needs-you first, one tile and one Fix per row; Fix opens the
-// confirm under its row, naming the exact files.
 export function checkGeo(f: Frame | null, c: DoctorCheck, w: number, armed: boolean) {
   const fixW = c.fix && c.status === 'needs' ? (f ? f.btnW(t('settings.doc.fix'), undefined, 'normal') : 44) : 0
   const tw = w - 24 - 34 - (fixW ? fixW + 8 : 0)
@@ -1878,7 +1658,6 @@ export function checkGeo(f: Frame | null, c: DoctorCheck, w: number, armed: bool
   }
   return { fixW, tw, title, det, h, conf }
 }
-
 
 function doctorList(d: PaneData) {
   const run = d.doctor ?? null
@@ -1956,8 +1735,6 @@ function doctorList(d: PaneData) {
   } }
 }
 
-// One two-column card: title, ring, Run checks and the thread into the
-// shield tile on the left; the checklist on the right. Stacked when narrow.
 export const DOCTOR_LEFT_W = 210
 function doctorCard(d: PaneData): Tile {
   const run = d.doctor ?? null
@@ -2023,9 +1800,7 @@ function pageAbout(d: PaneData): Item[] {
   const unBtns = armed ? [{ id: 'uninstall', label: t('settings.about.unAgain'), short: ts('settings.about.unAgain'), icon: 'power', kind: 'warn' as const }, { id: 'cancel', label: t('settings.cancel') }] : [{ id: 'uninstall', label: t('settings.about.uninstall'), icon: 'power' }]
   return [
     doctorTile(d),
-    // The version is in the header, the licence in the intro: said once each.
     hero('info', 'b', t('settings.about.title'), t('settings.about.intro'), '', null),
-    // The person and the company, one row each.
     setting('brand:allemaar-icon', 'g', t('settings.about.madeBy', { name: AUTHOR }), t('settings.about.madeByHint'), { kind: 'buttons', btns: [{ id: 'madeby', label: 'allemaar.com', icon: 'external' }] }, { span: [1, 2, 3] }),
     setting('brand:younndai-icon', 'b', t('settings.about.part', { brand: 'YounndAI™' }), t('settings.about.partHint'), { kind: 'buttons', btns: [{ id: 'go-tab:YounndAI', label: 'YounndAI', icon: 'right' }, { id: 'link:younndai', label: 'younndai.com', icon: 'external' }] }, { span: [1, 2, 3] }),
     setting('sparkles', 'b', t('settings.about.setup'), t('settings.about.setupHint'), { kind: 'buttons', btns: [{ id: 'about:setup', label: t('settings.about.runSetup'), icon: 'sparkles' }] }),
@@ -2038,8 +1813,6 @@ function pageAbout(d: PaneData): Item[] {
     setting('power', 'r', t('settings.about.uninstall'), unHint, { kind: 'buttons', btns: unBtns }, { span: [1, 2, 3], warn: armed }),
   ]
 }
-
-// ---------------------------------------------------------------- Saves tab
 
 function winSlash(path: string) {
   return /^[A-Za-z]:/.test(path) ? path.replace(/\//g, '\\') : path
@@ -2070,7 +1843,6 @@ function folderTile(d: PaneData, scope: SavesScope, folder: string, isUnreadable
   const isUsed = folder !== '' && nrm(folder) === nrm(inUse)
   const isOwn = isUsed && !!d.sessionFolder && nrm(d.sessionFolder) === nrm(folder)
   const pick: { id: string; label: string; icon: string } | null = isOwn ? { id: 'reset-folder', label: t('settings.saves.reset'), icon: 'refresh' } : !isUsed && folder !== '' ? { id: `use:${folder}`, label: t('settings.saves.useHere'), icon: 'check' } : null
-  // The project folder can be set for every chat in the project (path entry in the prompt box).
   const proj = scope === 'project' ? [{ id: 'project-folder:set', label: d.projectCustom ? t('settings.saves.change') : t('settings.saves.setFolder'), icon: 'folder-open' }, ...(d.projectCustom ? [{ id: 'project-folder:reset', label: t('settings.saves.default'), icon: 'refresh' }] : [])] : []
   const btns = [...(pick ? [pick] : []), ...proj, { id: `copy:${folder}`, label: t('settings.saves.copyPath'), icon: 'copy' }, { id: `folder:${folder}`, label: t('settings.openFolder'), icon: 'folder' }]
   const shown = winSlash(folder || t('settings.saves.noFolder'))
@@ -2079,7 +1851,6 @@ function folderTile(d: PaneData, scope: SavesScope, folder: string, isUnreadable
     const bw = widths.reduce((a, b) => a + b, 0) + 8 * (widths.length - 1)
     const inl = w >= 560
     const pw = inl ? w - 50 - 12 - bw - 16 : w - 62
-    // Narrow: the buttons flow onto as many rows as they need.
     let rows = 1
     let rx = 0
     for (const bw1 of widths) {
@@ -2131,7 +1902,6 @@ function chartTile(d: PaneData, q: SavesQuery): Tile {
     const litN = days.find(v => v.day === lit)?.n ?? filterSaves(d.saves, { ...q, day: lit }).length
     const right = t('settings.saves.dayCount', { day: dayLabel(lit), saves: t('settings.n.saves', { n: litN }) })
     const title = t('settings.saves.perDay', { n })
-    // Narrow: the picked day's count takes its own line under the caption.
     const isTwo = 12 + capsW(title, 10.5) + 10 + textW(right, 11.5, true) > w - 12
     return { n, days, right, title, isTwo }
   }
@@ -2174,7 +1944,6 @@ function toolbarTile(d: PaneData, q: SavesQuery, per: number): Tile {
     const pw = Math.ceil(perOpts.reduce((n, o) => n + natW(o[1]), 0) + 4)
     const lab = textW(t('settings.saves.perPage'), 11.5) + 8
     const one = sw + 8 + fw + 16 + lab + pw <= w - 24
-    // Tags: chips on, then the rest by rank, as many as fit; "+N" pages on.
     const ranked = lv.tags.filter(([tg]) => !q.tags.includes(tg))
     const start = Math.min(Math.max(0, q.tagStart), Math.max(0, ranked.length - 1))
     const x0 = textW(t('settings.saves.tags'), 11.5) + 10
@@ -2198,10 +1967,7 @@ function toolbarTile(d: PaneData, q: SavesQuery, per: number): Tile {
     const rest = ranked.length - start - shownN
     const more = rest > 0 ? { id: `saves-tagmore:${start + Math.max(1, shownN)}`, label: `+${rest}` } : start > 0 ? { id: 'saves-tagmore:0', label: t('settings.saves.top') } : null
     const hasTags = chips.length > 0 || more !== null
-    // Active filters: chips, then the match count and Clear; they take a
-    // second line when the count does not fit beside the chips.
     const clearW = f.btnW(narrow ? t('settings.saves.clear') : t('settings.saves.clearFilters'), 'x', 'quiet')
-    // The find words are the person's own; a very long one is the only text cut here.
     const findWord = q.find ? fit(t('settings.saves.findChip', { words: q.find }), w - 24 - 36, 11.5) : ''
     const matchText = narrow ? t('settings.saves.of', { n: count(lv.matched.length), total: count(lv.total) }) : t('settings.saves.matchOf', { n: lv.matched.length, total: count(lv.total) })
     const fchips: { id: string; label: string; x: number; line: number }[] = []
@@ -2216,7 +1982,6 @@ function toolbarTile(d: PaneData, q: SavesQuery, per: number): Tile {
       fchips.push({ id, label, x: fx, line: fl })
       fx += cw + 6
     }
-    // The match count and Clear follow the chips, or take the next line.
     if (fx > 0 && fx + 4 + textW(matchText, 11.5) + 8 + clearW > w - 24) {
       fl++
       fx = 0
@@ -2255,7 +2020,6 @@ function toolbarTile(d: PaneData, q: SavesQuery, per: number): Tile {
       ty += 36
     }
     if (filterRow) {
-      // Active filters: day and find as removable chips, the match count, Clear filters.
       for (const c of g.fchips) f.chipbtn(c.id, x + 12 + c.x, ty + c.line * 36, c.label, undefined, true, true)
       const my = ty + g.matchAt.line * 36
       f.text(x + 12 + g.matchAt.x + 4, my + 18, g.matchText, 11.5, 400, tk.dim)
@@ -2263,7 +2027,6 @@ function toolbarTile(d: PaneData, q: SavesQuery, per: number): Tile {
     }
   })
 }
-
 
 function listTile(d: PaneData, q: SavesQuery, per: number, scope: SavesScope): Tile {
   const lv = savesListView(d.saves, q, per)
@@ -2277,13 +2040,11 @@ function listTile(d: PaneData, q: SavesQuery, per: number, scope: SavesScope): T
     lastDay = k
     parts.push({ kind: 'row', r })
   }
-  // Empty: say why and offer the next step.
   type Empty = [string, string, { id: string; label: string; icon: string; kind?: Kind }[]]
   const emptyCard = (title: string, text: string, btns: Empty[2]): Empty => [title, text, btns]
   const emptyOf = (): Empty | null => {
     if (parts.length > 0) return null
     if (d.isSavesUnreadable) return emptyCard(t('settings.saves.emptyUnread'), t('settings.saves.emptyUnreadText'), [{ id: 'saves-retry', label: t('settings.saves.retry'), icon: 'refresh' }, { id: `folder:${(d.scopeFolders ?? {})[scope] ?? d.saveFolder}`, label: t('settings.openFolder'), icon: 'folder', kind: 'quiet' }])
-    // No saves at all: filters cannot be the reason, so the empty-folder cards below speak.
     if (lv.isFiltered && lv.total > 0) return emptyCard(t('settings.saves.emptyMatch'), t('settings.saves.emptyMatchText', { n: lv.total }), [{ id: 'saves-clear', label: t('settings.saves.clearFilters'), icon: 'x' }])
     const inProject = (d.scopeCounts ?? {}).project
     if (scope === 'session' && inProject) return emptyCard(t('settings.saves.emptySession'), t('settings.saves.emptySessionTextProject', { n: inProject }), [{ id: 'saves-scope:project', label: t('settings.saves.showProject'), icon: 'folder' }])
@@ -2295,7 +2056,6 @@ function listTile(d: PaneData, q: SavesQuery, per: number, scope: SavesScope): T
     const tm = lv.isByDay ? hhmmOf(r.mtimeMs) : t('settings.saves.rowTime', { day: dayLabel(dayOf(r.mtimeMs), true), time: hhmmOf(r.mtimeMs) })
     const tw = textW(tm, 11.5)
     const szw = textW(size(r.bytes), 11)
-    // Titles are never cut: they wrap.
     const titleLines = wrapText(r.title, 12.5, w - 24 - tw - 10 - szw - 10, true)
     const armed = d.deleteArmed === r.path
     const armLines = armed ? wrapText(t('settings.saves.delNote'), 11.5, w - 24, true) : []
@@ -2338,7 +2098,6 @@ function listTile(d: PaneData, q: SavesQuery, per: number, scope: SavesScope): T
       f.text(x + 12, yy + 22, g.tm, 11.5, 400, tk.dim)
       f.text(x + w - 12, yy + 22, size(r.bytes), 11, 400, tk.cap, 'end')
       g.titleLines.forEach((ln, i) => f.text(x + 12 + g.tw + 10, yy + 22 + i * 16, ln, 12.5, 600))
-      // Line 2: session, tags; Open, Copy path, Copy continue, Share, Delete in fixed slots.
       const openW = f.btnW(t('settings.saves.open'), 'external')
       const delW = f.btnW(t('settings.saves.confirm'), 'trash', 'warn')
       const actW = openW + 4 + 28 + 4 + 28 + 4 + 28 + 4 + delW
@@ -2427,10 +2186,7 @@ function pageSaves(d: PaneData): Item[] {
   return items
 }
 
-// ---------------------------------------------------------------- Session tab
-
 const KTINT: Record<SessionKind, Tint> = { here: 'b', new: 'a', clear: 'b', first: 'o', restored: 'g' }
-// An archive item's badge by its kind id: the tint and the shown word.
 function arcChip(kind: string): [Tint, string] {
   if (kind === 'done') return ['g', t('settings.sess.badge.done')]
   if (kind === 'superseded') return ['o', t('settings.sess.badge.superseded')]
@@ -2507,11 +2263,8 @@ function sessionsTile(d: PaneData, v: SessData, q: SessionQuery): Tile {
     const aw = f.btnW(d.flash?.id === 'sess-copyall' ? d.flash.label : copyAll, 'copy', 'quiet')
     const ow = Math.ceil(ordOpts.reduce((n, o) => n + natW(o[1]), 0) + 4)
     const capW = capsW(sessCap, 10.5)
-    // Narrow: the caption takes its own line above the controls.
     const isCapAbove = capW > w - 24 - aw - ow - 24
     const narrow = w < 440
-    // The title follows the dates on one line when it fits; else it takes
-    // its own lines under them (titles are never cut).
     const rows = order.map(si => {
       const rng = rangeOf(si, d.now, narrow)
       const beside = wrapText(si.title, 12, w - 40 - textW(rng, 11.5) - 10)
@@ -2560,7 +2313,6 @@ function sessionsTile(d: PaneData, v: SessData, q: SessionQuery): Tile {
 }
 
 function stat(id: string, icon: string, cap: string, n: number, text: string, sel: boolean): Tile {
-  // A narrow tile puts its caption under the icon, never cut.
   const isCapBelow = (w: number) => capsW(cap, 10.5) > w - 44
   return tile([1, 1, 1], (_f, w) => 52 + (isCapBelow(w) ? 20 : 0) + wrapText(text, 11, w - 24).length * 15 + 10, (f, x, y, w, h) => {
     const tk = f.t
@@ -2612,12 +2364,10 @@ function timelineTile(d: PaneData, events: TimeEvent[], q: SessionQuery, laneOf:
   }
   const summary = tv.matched.length === 0 ? '' : t('settings.sess.events', { from: count(tv.from + 1), to: count(tv.from + tv.shown.length), total: count(tv.matched.length) })
   const emptyText = q.tl === 'hops' ? t('settings.sess.noHops') : t('settings.sess.noEvents')
-  // The reason words come from the save (English data); the hop is an id worded by hopLabel.
   const reasonOf = (e: TimeEvent) => (e.reason ? e.reason.replace(/^an? /, '') : t('settings.sess.reasonDefault'))
   const howOf = (e: TimeEvent) => hopLabel(e.hop)
   const hopLine = (e: TimeEvent) => t('settings.sess.hopLine', { time: hhmmOf(e.at), how: howOf(e) })
   const hopIds = (e: TimeEvent) => t('settings.sess.hopIds', { from: String(e.from), to: String(e.to) })
-  // A hop's ids take a second line when they do not fit beside its words.
   const isHopTwo = (e: TimeEvent, w: number) => 36 + textW(hopLine(e), 12, true) + 10 + monoW(hopIds(e), 11.5) > w - 44
   const geo = (f: Frame, w: number) => {
     const bw = Math.max(0, ...parts.filter(p => p.kind === 'ev' && p.e.kind === 'snap').map(p => f.badgeW(reasonOf((p as { e: TimeEvent }).e))))
@@ -2656,7 +2406,6 @@ function timelineTile(d: PaneData, events: TimeEvent[], q: SessionQuery, laneOf:
         f.rect(x + 12, yy + 4, 3, r.h - 8, 1.5, laneColor(f.s.p.scheme, laneOf(e.session)))
         const tw = f.text(x + 24, yy + 21, hhmmOf(e.at), 11.5, 400, tk.dim, 'start', undefined, true)
         const reason = reasonOf(e)
-        // The tint reads the save's own reason word (data), never the shown default.
         const raw = e.reason ?? ''
         f.badge(x + 24 + tw + 8, yy + 7, reason, /compact/i.test(raw) ? 'g' : /clear|session|hop/i.test(raw) ? 'b' : 'o')
         r.lines.forEach((ln, i) => f.text(x + r.tx, yy + 21 + i * 16, ln, 11.5, 400, e.text ? tk.text : tk.dim))
@@ -2748,7 +2497,6 @@ function pageSession(d: PaneData): Item[] {
   const intro = t('settings.sess.intro')
   if (!v || !v.hasSave) {
     return [
-      // "No save yet" is said once, by the card below.
       hero('clock', 'b', t('settings.sess.title'), intro, '', null, 'cap'),
       setting('save', 'b', t('settings.sess.noSave'), t('settings.sess.noSaveHint'), { kind: 'buttons', btns: [{ id: 'go-tab:Saving', label: t('settings.sess.savingSettings'), icon: 'right' }] }, { span: [1, 2, 3] }),
     ]
@@ -2781,9 +2529,6 @@ function pageSession(d: PaneData): Item[] {
   return items
 }
 
-// ---------------------------------------------------------------- the page
-
-// History: the session's timeline and the saves list behind one switch.
 export const historyOpts = (): Opt[] => [['session', t('settings.hist.session')], ['saves', t('settings.hist.saves')]]
 function historySwitch(view: string): Tile {
   return tile([1, 2, 3], (f, w) => f.segH(Math.min(w - 24, 320), historyOpts()) + 24, (f, x, y, w, h) => {
@@ -2794,15 +2539,12 @@ function historySwitch(view: string): Tile {
 
 function pageHistory(d: PaneData): Item[] {
   const view = d.historyView ?? (d.tab === TAB_ID.Saves ? 'saves' : 'session')
-  // Share and Settle open as dock views from here (and from the drawer).
   const ways = setting('send', 'b', t('settings.hist.ways'), t('settings.hist.waysHint'), { kind: 'buttons', btns: [{ id: 'dock:export', label: t('settings.hist.share'), icon: 'send' }, { id: 'dock:settle', label: t('settings.hist.settle'), icon: 'scale' }] }, { span: [1, 2, 3] })
-  // At the top, under the switch: at the bottom of a long list it fell under the dock's scroll edge.
   return [historySwitch(view), ways, ...(view === 'saves' ? pageSaves(d) : pageSession(d))]
 }
 
 const PAGES: Record<string, (d: PaneData) => Item[]> = { Saving: pageSaving, Continue: pageContinue, History: pageHistory, Cost: pageCost, Judge: pageJudge, Look: pageLook, About: pageAbout, Lyt: pageLyt, YounndAI: pageYai }
 
-// The hero's soft accent glow (one gradient for the whole picture).
 export function addGlow(f: Frame) {
   f.add(`<defs><radialGradient id="sp-glow" cx="0" cy="0" r="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="${f.t.afill}" stop-opacity="${f.t.glow}"></stop><stop offset="1" stop-color="${f.t.afill}" stop-opacity="0"></stop></radialGradient></defs>`)
 }
@@ -2816,15 +2558,12 @@ export function paneScene(d: PaneData) {
   railEnd = 0
   let y = shell(f, tab)
   y = Math.max(layout(f, y, PAGES[tab]!(d)), railEnd)
-  // One spare row under the last tile: the desktop dock can scroll a few px short of the end.
   s.h = Math.ceil((y - GAP + 8) / 20) * 20 + 20
   return s
 }
 
-// A copy says it copied only when isCopied confirmed it.
 export function tipFor(id: string | null, deleteArmed?: string | null, flash?: { id: string; label: string; kind?: string } | null, isNarrow = false) {
   if (!id) return ''
-  // The copy confirmed (pane.tsx copyWith): by the flash's kind, never its words.
   const isCopied = flash?.id === id && flash.kind === 'done'
   if (id.startsWith('sess-copyid:')) return isCopied ? t('settings.tip.copiedId', { id: id.slice(12) }) : t('settings.tip.copyId')
   if (id === 'sess-copy-id') return isCopied ? t('settings.tip.copiedSessionId') : t('settings.tip.copyId')
@@ -2848,7 +2587,6 @@ export function tipFor(id: string | null, deleteArmed?: string | null, flash?: {
   return paneTip(id) ?? tipByPrefix(id)
 }
 
-// Every other control's tooltip, by id, then by its family.
 function paneTip(id: string): string | undefined {
   switch (id) {
     case 'jev-key:get': return t('settings.tip.jevGet')
@@ -2903,20 +2641,15 @@ function fieldTip(field: string) {
 }
 
 function tipByPrefix(id: string) {
-  // Navigation tabs and rail entries carry no tooltip.
   if (id.startsWith('tab:')) return ''
-  // The brand pages: a link shows where it goes; a copy says what it copies.
   if (id.startsWith('link:')) return brandTip(id)
   if (id === 'brand-copy:lyt-prompt') return t('settings.tip.copyPrompt')
   if (id.startsWith('brand-copy:')) return t('settings.tip.copyCmd')
   if (id.startsWith('go-tab:')) return t('settings.tip.openTab', { page: tabLabel(id.slice(7)) })
   if (id.startsWith('set:')) {
     const [, field = '', v = ''] = id.split(':')
-    // A language cell's tip names the language only: the hint above the
-    // grid already says what Auto does.
     if (field === 'language') return langSeg().options.find(o => o[0] === v)?.[1] ?? v
     const lab = segOf(field)?.options.find(o => o[0] === v)?.[1] ?? v
-    // A field tip that is a sentence ends in a stop; drop it before the colon.
     return t('settings.tip.set', { what: fieldTip(field).replace(/[.。．]+$/u, ''), value: lab })
   }
   if (id.startsWith('toggle:')) return t('settings.tip.toggle')
@@ -2929,14 +2662,8 @@ function tipByPrefix(id: string) {
   return ''
 }
 
-// The caption under the ring's minutes stays inside the ring: full words, then
-// the short form, then a smaller size; none of them fitting leaves the number alone.
-// The ring's inside is 31 px across from the centre; the caption's lowest edge
-// sits 21 px below it, so the chord there is the room.
 export const RING_CAPTION_W = Math.floor(2 * Math.sqrt(31 * 31 - 21 * 21) - 4)
 export function ringCaption(forms: string[]): { text: string; size: number } | null {
-  // A plural with no short form steps down to a smaller caption before it is
-  // dropped; English always fits at 10.5.
   for (const size of [10.5, 9, 8, 7.5]) for (const text of forms) if (textW(text, size) <= RING_CAPTION_W) return { text, size }
   return null
 }

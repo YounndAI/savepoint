@@ -15,8 +15,6 @@
  * limitations under the License.
  */
 
-// Inventory before and after an update: the install folder, settings
-// presence and the saves folder. Read-only except the JSON it writes.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -86,7 +84,6 @@ if (!out) {
 }
 
 let version = null
-// A single install folder holds plugin.json; the cache folder holds one folder per version.
 try { version = JSON.parse(readFileSync(join(install, '.claude-plugin', 'plugin.json'), 'utf8')).version ?? null } catch {
   try { version = readdirSync(install).filter(n => existsSync(join(install, n, '.claude-plugin', 'plugin.json'))).sort().join(', ') || null } catch {}
 }

@@ -63,7 +63,6 @@ export const panePressIn = async (ui: any, id: string, clock: any) => {
   const layer = await ui.find({ key: 'pane-hit-all' })
   const r = (layer?.props?.props?.regions ?? []).find((x: any) => x.id === id)
   expect(r).toBeDefined()
-  // The layer sits 2 cells in when a dock view draws.
   const left = Number(layer?.props?.props?.cols) < 90 - 1 - 1 ? 2 : 0
   await paneClick(ui, left + Math.floor((r.x + r.w / 2) / 7.5), Math.floor((r.y + r.h / 2) / 20), 'pane-hit-all')
   await clock.settle()

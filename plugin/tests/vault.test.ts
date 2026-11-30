@@ -162,16 +162,12 @@ test('This project folder: checked, stored per project, used for saves and resto
 })
 
 test('shared saves: one person after another through a shared folder', () => {
-  // A save in a shared folder this session was set to restores; the same file is refused otherwise.
   const shared = 'D:/Sync/team/saves'
   const save = `${shared}/2026-11-24-abcd1234.md`
   expect(isSaveFilePath(save, null, 'auto', 'D:/work/proj', [shared])).toBe(true)
   expect(isSaveFilePath(save, null, 'auto', 'D:/work/proj', [])).toBe(false)
-  // The settings folder set to the shared folder also counts.
   expect(isSaveFilePath(save, null, shared, 'D:/work/proj', [])).toBe(true)
-  // Session notes and maps in the shared folder are never restored as saves.
   expect(isSaveFilePath(`${shared}/session-abcd1234.md`, null, shared, '', [shared])).toBe(false)
-  // Network paths are refused.
   expect(isLocalFolder('\\\\server\\share\\saves')).toBe(false)
   expect(isLocalFolder('//server/share/saves')).toBe(false)
 })

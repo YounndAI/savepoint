@@ -41,7 +41,6 @@ test('strip group headers: the divider starts after the label as drawn (upper ca
     expect(m !== null).toBe(true)
     const x = Number(m![1])
     const drawnEnd = x + textW(label, 10.5, true) + 0.6 * label.length
-    // The section line runs at the label's middle (baseline - 3.5).
     const y = Number(m![2]) - 3.5
     const lineAfter = [...svg.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)"/g)].filter(l => Number(l[2]) === y).map(l => Number(l[1])).filter(x1 => x1 > x)
     expect(lineAfter.length > 0).toBe(true)
@@ -55,9 +54,7 @@ test('band facts: the idle hint leaves instead of wrapping the facts line', () =
   const lines = bandLines(facts, null, room, measure, 3)
   expect(lines.length).toBe(1)
   expect(lines[0]!.text.includes('tras un rato')).toBe(false)
-  // Room for all: the hint stays.
   expect(bandLines(facts, null, 2000, measure, 3)[0]!.text.includes('tras un rato')).toBe(true)
-  // Two lines even without it: not the hint's fault, it stays.
   const long = [{ id: 'changes', text: '16 cambios sin guardar · 3 archivos sin confirmar' }, { id: 'step', text: 'paso 2 de 5' }, { id: 'idle', text: 'tras un rato' }] as any
   const tight = bandLines(long, null, measure(long[0].text) + 4, measure, 3)
   expect(tight.length).toBe(2)
@@ -77,9 +74,7 @@ test('wide wrap: no one- or two-character last line, no line starting with closi
     for (const ln of lines) expect(textW(ln, 11.5) <= w + 0.01).toBe(true)
     for (const ln of lines.slice(1)) expect('。、」』）'.includes(ln[0]!)).toBe(false)
   }
-  // Word breaks never add a line.
   const plain = wrapLines('コンテキストがいっぱいになる前に保存し、会話を元に戻します。', 120, 11.5)
   expect(plain.length).toBe(3)
-  // English is untouched (the oracle in text-width.test.ts covers it in full).
   expect(wrapLines('Saves and compacts the chat before it fills up.', 120, 11.5).some(l => [...l].some(isWideChar))).toBe(false)
 })

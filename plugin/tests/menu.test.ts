@@ -46,7 +46,6 @@ test('notes: marked blocks keep several lines; old one-line notes still read', (
   expect(n.map(x => x.text)).toEqual(['second' + NL + 'with a second line', 'first note: with a colon'])
   expect(n[0]?.id).toBe('b2')
   expect(n[1]?.stamp).toBe('2026-11-21 09:00')
-  // Written back, both become marked blocks and read the same.
   const again = parseNotes(serializeNotes(n))
   expect(again.map(x => x.text)).toEqual(n.map(x => x.text))
   expect(serializeNotes(n)).toContain('<!-- /savepoint:note -->')
@@ -88,7 +87,7 @@ test('Open takes only a local Markdown file, never a URL or a network share', ()
   expect(isSavePath('https://example.com/savepoints/x.md')).toBe(false)
   expect(isSavePath('file:///C:/savepoints/x.md')).toBe(false)
   expect(isSavePath('D:/work/project/.claude/savepoints/x.exe')).toBe(false)
-  expect(isSavePath('C:/work/demo/session-archive/2026-11-22-x.md')).toBe(true) // a custom save folder
+  expect(isSavePath('C:/work/demo/session-archive/2026-11-22-x.md')).toBe(true)
 })
 
 test('New chat is armed exactly while "Press again" is drawn; other confirmations still last 5 s', () => {
@@ -96,8 +95,8 @@ test('New chat is armed exactly while "Press again" is drawn; other confirmation
     S.flash = { id, label: 'x', at: Date.now() - ago, kind: 'info' }
     return isFlashShown()
   }
-  expect(at(10_000, 'hop')).toBe(true) // drawn, so a second press runs the hop
-  expect(at(HOP_ARM_MS + 1_000, 'hop')).toBe(false) // gone, so a press only re-arms
+  expect(at(10_000, 'hop')).toBe(true)
+  expect(at(HOP_ARM_MS + 1_000, 'hop')).toBe(false)
   expect(at(10_000, 'copy')).toBe(false)
   expect(at(2_000, 'copy')).toBe(true)
   S.flash = null
@@ -126,14 +125,14 @@ test('a continue ticket is taken only by the chat or new session it was meant fo
   const now = 1_000_000
   const clear: Ticket = { path: 'C:/p/.claude/savepoints/x.md', armedAt: now, root: 'C:/p', mode: 'clear', nonce: 'n1', from: 's1' }
   expect(isMyClearTicket(clear, 'n1')).toBe(true)
-  expect(isMyClearTicket(clear, 'n2')).toBe(false) // another chat's /clear in the same project
+  expect(isMyClearTicket(clear, 'n2')).toBe(false)
   expect(isMyClearTicket(clear, null)).toBe(false)
   const fresh: Ticket = { ...clear, mode: 'new' }
   expect(isMyNewTicket(fresh, 's2', 0, 'C:/p', now + 30_000)).toBe(true)
-  expect(isMyNewTicket(fresh, 's1', 0, 'C:/p', now + 30_000)).toBe(false) // the chat that asked
-  expect(isMyNewTicket(fresh, 's2', 3, 'C:/p', now + 30_000)).toBe(false) // a session already under way
+  expect(isMyNewTicket(fresh, 's1', 0, 'C:/p', now + 30_000)).toBe(false)
+  expect(isMyNewTicket(fresh, 's2', 3, 'C:/p', now + 30_000)).toBe(false)
   expect(isMyNewTicket(fresh, 's2', 0, 'C:/other', now + 30_000)).toBe(false)
-  expect(isMyNewTicket(fresh, 's2', 0, 'C:/p', now + 601_000)).toBe(false) // too late (10 min)
+  expect(isMyNewTicket(fresh, 's2', 0, 'C:/p', now + 601_000)).toBe(false)
   expect(isMyNewTicket(clear, 's2', 0, 'C:/p', now)).toBe(false)
 })
 
@@ -145,14 +144,14 @@ test('the new-session link is the documented claude://code/new form, values enco
 test('a handoff carries only the save that was checked', () => {
   const t: Ticket = { path: 'C:/p/.claude/savepoints/x.md', armedAt: 0, root: 'C:/p', mode: 'clear', nonce: 'n', from: 's', mtimeMs: 50_000 }
   expect(isSameSave(t, { size: 900, mtimeMs: 52_000 })).toBe(true)
-  expect(isSameSave(t, { size: 900, mtimeMs: 90_000 })).toBe(false) // replaced after the check
-  expect(isSameSave(t, { size: 0, mtimeMs: 50_000 })).toBe(false) // emptied
-  expect(isSameSave(t, null)).toBe(false) // removed
+  expect(isSameSave(t, { size: 900, mtimeMs: 90_000 })).toBe(false)
+  expect(isSameSave(t, { size: 0, mtimeMs: 50_000 })).toBe(false)
+  expect(isSameSave(t, null)).toBe(false)
 })
 
 test('Open folder refuses ".." segments too; a malformed ticket time never counts as fresh', () => {
   expect(isLocalFolder('C:/work/../outside')).toBe(false)
-  expect(isLocalFolder('C:/work/a"b')).toBe(false) // a quote would split the Explorer argument
+  expect(isLocalFolder('C:/work/a"b')).toBe(false)
   const t: Ticket = { path: 'C:/p/.claude/savepoints/x.md', armedAt: Number('soon'), root: 'C:/p', mode: 'new', nonce: 'n', from: 's1' }
   expect(isMyNewTicket(t, 's2', 0, 'C:/p', 1_000)).toBe(false)
 })
@@ -166,8 +165,8 @@ test('the New session link fills in a first message that names the save', () => 
 test('a New session ticket is taken only by the first message the link filled in', () => {
   const path = 'D:/work/project/.claude/savepoints/2026-11-23-abcd.md'
   expect(savePathOf(newSessionPrompt(path))).toBe(newSessionPrompt(path).slice('Continue from my save: '.length))
-  expect(savePathOf('fix the login bug')).toBe(null) // a session opened by hand
-  expect(savePathOf('Continue from my save.')).toBe(null) // the Clear and continue line, not a New session one
+  expect(savePathOf('fix the login bug')).toBe(null)
+  expect(savePathOf('Continue from my save.')).toBe(null)
 })
 
 test('agents that a clear could cut off: running, pending, waiting, and idle teammates', () => {
@@ -187,7 +186,6 @@ test('the path a restore message names is its first line only', () => {
   const path = 'D:/work/project/.claude/savepoints/2026-11-23-abcd.md'
   expect(savePathOf(`Continue from my save: ${path}\nand then fix the tests`)).toBe(path)
   expect(savePathOf('Continue from my save: ')).toBe(null)
-  // A full stop, or quotes and backticks around a pasted path, are not part of it.
   expect(savePathOf(`Continue from my save: ${path}.`)).toBe(path)
   expect(savePathOf(`Continue from my save: \`${path}\``)).toBe(path)
   expect(savePathOf(`Continue from my save: "${path}".`)).toBe(path)
@@ -201,12 +199,9 @@ test('a restore takes only a file in a savepoint saves folder', () => {
   expect(isSaveFilePath('C:/work/app/notes/handoff.md', null, 'auto', root)).toBe(false)
   expect(isSaveFilePath('C:/work/app/.claude/savepoints/x.txt', null, 'auto', root)).toBe(false)
   expect(isSaveFilePath('C:/work/app/.claude/savepoints/../secret.md', null, 'auto', root)).toBe(false)
-  // This session's own save, wherever it lives.
   expect(isSaveFilePath('C:/elsewhere/mine.md', 'C:/elsewhere/mine.md', 'auto', root)).toBe(true)
-  // A custom folder: files directly in it.
   expect(isSaveFilePath('C:/work/app/saves/a.md', null, 'saves', root)).toBe(true)
   expect(isSaveFilePath('C:/work/app/saves/deep/a.md', null, 'saves', root)).toBe(false)
-  // A fixed file: that file only.
   expect(isSaveFilePath('C:/work/app/docs/state.md', null, 'docs/state.md', root)).toBe(true)
   expect(isSaveFilePath('C:/other/docs/state.md', null, 'docs/state.md', root)).toBe(false)
 })

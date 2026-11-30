@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Pure checks on language files: shape, placeholder and plural-category
-// parity with English. The loader runs validateLocale on every file; the
-// price words and source scans live in guards.ts (tests and scripts only).
-
 import type { EnEntry } from './en'
 
 export type Text = string | { full: string; short?: string }
@@ -25,17 +21,12 @@ export type PluralEntry = { plural: string; cap?: number; zero?: Text; one?: Tex
 export type Entry = Text | PluralEntry
 export type LocaleFile = { tag: string; endonym: string; aliases: string[]; intl?: string; messages: Record<string, Entry> }
 
-// drop: the key is not used and English shows instead. A kept problem still
-// fails the release check.
 export type Problem = { key: string | null; reason: string; drop: boolean }
 
 export const CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const
 
-// A placeholder: {name}. The renderer, the checks and the English catalog
-// test all use this one pattern.
 export const SLOT = /\{([A-Za-z][A-Za-z0-9_]*)\}/g
 
-// At most this many problems are kept per file; the rest are counted.
 export const MAX_PROBLEMS = 50
 
 export function isPlural(e: unknown): e is PluralEntry {
@@ -67,7 +58,6 @@ const fmt = (s: Set<string>) => (s.size ? [...s].sort().map(x => `{${x}}`).join(
 const fullOf = (t: Text) => (typeof t === 'string' ? t : t.full)
 const formsOf = (t: Text) => (typeof t === 'string' ? [t] : [t.full, ...(t.short === undefined ? [] : [t.short])])
 
-// Slots English uses in an entry, plural argument included, {max} excluded.
 export function entrySlots(e: EnEntry | Entry): Set<string> {
   if (!isPlural(e)) return textSlots(e as Text)
   const out = new Set<string>([e.plural])
@@ -78,7 +68,6 @@ export function entrySlots(e: EnEntry | Entry): Set<string> {
   return out
 }
 
-// One Intl.PluralRules per locale and what it chooses, worked out once.
 type PluralInfo = { rules: Intl.PluralRules | null; all: string[]; reach: Map<number, string[]> }
 const PLURALS = new Map<string, PluralInfo>()
 function pluralInfo(tag: string): PluralInfo {
@@ -98,18 +87,10 @@ export function pluralCategories(tag: string): string[] {
   return [...pluralInfo(tag).all]
 }
 
-// Counts below this are checked for an uncapped count. A category that only
-// far larger counts choose (French, Spanish, Italian and Portuguese `many`
-// starts at a million) is optional there: without it `other` shows.
 export const UNCAPPED_LIMIT = 10_000
 
-// Integer plural rules decide by n below 100, n % 10 and n % 100 (the
-// million rules lie past UNCAPPED_LIMIT anyway), so 0..199 meets every
-// category 0..9999 does; a test checks that for the launch languages.
 const SCAN_TOP = 199
 
-// Categories a count needs: those its rules choose for 0..cap (then `over`
-// takes over), or for 0..9999 when English sets no cap. `other` always.
 export function reachableCategories(tag: string, cap?: number): string[] {
   const p = pluralInfo(tag)
   const top = Math.min(cap !== undefined && cap < UNCAPPED_LIMIT ? Math.max(0, Math.floor(cap)) : UNCAPPED_LIMIT - 1, SCAN_TOP)
@@ -123,12 +104,8 @@ export function reachableCategories(tag: string, cap?: number): string[] {
   return [...list]
 }
 
-// Private-use tags (qaa-qtz, x-...): pseudo-locales and test files.
 const PRIVATE_TAG = /^(?:x-|q[a-t][a-z](?:-|$))/i
 
-// A usable Intl tag: one ICU has data for (never a silent fallback to the
-// host's rules, as "zz" gets), naming the file's language. A private-use
-// tag may name any supported locale, but only as an explicit "intl".
 export function intlOk(intl: unknown, tag: string, isOverride = false): boolean {
   if (typeof intl !== 'string' || isBlank(intl)) return false
   try {
@@ -141,25 +118,11 @@ export function intlOk(intl: unknown, tag: string, isOverride = false): boolean 
   }
 }
 
-// Characters XML forbids (the picker and every view are SVG), DEL, unpaired
-// surrogates, and what breaks one drawn line or turns it around: tab, line
-// breaks, the line and paragraph separators, bidi embeddings, overrides and
-// isolates; C1 controls (NEL among them), the soft hyphen, the zero-width
-// space, word joiner and invisible operators, the byte order mark inside
-// text, the direction marks (LRM, RLM, ALM), interlinear annotation marks
-// and tag characters (U+E0000-E007F). Text holding one is dropped and
-// English shows. ZWNJ and ZWJ (U+200C, U+200D) stay: Devanagari and emoji need them.
 export const BAD_CHARS = /[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B\u200E\u200F\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufff9-\ufffb\ufffe\uffff]|\uDB40[\uDC00-\uDC7F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
-// Marks that draw nothing on their own and that BAD_CHARS lets through:
-// ZWNJ, ZWJ, the grapheme joiner, variation selectors, Hangul fillers,
-// Mongolian selectors, Khmer inherent vowels.
 const INVISIBLE = /[\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200C\u200D\u3164\uFE00-\uFE0F\uFFA0]/g
-// Nothing to see: empty, spaces, or only marks that draw nothing.
 export function isBlank(s: string) {
   return s.replace(INVISIBLE, '').trim() === ''
 }
-// Longer than this (UTF-16 units) is dropped: a message, and a name (endonym or alias).
-// The longest English message is about 125.
 export const MAX_TEXT = 1000
 export const MAX_NAME = 64
 
@@ -173,7 +136,6 @@ function checkEntry(key: string, en: EnEntry, e: unknown, intlTag: string): Prob
     if (forms.some(f => BAD_CHARS.test(f))) return bad('a control character')
     if (forms.some(f => f.length > MAX_TEXT)) return bad(`longer than ${MAX_TEXT} characters`)
     if (!same(slotsOf(forms[0]!), want)) return bad(`placeholders ${fmt(slotsOf(forms[0]!))}, English has ${fmt(want)}`)
-    // The short form stands in for the full one, so it keeps every placeholder (English shorts do).
     for (const f of forms.slice(1)) {
       const have = slotsOf(f)
       for (const x of have) if (!want.has(x)) return bad(`short form has {${x}}, English has ${fmt(want)}`)
@@ -186,9 +148,6 @@ function checkEntry(key: string, en: EnEntry, e: unknown, intlTag: string): Prob
   if ((e as any).cap !== undefined) return bad('cap belongs to English only')
   for (const k of Object.keys(e)) if (k !== 'plural' && k !== 'over' && !(CATEGORIES as readonly string[]).includes(k)) return bad(`unknown field "${k}"`)
   if ((e as any).other === undefined) return bad('missing plural category "other"')
-  // Each branch is rendered on its own, so each must stand on its own: no
-  // blank form, and every placeholder English needs besides the count (a
-  // branch may leave the count out: "one line").
   const enOther = (en as any).other as Text
   const needEach = new Set([...slotsOf(fullOf(enOther))].filter(x => x !== en.plural && x !== 'max'))
   const enOver = (en as any).over as Text | undefined
@@ -201,7 +160,6 @@ function checkEntry(key: string, en: EnEntry, e: unknown, intlTag: string): Prob
     if (formsOf(b).some(f => f.length > MAX_TEXT)) return bad(`branch "${k}" is longer than ${MAX_TEXT} characters`)
     for (const x of textSlots(b)) if (!want.has(x) && !(k === 'over' && x === 'max')) return bad(`branch "${k}" has {${x}}, English has ${fmt(want)}`)
     const need = k === 'over' ? needOver : needEach
-    // Full and short forms alike: ts() shows the short one.
     const [full, short] = formsOf(b)
     for (const x of need) if (!slotsOf(full!).has(x)) return bad(`branch "${k}" leaves out {${x}}`)
     if (short !== undefined) for (const x of need) if (!slotsOf(short).has(x)) return bad(`branch "${k}" short form leaves out {${x}}`)
@@ -213,9 +171,6 @@ function checkEntry(key: string, en: EnEntry, e: unknown, intlTag: string): Prob
   const out: Problem[] = []
   const need = reachableCategories(intlTag, en.cap)
   for (const c of need) if ((e as any)[c] === undefined) out.push({ key, reason: `missing plural category "${c}"`, drop: false })
-  // A category the count never reaches: one the rules never choose, or, for
-  // a capped count, one no count up to the cap chooses. zero is also allowed
-  // as an exact 0 (pt-BR "0 alterações"), so it is never reported.
   const isCapped = en.cap !== undefined && en.cap < UNCAPPED_LIMIT
   const can = isCapped ? need : pluralCategories(intlTag)
   for (const c of CATEGORIES) {
@@ -225,12 +180,10 @@ function checkEntry(key: string, en: EnEntry, e: unknown, intlTag: string): Prob
   return out
 }
 
-// Shape first (a bad shape rejects the file), then each message against English.
 export function validateLocale(raw: unknown, en: Record<string, EnEntry>): { file: LocaleFile | null; problems: Problem[]; more: number } {
   const o = raw as any
   const fail = (reason: string) => ({ file: null, problems: [{ key: null, reason, drop: true }], more: 0 })
   if (!o || typeof o !== 'object' || Array.isArray(o)) return fail('not a JSON object')
-  // At most 35 characters: more than any locale tag needs.
   if (typeof o.tag !== 'string' || o.tag.length > 35 || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(o.tag)) return fail('missing or bad "tag"')
   if (typeof o.endonym !== 'string' || isBlank(o.endonym)) return fail('missing "endonym"')
   if (BAD_CHARS.test(o.endonym)) return fail('"endonym" has a control character or line break')
@@ -244,7 +197,6 @@ export function validateLocale(raw: unknown, en: Record<string, EnEntry>): { fil
     if (problems.length < MAX_PROBLEMS) problems.push(p)
     else more++
   }
-  // One effective locale for checks and formatting: a bad override is reported and the tag used.
   let intl: string | undefined
   if (o.intl !== undefined) {
     if (intlOk(o.intl, o.tag, true)) intl = o.intl

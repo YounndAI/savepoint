@@ -23,10 +23,6 @@ import { agentsUnknown, hopDraft, isAgentRefusal } from '../hooks/hop'
 import { continuedHereText } from '../hooks/session-view'
 import { recordAnswer, recordFailText, SECTION_FIELDS, SETUP_CARDS, tabIdOf, tabLabel } from '../hooks/menu'
 
-// Slice 2d, worker A: Doctor rows, command replies, hop toasts and the
-// native drawer come from the catalog; outcomes and tabs are ids. English
-// stays byte-identical to the literals it replaced.
-
 const RO = {
   tag: 'ro', endonym: 'Rom\u00e2n\u0103', aliases: ['romanian'], messages: {
     'doctor.saving.on': 'Salvarea automat\u0103 e pornit\u0103',
@@ -105,7 +101,6 @@ test('English text of each converted message equals the literal it replaced', ()
   expect(SECTION_FIELDS.warm![0]!.options.map(o => o[1])).toEqual(['Off', 'For 1 hour', 'For 3 hours', 'For 8 hours', 'For a day', 'Until I stop it'])
   expect(SETUP_CARDS.map(tabLabel)).toEqual(['Saving', 'New chat', 'Keep warm', 'Judge', 'Models', 'Look', 'About'])
   expect(doctorDoneText({ checks: buildChecks(input()), at: new Date(2026, 10, 25, 9, 5).getTime() })).toBe('Checks done: 8 of 8 healthy \u00b7 09:05')
-  // Every new key has English text.
   for (const v of Object.values(COMMANDS)) expect(typeof v === 'string' ? v.length : 1).toBeGreaterThan(0)
   expect(Object.keys(COMMANDS).every(k => /^(doctor|cmd|native)\./.test(k))).toBe(true)
 })
@@ -120,11 +115,9 @@ test('Doctor row titles and fixes follow a live language switch; detail lines st
   expect(saving.title).toBe('Automatic saving is on')
   const detail = left.detail
   await inRomanian()
-  // The same run, read again: its words are in the new language.
   expect(left.title).toBe('2 fi\u0219iere vechi au r\u0103mas')
   expect(left.fix!.label).toBe('Mut\u0103-le \u00een co\u0219')
   expect(saving.title).toBe('Salvarea automat\u0103 e pornit\u0103')
-  // A key the file lacks shows English.
   expect(left.fix!.what).toBe('Moves these files to the bin:')
   expect(left.detail).toBe(detail)
   expect(languageCheck(null).title).toBe('Language')
@@ -134,7 +127,6 @@ test('Doctor row titles and fixes follow a live language switch; detail lines st
 test('native tabs are ids: labels follow the language, a posted tab is an id', async () => {
   resetI18nForTest()
   expect(tabIdOf('settings', 'look')).toBe('look')
-  // Before any draw, an English label is not an id.
   expect(tabIdOf('settings', 'Look')).toBe(null)
   await inRomanian()
   expect(tabLabel('saving')).toBe('Salvare')

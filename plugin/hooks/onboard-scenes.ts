@@ -14,33 +14,24 @@
  * limitations under the License.
  */
 
-// Onboarding: the first-run welcome in the band, then seven setup steps in the
-// settings dock. Plain data to a Scene, drawn from the dock's own parts
-// (pane-scenes.ts Frame).
-
 import { fit, palette, Scene, textW } from './svg-kit'
 import { addGlow, drawCtl, Frame, GAP, languageTile, languageWords, layout, PAD, RAIL_MIN, RAIL_W, segOf, setting, wrapText, type Opt, type PaneData, type Tint } from './pane-scenes'
 import { threadArtBody } from './art'
 import { percent, t } from './i18n/index'
 import { previewH, usagePreview } from './usage'
 
-// What Use defaults applies, in this order, and nothing else.
 export const SETUP_DEFAULTS: [string, string][] = [
   ['bankMode', 'auto'],
   ['autoBankAt', '75'],
   ['keepWarm', 'off'],
 ]
 
-export const SETUP_STEPS = 7 // steps 0 to 6; 7 is the Done page
-// Icon and name per step, read when drawn so a language switch shows at once.
+export const SETUP_STEPS = 7
 const steps = (): [string, string][] => [['globe', t('onboard.step.language')], ['folder', t('onboard.step.where')], ['timer', t('onboard.step.when')], ['pen', t('onboard.step.who')], ['flame', t('onboard.step.warm')], ['alert', t('onboard.step.usage')], ['gauge', t('onboard.step.per')]]
 
 const optsOf = (field: string): Opt[] => (segOf(field)?.options ?? []).map(([v, l]) => [v, l])
 const labelOf = (field: string, value: unknown) => segOf(field)?.options.find(o => o[0] === String(value))?.[1] ?? String(value ?? '')
-// When to save in its short form, for the Done summary ("Saves at 75%").
 const bankShort = (v: unknown) => (v === 'remind' ? t('onboard.sum.mode.remind') : v === 'auto' ? t('onboard.sum.mode.auto') : v === 'auto-compact' ? t('onboard.sum.mode.autoCompact') : labelOf('bankMode', v))
-
-// ---------------------------------------------------------------- welcome (band)
 
 type Feature = { icon: string; tint: Tint; label: string; hint: string; narrow: string; pill?: string }
 const features = (): Feature[] => [
@@ -52,32 +43,25 @@ const features = (): Feature[] => [
   { icon: 'archive', tint: 'a', label: t('onboard.feat.notes.label'), hint: t('onboard.feat.notes.hint'), narrow: t('onboard.feat.notes.narrow') },
 ]
 
-export const WELCOME_H = 200 // 10 band rows: the band needs ~20 px of slack under its 12-row cap or it scrolls
-// The band's own padding is the margin, so the welcome draws none.
-const TOP = 2 // content runs from y 2 to 198
+export const WELCOME_H = 200
+const TOP = 2
 const CONTENT_H = 196
 const HERO_MAX = 240
 const FEAT_PAD_L = 12
 const FEAT_PAD_R = 6
-const FEAT_LABEL_MIN = 12 // the feature label shrinks from 12.5 to 12 before the layout gives up
+const FEAT_LABEL_MIN = 12
 const HALO_MS = 5000
 
 export type WelcomeData = { width: number; scheme: 'dark' | 'light'; isMotion: boolean; version: string; logo?: string }
 
 const featLabelW = (sz: number) => Math.max(...features().map(ft => textW(ft.label, sz, true)))
-// The hero's two buttons side by side, its 16 px inset at the left and at
-// least 12 px at the right.
 const heroMin = () => Math.ceil(btnW(t('onboard.welcome.setup'), true) + GAP + btnW(t('onboard.welcome.defaults'), false)) + 28
-// The kit button width (pane-scenes Frame.btnW): label, an icon, 24 px of padding.
 function btnW(label: string, isPrimary: boolean) {
   return Math.ceil(textW(label, 12, isPrimary) + (isPrimary ? 20 : 0) + 24)
 }
 
-// Wide: the hero gives up width first (down to its two buttons side by
-// side), then the feature labels drop to 12 px; below that, narrow.
 export function welcomeLayout(width: number) {
   const featMin = Math.ceil(featLabelW(FEAT_LABEL_MIN) + FEAT_PAD_L + FEAT_PAD_R)
-  // The hero, a gap, then three feature columns with two gaps between them.
   const heroW = Math.min(HERO_MAX, Math.floor(width - 3 * GAP - 3 * featMin))
   if (heroW < heroMin()) return { isWide: false as const, heroW: 0, featW: 0, labelSize: 12.5 }
   const featW = (width - heroW - 3 * GAP) / 3
@@ -87,15 +71,11 @@ export function welcomeLayout(width: number) {
 
 function frameOf(width: number, scheme: 'dark' | 'light', isMotion: boolean) {
   const s = new Scene(width, WELCOME_H, palette(scheme), isMotion)
-  // The welcome shows no flash or tab: a minimal dock data for the shared parts.
   const f = new Frame(s, { width, flash: null } as unknown as PaneData)
   addGlow(f)
   return f
 }
 
-// A class rule, because on desktop class-rule animations loop and inline
-// animation styles do not. It lives in the welcome picture itself: a
-// separate interactive frame for it does not show on desktop.
 function halo(f: Frame, cx: number, cy: number, r: number, isMotion: boolean) {
   const p = f.s.p
   f.add(`<defs><radialGradient id="sp-halo-g" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${p.accF}" stop-opacity="0.9"></stop><stop offset="0.55" stop-color="${p.accF}" stop-opacity="0.35"></stop><stop offset="1" stop-color="${p.accF}" stop-opacity="0"></stop></radialGradient></defs>`)
@@ -126,7 +106,6 @@ export function welcomeScene(d: WelcomeData) {
     const lines = wrapText(t('onboard.welcome.lede'), 11.5, hw - 32)
     lines.slice(0, 2).forEach((ln, i) => f.text(16, y0 + 124 + i * 16, ln, 11.5, 400, tk.dim))
     const room = hw - 32 - GAP
-    // 100 px buttons, never narrower than their labels.
     const half = Math.min(100, Math.floor(room / 2))
     const setup = t('onboard.welcome.setup')
     const defaults = t('onboard.welcome.defaults')
@@ -147,7 +126,6 @@ export function welcomeScene(d: WelcomeData) {
     })
     return f.s
   }
-  // Narrow: a header tile with the buttons beside the promise, then 2 x 3 tiles.
   const iw = W
   f.tile(0, y0, iw, 64)
   f.rect(0, y0, iw, 64, 12, 'url(#sp-glow)')
@@ -156,8 +134,6 @@ export function welcomeScene(d: WelcomeData) {
   f.text(54, y0 + 24, 'savepoint', 15, 600)
   const setup = t('onboard.welcome.setup')
   const defaults = t('onboard.welcome.defaults')
-  // The promise is one sentence, drawn whole: two balanced lines beside the
-  // buttons, else wrapped beside the stacked buttons, cut only at its end.
   const promise = t('onboard.welcome.promise')
   const pl = twoLines(promise, 11.5)
   const bw1 = btnW(setup, true)
@@ -169,7 +145,6 @@ export function welcomeScene(d: WelcomeData) {
     f.button('wl-defaults', right - bw2, y0 + 18, defaults, 'normal')
     f.button('wl-setup', right - bw2 - GAP - bw1, y0 + 18, setup, 'primary', 'arrow-r', undefined, { isIconRight: true })
   } else {
-    // Too narrow for both beside the promise: stacked at the right.
     const bw = Math.max(bw1, bw2)
     const room = right - bw - 12 - 54
     const first = wrapText(promise, 11.5, room)[0] ?? ''
@@ -196,11 +171,9 @@ export function welcomeScene(d: WelcomeData) {
   return f.s
 }
 
-// ---------------------------------------------------------------- setup steps (dock)
-
 export type SetupData = PaneData & {
-  step: number // 0 to 4, 5 is Done
-  fileName: string // the name the next save gets
+  step: number
+  fileName: string
   folderWhere: 'project' | 'global' | 'session' | 'custom'
 }
 
@@ -217,12 +190,9 @@ function header(f: Frame, caption: string) {
   const lw = f.s.logo(f.d.logo, PAD, 16, 24)
   const tx = PAD + (lw ? 34 : 0)
   const capEnd = W - PAD - 28 - 10
-  // The title stops before the step caption ("STEP 7 OF 7"), so a long
-  // title is cut instead of running under it.
   const capW = textW(caption.toUpperCase(), 10.5, true) + 0.6 * caption.length // i18n-measure
   const titleRoom = capEnd - capW - 8 - tx
   const title = t('onboard.title')
-  // Down to 13 px before the title is cut.
   let tsz = 15
   while (tsz > 13 && textW(title, tsz, true) > titleRoom) tsz -= 0.5 // i18n-measure
   f.text(tx, 33, title, tsz, 600, undefined, 'start', textW(title, tsz, true) > titleRoom ? titleRoom : undefined) // i18n-measure
@@ -238,14 +208,9 @@ function stepper(f: Frame, cur: number) {
   const STEPS = steps()
   const y = 60
   const cw = f.inner / STEPS.length
-  // Labels wrap only between words: the size drops until the longest word
-  // fits its cell, so a word is never split.
   const room = (i: number) => Math.round(PAD + cw * (i + 1)) - Math.round(PAD + cw * i) - 4
   let sz = cw >= 80 ? 10.5 : 10
-  // i18n-measure: the words of a step name, for width only.
   while (sz > STEP_LABEL_MIN && STEPS.some(([, lab], i) => lab.split(' ').some(wd => textW(wd, sz, true) > room(i)))) sz -= 0.5
-  // A word still too wide is never split across lines: that one name steps
-  // down to 7.5 px, and is cut to one line with an ellipsis only after that.
   const tooWide = (lab: string, s: number, i: number) => lab.split(' ').some(wd => textW(wd, s, true) > room(i)) // i18n-measure
   const sizes = STEPS.map(([, lab], i) => {
     let s = sz
@@ -285,8 +250,6 @@ function stepper(f: Frame, cur: number) {
   return y + H + 8
 }
 
-// At most 360 px; a new sentence starts its own line when the line already
-// holds 70% of that.
 export const HERO_LINE = 360
 export function heroLines(intro: string, width: number) {
   const W = Math.min(HERO_LINE, width)
@@ -303,7 +266,6 @@ export function heroLines(intro: string, width: number) {
     cur = word
   }
   if (cur !== '') out.push(cur)
-  // A single word wider than the line still breaks (wrapText cuts it).
   return out.flatMap(ln => wrapText(ln, 12.5, W))
 }
 
@@ -327,13 +289,9 @@ function cards(f: Frame, y: number, list: Card[]) {
   const tk = f.t
   const cols = f.inner >= 440 ? 2 : 1
   const cw = (f.inner - GAP * (cols - 1)) / cols
-  // The text column sits beside the icon and clear of the radio.
   const bodies = list.map(c => wrapText(c.desc, 11.5, cw - 92))
   const rows = Math.ceil(list.length / cols)
   const wOf = (j: number) => Math.round(f.left + j * (cw + GAP) + cw) - Math.round(f.left + j * (cw + GAP))
-  // Measured, like the Judge page's control column: the pill moves under the
-  // title when both do not fit on one line, so a title is never cut.
-  // A title wider than its column wraps, never cut.
   const isPillBelow = (c: Card, j: number) => !!c.pill && textW(c.title, 12.5, true) > wOf(j) - 50 - 34 - f.pillW(c.pill) - 8
   const titleOf = (c: Card, j: number) => wrapText(c.title, 12.5, wOf(j) - 50 - 34 - (c.pill && !isPillBelow(c, j) ? f.pillW(c.pill) + 8 : 0), true)
   const extraOf = (c: Card, j: number) => (isPillBelow(c, j) ? 22 : 0) + (titleOf(c, j).length - 1) * 16
@@ -366,7 +324,6 @@ function cards(f: Frame, y: number, list: Card[]) {
   return y
 }
 
-// A bold lead is a title; a plain lead is the note's first sentence.
 function note(f: Frame, y: number, icon: string, lead: string, text: string, isBold = false) {
   const tk = f.t
   const w = f.inner
@@ -385,8 +342,6 @@ function note(f: Frame, y: number, icon: string, lead: string, text: string, isB
   return y + h + GAP
 }
 
-// Pure: a sentence in at most two lines of about equal width (the narrowest
-// width that still takes two lines), so neither line is a lone word.
 export function twoLines(text: string, sz: number, bold = false): string[] {
   const full = textW(text, sz, bold)
   let lo = 0
@@ -404,19 +359,14 @@ function footer(f: Frame, y: number, step: number) {
   f.line(f.left, y + 0.5, W - PAD, y + 0.5, f.t.pedge)
   const by = y + 16
   const isDone = step >= SETUP_STEPS
-  // Measured, right to left, so a long word never pushes Next past the frame
-  // or under Back; English keeps its 88 and 76 px buttons.
   const label = isDone ? t('onboard.done') : step === SETUP_STEPS - 1 ? t('onboard.footer.finish') : t('onboard.footer.next')
   const icon = isDone || step === SETUP_STEPS - 1 ? 'check' : 'arrow-r'
   const back = t('onboard.footer.back')
   const nw = Math.max(88, f.btnW(label, icon, 'primary'))
   const bkw = Math.max(76, f.btnW(back, 'left'))
-  // No room for both on one row: Back goes under Next.
   const isBackBelow = W - PAD - nw - GAP - bkw < f.left
   const backX = isBackBelow ? W - PAD - bkw : W - PAD - nw - GAP - bkw
   const backY = isBackBelow ? by + 28 + GAP : by
-  // Narrow panes: Use defaults takes its own row under Back and Next, so the
-  // buttons never overlap at any width.
   const defaults = t('onboard.footer.defaults')
   const dw = f.btnW(defaults, 'sparkles', 'quiet')
   const isStacked = !isDone && (isBackBelow || f.left + dw + GAP > backX)
@@ -427,7 +377,6 @@ function footer(f: Frame, y: number, step: number) {
   return (isDone ? backY : isStacked ? (isBackBelow ? dy : by + 28 + GAP) : by) + 28 + 16
 }
 
-// A setting tile from the dock (same parts, same press ids: set:<field>:<value>).
 function one(f: Frame, y: number, icon: string, tint: Tint, label: string, hint: string, field: string, o: { inline?: boolean; pill?: string; ptint?: Tint } = {}) {
   const sel = String((f.d.opts as any)[field] ?? '')
   const ctl = field === 'autoBankAt'
@@ -436,7 +385,6 @@ function one(f: Frame, y: number, icon: string, tint: Tint, label: string, hint:
   return layout(f, y, [setting(icon, tint, label, hint, ctl, { span: [1, 2, 3], inline: o.inline, pill: o.pill, ptint: o.ptint, applied: f.d.applied === field, look: 'c' })])
 }
 
-// The slider uses the setting's real stops.
 function savePoint(f: Frame, y: number) {
   const tk = f.t
   const w = f.inner
@@ -469,8 +417,6 @@ function stepWhere(f: Frame, d: SetupData, y: number) {
   const tk = f.t
   y = hero(f, y, 'folder', 'b', t('onboard.where.title'), t('onboard.where.intro'))
   const isOwn = d.folderWhere === 'session'
-  // A folder set in the settings is not this project's folder: the first card
-  // names the real folder.
   const isSet = d.folderWhere === 'custom'
   const setName = d.saveFolder.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || t('onboard.where.setFolder')
   y = cards(f, y, [
@@ -479,7 +425,6 @@ function stepWhere(f: Frame, d: SetupData, y: number) {
       : { id: 'ob-folder:project', icon: 'folder', tint: 'b', title: t('onboard.where.project'), desc: t('onboard.where.projectDesc'), sel: !isOwn, pill: t('onboard.pill.default') },
     { id: 'ob-folder:other', icon: 'folder-open', tint: 'n', title: t('onboard.where.other'), desc: t('onboard.where.otherDesc'), sel: isOwn },
   ])
-  // The folder in use, with Change (the prompt box takes the path).
   const w = f.inner
   const fw = folderWords(d)
   const change = t('onboard.where.change')
@@ -495,7 +440,6 @@ function stepWhere(f: Frame, d: SetupData, y: number) {
   if (showWhere) f.text(f.left + 12 + fieldW - 10, y + 44, fw.where, 11.5, 400, tk.cap, 'end')
   f.button('ob-change', f.left + w - 12 - bw, y + 26, change, 'normal', 'folder-open')
   y += 64 + GAP
-  // What a save looks like: the file's name and its headings.
   const mockW = Math.min(236, w - 24)
   const side = w - 24 - mockW - 16 >= 180
   const words1 = t('onboard.where.plain')
@@ -514,7 +458,6 @@ function stepWhere(f: Frame, d: SetupData, y: number) {
   f.text(fx + 28, fy + 18, monoFit(d.fileName, mockW - 36, 11), 11, 400, tk.cap, 'start', undefined, true)
   f.line(fx + 1, fy + 27.5, fx + mockW - 1, fy + 27.5, tk.cedge)
   f.text(fx + 10, fy + 44, monoFit(t('onboard.where.mockTitle'), mockW - 20, 11.5), 11.5, 600, tk.text, 'start', undefined, true)
-  // Two columns of headings (SVG folds repeated spaces, so each is its own text).
   const col2 = 11 * 11 * 0.6
   for (const [row, a, b] of [[60, '## Intent', '## State'], [76, '## Next', '## Rulings']] as const) {
     f.text(fx + 10, fy + row, a, 11, 400, tk.dim, 'start', undefined, true)
@@ -534,7 +477,6 @@ function stepWhere(f: Frame, d: SetupData, y: number) {
   return y + h + GAP + 8
 }
 
-// Step 1: the language, on its own.
 function stepLanguage(f: Frame, d: SetupData, y: number) {
   y = hero(f, y, 'globe', 'b', t('onboard.language.title'), t('onboard.language.intro'))
   return layout(f, y, [languageTile(d, true, true)]) + 8
@@ -602,7 +544,6 @@ function stepDone(f: Frame, d: SetupData, y: number) {
   const fw = folderWords(d)
   const isEffort = o.effortMode === 'auto'
   const isRoute = (o.routeMode ?? 'off') !== 'off'
-  // Effort set to a level other than auto, with routing off, shows nothing (as before).
   const per = (o.effortMode ?? 'off') === 'off' && !isRoute ? t('onboard.sum.off') : isEffort && isRoute ? t('onboard.sum.perBoth') : isEffort ? t('onboard.sum.perEffort') : isRoute ? t('onboard.sum.perHaiku') : ''
   const when = o.bankMode === 'off' ? t('onboard.sum.whenOff') : t('onboard.sum.whenAt', { mode: bankShort(o.bankMode), pct: percent(Number(o.autoBankAt)) })
   const warmTime = labelOf('keepWarm', o.keepWarm)
@@ -618,8 +559,6 @@ function stepDone(f: Frame, d: SetupData, y: number) {
   ]
   const cols = f.inner >= 440 ? 2 : 1
   const cw = (f.inner - GAP * (cols - 1)) / cols
-  // An odd count in two columns: Language spans the first row, so no tile is
-  // left alone on the last one.
   const lead = cols === 2 && items.length % 2 === 1 ? 1 : 0
   const cells = items.map((_, i) => (i < lead ? { col: 0, row: 0, span: 2 } : { col: (i - lead) % cols, row: lead + Math.floor((i - lead) / cols), span: 1 }))
   const rowsN = lead + Math.ceil((items.length - lead) / cols)
@@ -633,22 +572,17 @@ function stepDone(f: Frame, d: SetupData, y: number) {
     f.text(x + 50, yy + 23, cap, 10.5, 600, tk.cap, 'start', w - 50 - 34, false, true)
     if (mono) f.text(x + 50, yy + 41, monoFit(val, w - 50 - 34, 12), 12, 400, tk.text, 'start', undefined, true)
     else {
-      // A value too wide at 12.5 px steps down to 11 px before it is cut.
       const room = w - 50 - 34
       let vs = 12.5
       while (vs > 11 && textW(val, vs, true) > room) vs -= 0.5 // i18n-measure
       f.text(x + 50, yy + 41, val, vs, 600, tk.text, 'start', room)
     }
     f.icon('pen', x + w - 28, yy + 20, 14, tk.cap)
-    // ob-edit:<step>.<tile>: its own id, never the stepper's, so each tile has its own hover box.
     f.hit(`ob-edit:${step}.${i}`, x, yy, w, 56, { x, y: yy, w, h: 56, r: 12 })
   })
   return y + rowsN * 64 + 8
 }
 
-// Wide docks: the step list drawn like the Settings rail (group labels,
-// 28 px rows, icon and name, the accent pill on the current step), with a
-// faint step number at the right; a finished step's number turns ok.
 export const RAIL_GROUPS = [['basics', [0, 1]], ['saving', [2, 3, 4]], ['limits', [5, 6]], ['finish', [7]]] as const
 export function railLabel(id: (typeof RAIL_GROUPS)[number][0]) {
   if (id === 'basics') return t('onboard.rail.basics')
@@ -680,7 +614,6 @@ function stepRail(f: Frame, cur: number) {
       f.icon(isStep ? STEPS[i]![0] : 'sparkles', x + 14, yy + 6, 16, on ? tk.atext : tk.dim)
       const nw = isStep ? f.text(x + w - 14, yy + 18.5, String(i + 1), 10.5, 400, on ? tk.atext : i < cur ? tk.ok : tk.cap, 'end') : 0
       f.text(x + 38, yy + 18.5, isStep ? STEPS[i]![1] : t('onboard.done'), 12.5, on ? 600 : 400, on ? tk.atext : tk.text, 'start', w - 50 - nw - 6)
-      // Every row but the current one presses, Done included.
       if (!on) f.hit(`ob-step:${i}`, x + 4, yy, w - 8, RAIL_ROW, box)
       yy += RAIL_ROW
     }
@@ -703,7 +636,6 @@ export function setupScene(d: SetupData) {
     f.setColumn(PAD + RAIL_W + PAD, d.width - 2 * PAD - RAIL_W - PAD)
   } else y = stepper(f, step)
   if (d.undo && step < SETUP_STEPS) {
-    // A step's change: the same Applied toast as the dock's, with Undo.
     const tk = f.t
     const undo = t('settings.undo')
     const uw = textW(undo, 12, true)
@@ -723,7 +655,6 @@ export function setupScene(d: SetupData) {
   return s
 }
 
-// What a step's press id asks for; the pane acts on it.
 export function setupMove(id: string, step: number): { step: number | null; finish?: boolean } | null {
   if (id === 'ob-next') return { step: Math.min(step + 1, SETUP_STEPS - 1) }
   if (id === 'ob-back') return { step: Math.max(step - 1, 0) }
@@ -731,7 +662,6 @@ export function setupMove(id: string, step: number): { step: number | null; fini
   if (id === 'ob-done' || id === 'ob-close') return { step: null, finish: true }
   if (id.startsWith('ob-step:') || id.startsWith('ob-edit:')) {
     const n = Number(id.slice(8).split('.')[0])
-    // The rail's Done row (n === SETUP_STEPS) opens the Done page without finishing.
     return Number.isInteger(n) && n >= 0 && n <= SETUP_STEPS ? { step: n } : null
   }
   return null

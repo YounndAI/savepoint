@@ -20,10 +20,6 @@ import { loadLocales, resetI18nForTest, setLanguage } from '../hooks/i18n/index'
 import { drawerScene, firstFit, noteScene, savesScene, type MenuData } from '../hooks/menu-scenes'
 import { textW } from '../hooks/svg-kit'
 
-// Drawer width round (2026-11-25): buttons sized from their label, short
-// forms where a tile has fixed room, and a cut instead of a run into the
-// switch or icon beside it. English keeps its sizes.
-
 const LONG = {
   tag: 'xx', endonym: 'Long', aliases: ['long'], messages: {
     'drawer.open': 'Ouvrir maintenant',
@@ -101,9 +97,7 @@ test('the Automatic saving tile takes short forms, and cuts what still does not 
     expect(shown).toContain('Auto')
     expect(shown.some(s => s.startsWith('Automatisches'))).toBe(false)
   }
-  // The narrow tile's line beside the switch: the short form.
   expect(texts(drawerScene(base(560), null).svg()).some(s => s.startsWith('Bei '))).toBe(true)
-  // The paused title's short form is still too long: cut, never past the switch.
   const paused = texts(drawerScene(base(900, { isPaused: true }), null).svg()).find(s => s.startsWith('Pausiert'))
   expect(paused?.endsWith('\u2026')).toBe(true)
   resetI18nForTest()

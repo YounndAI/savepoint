@@ -14,20 +14,12 @@
  * limitations under the License.
  */
 
-// Export: a copy of the save to share. The person picks the parts; Facts and
-// Where start off (they hold folders, files and links); one switch hides
-// private paths and names. Only the save body is read: the ledger, the
-// session note and snapshots never go in.
-
 import { t } from './i18n/index'
 import { redactKeys } from './transcript'
-
 
 const NL = String.fromCharCode(10)
 
 export type PartId = 'summary' | 'next' | 'decisions' | 'notes' | 'facts' | 'where'
-// `label`, `hint` and `tip` are drawn: getters on the catalog. `heads` are
-// the save file's own headings, which stay English (the file format).
 export type Part = { id: PartId; readonly label: string; readonly hint: string; heads: string[]; isPrivate: boolean; readonly tip: string }
 
 export const PARTS: Part[] = [
@@ -38,7 +30,6 @@ export const PARTS: Part[] = [
   { id: 'facts', get label() { return t('msg.export.facts.label') }, get hint() { return t('msg.export.facts.hint') }, heads: ['Facts'], isPrivate: true, get tip() { return t('msg.export.facts.tip') } },
   { id: 'where', get label() { return t('msg.export.where.label') }, get hint() { return t('msg.export.where.hint') }, heads: ['Where'], isPrivate: true, get tip() { return t('msg.export.where.tip') } },
 ]
-// The hide switch's tip, in the shown language.
 export function hideTip() {
   return t('msg.export.hideTip')
 }
@@ -79,11 +70,6 @@ function sections(body: string): { title: string; now: string; secs: Sec[] } {
   return { title, now, secs }
 }
 
-// A path's folders may hold spaces ("C:/Users/Ana Maria/My Docs/plan.md"):
-// a spaced part counts while a separator follows it. A spaced last part
-// counts up to the nearest file extension when the words before it hold no
-// dot or @ ("Private Plan.docx"); otherwise it ends at the space, so a
-// sentence such as "plan.md and notes.txt" is not swallowed.
 const SEG = "[^\\s`\"'|)\\]>\\\\/]+"
 const WORD = "[^\\s`\"'|)\\]>\\\\/@]+"
 const PRE = "[^\\s`\"'|)\\]>\\\\/@.]+"
@@ -95,8 +81,6 @@ const UNC_PATH = new RegExp(`\\\\\\\\${SEG}[\\\\/]?${TAIL}`, 'g')
 const KEY_MARK = '[key not kept]'
 const marks = (s: string) => s.split(KEY_MARK).length - 1
 
-// Pure: recognised secrets replaced as in model prompts; private paths, the
-// user name and emails replaced with [hidden].
 export function hidePrivate(text: string, names: readonly string[] = []): { text: string; count: number } {
   let count = 0
   const swap = (_m: string) => {
@@ -121,7 +105,6 @@ export function hidePrivate(text: string, names: readonly string[] = []): { text
   return { text: out, count }
 }
 
-// Pure: the export text for a choice.
 export function buildExport(saveText: string, choice: ExportChoice, names: readonly string[] = []): Built {
   const { title, now, secs } = sections(bodyOf(saveText))
   const out: string[] = []
@@ -158,7 +141,6 @@ function trimBlank(lines: string[]) {
   return lines.slice(a, b)
 }
 
-// Pure: the summary line under the checklist.
 export function exportSummary(b: Built, choice: ExportChoice) {
   const n = PARTS.filter(p => choice.on[p.id]).length
   const priv = PARTS.some(p => p.isPrivate && choice.on[p.id])
@@ -167,15 +149,10 @@ export function exportSummary(b: Built, choice: ExportChoice) {
   return t('msg.export.summaryLine', { n, pages, privacy })
 }
 
-// Pure: a default file next to the save, for the prompt box.
 export function defaultExportPath(savePath: string) {
   return savePath.replace(/\.md$/i, '') + '-share.md'
 }
 
-// ---- engine side ----
-
-// Pure: a save's title and time for the Export header, from its H1 and its
-// frontmatter (modified, else created), else the file name.
 export function saveLabel(text: string, path: string) {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? ''
   const iso = /^modified:\s*"?(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/m.exec(fm) ?? /^created:\s*"?(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/m.exec(fm)
@@ -186,7 +163,6 @@ export function saveLabel(text: string, path: string) {
 export type ExportState = { choice: ExportChoice; savePath: string | null; latestPath: string | null; text: string | null; names: string[]; flash: string | null }
 export const exporting: ExportState = { choice: startChoice(), savePath: null, latestPath: null, text: null, names: [], flash: null }
 
-// The header label when the chosen save is not the latest; null otherwise.
 export function exportWhich() {
   const norm = (p: string | null) => (p ?? '').replace(/\\/g, '/').toLowerCase()
   if (!exporting.savePath || exporting.text === null || norm(exporting.savePath) === norm(exporting.latestPath)) return null
@@ -208,8 +184,6 @@ export function currentExport(): Built | null {
   return exporting.text ? buildExport(exporting.text, exporting.choice, exporting.names) : null
 }
 
-// The real path of a file or of the folder it would go in, for comparing two
-// paths: links resolved where the host reports them, case and slashes folded.
 async function realOf($: any, p: string) {
   const norm = (x: string) => x.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
   const st: any = await $.fs.stat(p).catch(() => null)
@@ -222,22 +196,15 @@ async function realOf($: any, p: string) {
   return norm(p)
 }
 
-// An existing file is replaced only when the same command comes again
-// within REPLACE_CONFIRM_MS.
 export const REPLACE_CONFIRM_MS = 20_000
 let pendingReplace: { path: string; at: number } | null = null
 export function resetExportConfirmForTest() {
   pendingReplace = null
 }
 
-// What writeExport did. 'saved' and 'replaced' wrote the file; 'confirm'
-// asks for the same command again to replace an existing file; 'failed'
-// wrote nothing (`reason` says why). `text` is the reply in words.
 export type ExportReason = 'noSave' | 'badName' | 'isSave' | 'writeFailed'
 export type ExportResult = { outcome: 'saved' | 'replaced' | 'confirm'; path: string; text: string } | { outcome: 'failed'; reason: ExportReason; text: string }
 
-// Write the export to a .md file the person named. Never over the save
-// itself; over another existing file only after a second identical command.
 export async function writeExport($: any, target: string, at: number = Date.now()): Promise<ExportResult> {
   const b = currentExport()
   if (!b) return { outcome: 'failed', reason: 'noSave', text: t('msg.export.noSave') }

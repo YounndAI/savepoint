@@ -14,20 +14,6 @@
  * limitations under the License.
  */
 
-// savepoint's languages: English compiled in, every other language one JSON
-// file in hooks/i18n/locales/<tag>.json, found at session start. Each pick
-// is kept in the store under a key of its own that names its stamp and
-// never changes, so a module reload or another window keeps it, the newest
-// wins, and no late write or delete can take it away. Read files and
-// settings outside render; t() only reads what is loaded.
-//
-// Import from './i18n/index' (one specifier everywhere, so a search finds
-// every user). Tables of text keyed by an id hold a MessageRef, never a
-// rendered string: `const LABEL: Record<Id, MessageRef> = { save: ref('action.saveNow') }`,
-// then `tr(LABEL[id])` where it is drawn, so a language switch shows at once.
-// Never name a local `t`, `ts`, `ref` or `tr` in a file that imports them:
-// the shadowed call is not this module's, and the key scan cannot tell.
-
 import { shortTokens } from './format'
 import { EN, EN_META, type EnEntry, type Key } from './en'
 import { isPlural, MAX_PROBLEMS, SLOT, validateLocale, type Entry, type LocaleFile, type Problem, type Text } from './check'
@@ -37,35 +23,14 @@ import { after } from './timer'
 export type { Key } from './en'
 export { HAS_TIMERS, TIMERS_LINE, waitAtMost } from './timer'
 
-// The pick as savepoint stored it before stamped picks: a plain string.
-// Still read (as the oldest pick), never written.
 export const LANGUAGE_KEY = 'language'
-// Every pick is written once, under its own key: LANGUAGE_SLOT + stamp and
-// pick ("language@<at>.<writer>.<seq>.<tag>"), and never changed. The newest
-// key is the pick, found from the key list alone however many there are. A
-// key is removed only when a newer one exists, so no delete, late or not,
-// can take away the newest pick. A key LANGUAGE_SLOT + writer id (no dots)
-// is an earlier build's per-window slot: read, never written or removed.
 export const LANGUAGE_SLOT = 'language@'
 export const LOCALES_DIR = 'hooks/i18n/locales'
-// A language file larger than this, in UTF-8 bytes, is skipped (the biggest
-// real one is far smaller).
 const MAX_FILE_BYTES = 1024 * 1024
-// Each host read or write during a load or a switch gives up after this
-// long, so the queue never waits on a call that does not answer.
 const READ_MS = 3_000
-// The shown language's messages kept across a module reload stay under this,
-// in UTF-8 bytes. Sized from the catalog: the Devanagari pseudo file (longer
-// than real Devanagari text) is about 252 bytes a key at 1,580 keys; 1,700 keys (the
-// projection with every slice) with half again for headroom (about 627 KiB)
-// fit, as does twice today's file, and a test holds it. It stays under the
-// largest file the loader reads (1 MiB).
 export const MAX_KEPT_BYTES = 896 * 1024
-// A stored pick this much older than the newest is removed, so the picks of
-// windows long closed do not pile up.
 const SLOT_KEEP_MS = 7 * 24 * 60 * 60 * 1000
 
-// pick: what the person chose ('auto' or a tag). source: why tag is shown.
 export type LangSource = 'pick' | 'claude' | 'default' | 'missing'
 export type LocaleSnapshot = { readonly tag: string; readonly pick: string; readonly source: LangSource; readonly revision: number }
 export type Language = { tag: string; endonym: string }
@@ -73,30 +38,21 @@ export type Language = { tag: string; endonym: string }
 type Loaded = { file: LocaleFile; intl: string; rules: Intl.PluralRules; nums: Intl.NumberFormat; names: string[]; fmts: Map<string, any> }
 type FileReport = { name: string; tag: string | null; problems: Problem[]; more: number }
 
-// ---- types for keys and their placeholders --------------------------------
-
-// Mirrors SLOT in check.ts: a test checks every {…} in English is an identifier.
 type Slots<S> = S extends `${string}{${infer P}}${infer R}` ? P | Slots<R> : never
 type ValSlots<O> = { [k in keyof O]: O[k] extends string ? Slots<O[k]> : O[k] extends object ? ValSlots<O[k]> : never }[keyof O]
 type EntrySlotsOf<E> = E extends string ? Slots<E> : E extends { plural: infer P extends string } ? P | Exclude<ValSlots<Omit<E, 'plural' | 'cap'>>, 'max'> : ValSlots<E>
 type PluralArgOf<E> = E extends { plural: infer P extends string } ? P : never
 export type SlotsOf<K extends Key> = EntrySlotsOf<(typeof EN)[K]>
-// The count of a plural is a number; other placeholders take text or a number.
 export type Args<K extends Key> = { [P in SlotsOf<K>]: P extends PluralArgOf<(typeof EN)[K]> ? number : string | number }
 type ArgsTuple<K extends Key> = [SlotsOf<K>] extends [never] ? [args?: Record<string, never>] : [args: Args<K>]
-// One literal key per call: a union (a key held in a variable typed Key) is
-// refused, so every use can be found by searching for the key.
 type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
 type Lit<K extends Key> = IsUnion<K> extends false ? K : never
 
 export type MessageRef = { readonly key: Key; readonly args?: Readonly<Record<string, string | number>> }
 
-// ---- state ----------------------------------------------------------------
-
 const EN_MESSAGES = EN as unknown as Record<string, EnEntry>
 const EN_FILE: LocaleFile = { tag: 'en', endonym: EN_META.endonym, aliases: [...EN_META.aliases], intl: 'en-GB', messages: EN as unknown as Record<string, Entry> }
 const EN_LOADED = compile(EN_FILE, ownNames(EN_FILE))
-// UTF-8 length, without TextEncoder (the mod runtime does not promise it).
 export function utf8Bytes(s: string) {
   let n = 0
   for (let i = 0; i < s.length; i++) {
@@ -124,11 +80,8 @@ function compile(file: LocaleFile, names: string[]): Loaded {
   }
 }
 
-// One stored pick: what was chosen, when, by which module instance, and its
-// count in that instance. The newest stamp wins.
 export type PickRecord = { readonly v: 1; readonly pick: string; readonly at: number; readonly by: string; readonly seq: number }
 
-// This module instance's writer id: a reload or another window has its own.
 function writerId() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
 }
@@ -145,12 +98,8 @@ function newest(list: (PickRecord | null)[]): PickRecord | null {
   return best
 }
 
-// The key a record is stored under, and the record a key names.
 const PICK_KEY = /^language@(\d{1,13})\.([a-z0-9]{1,40})\.(\d{1,12})\.([A-Za-z0-9-]+)$/
-// A pick as it may stand in a key name.
 const KEY_PICK = /^[A-Za-z0-9-]+$/
-// Stamps stay far below 2^53, so a stamp plus a step is always a new number
-// (year 2286; Date.now() is about 1.8e12). A larger stamp is not a pick.
 const MAX_AT = 9_999_999_999_999
 const isStamp = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= MAX_AT
 export function pickKey(r: PickRecord) {
@@ -162,7 +111,6 @@ function keyRecord(k: string): PickRecord | null {
   return { v: 1, at: Number(m[1]), by: m[2]!, seq: Number(m[3]), pick: m[4]! }
 }
 
-// A stored value as a record; the old plain string counts as the oldest pick.
 function recordOf(x: unknown): PickRecord | null {
   if (typeof x === 'string') return x === '' ? null : { v: 1, pick: x, at: 0, by: '', seq: 0 }
   if (!x || typeof x !== 'object') return null
@@ -178,20 +126,14 @@ let candidates: Candidate[] = [{ tag: 'en', names: EN_LOADED.names }]
 let active: Loaded = EN_LOADED
 let listed: Language[] = [{ tag: 'en', endonym: EN_FILE.endonym }]
 let reports: FileReport[] = []
-// Starts at the load time, so a cache kept across a module reload never
-// matches a revision from before it.
 let snap: LocaleSnapshot = { tag: 'en', pick: 'auto', source: 'default', revision: Date.now() }
 let claudeLanguage: string | null = null
-// The pick primeLanguage put back from before a module reload (null: none).
 let primed: string | null = null
 let log: (line: string) => void = () => undefined
 const logged = new Set<string>()
 const missing = new Map<string, Set<string>>()
 let chain: Promise<unknown> = Promise.resolve()
 
-
-
-// Paths and long noise out of a log line: the run log is kept on disk.
 function bare(err: unknown) {
   return String((err as any)?.message ?? err ?? 'unknown')
     .replace(/(?:[A-Za-z]:)?[\\/](?:[^\s'"\\/]+[\\/])+[^\s'"]*/g, '<path>')
@@ -208,17 +150,14 @@ function logOnce(id: string, line: string) {
   } catch {}
 }
 
-// Tests only shorten the wait.
 let readMs = READ_MS
 
-// A host read with a deadline (none when the runtime has no timer at all).
 function within<T>($: any, p: Promise<T>, ms = readMs): Promise<T> {
   let stop: () => void = () => undefined
   const late = new Promise<never>((_, no) => (stop = after($, ms, () => no(new Error(`no answer in ${ms} ms`)))))
   return Promise.race([p, late]).finally(() => stop())
 }
 
-// How a host promise ended within ms: answered, refused, or still open.
 async function settle($: any, p: Promise<unknown>, ms: number): Promise<'ok' | 'failed' | 'late'> {
   let stop: () => void = () => undefined
   const late = new Promise<'late'>(done => (stop = after($, ms, () => done('late'))))
@@ -229,8 +168,6 @@ async function settle($: any, p: Promise<unknown>, ms: number): Promise<'ok' | '
   }
 }
 
-// Runs one load, switch or sync after the ones before it; a failure in one
-// never blocks the next, and answers with what holds when it failed.
 function queued<T>(job: () => Promise<T>, onError: () => T): Promise<T> {
   const run = chain.then(job).catch(() => onError())
   chain = run
@@ -241,7 +178,6 @@ export function snapshot(): LocaleSnapshot {
   return snap
 }
 
-// For draw caches: changes on every language change and every load.
 export function langKey() {
   return `${snap.tag}#${snap.revision}`
 }
@@ -254,9 +190,6 @@ export function hasLanguage(tag: string) {
   return loadedTag(tag) !== null
 }
 
-// ---- Auto: mapping a name or code to a loaded language ---------------------
-
-// The loaded tag a pick or code names, whatever its case ("pt-br" is pt-BR).
 function loadedTag(tag: string): string | null {
   if (registry.has(tag)) return tag
   const lower = tag.toLowerCase()
@@ -264,9 +197,6 @@ function loadedTag(tag: string): string | null {
   return null
 }
 
-// Free text such as "japanese", "日本語", "ja-JP", "pt_PT.UTF-8" or "zh-TW",
-// to a loaded tag, or null (Auto then shows English). Traditional Chinese
-// never maps to Simplified. The rules are in resolve.ts.
 export function resolveLang(input: unknown): string | null {
   return resolveIn(input, candidates)
 }
@@ -276,17 +206,12 @@ function decide(pick: string): Omit<LocaleSnapshot, 'revision'> {
   if (pick !== 'auto') {
     const tag = loadedTag(pick)
     if (tag !== null) return { tag, pick: tag, source: 'pick' }
-    // A pick with no file acts as Auto, as the picker
-    // already shows; the source still says why for Doctor. A Traditional
-    // Chinese pick never shows Simplified: a Traditional file under another
-    // code, else English.
     if (isTraditionalChinese(pick)) return { tag: resolveLang(pick) ?? 'en', pick, source: 'missing' }
     return { tag: fromClaude ?? 'en', pick, source: 'missing' }
   }
   return fromClaude ? { tag: fromClaude, pick, source: 'claude' } : { tag: 'en', pick, source: 'default' }
 }
 
-// isForced: files were (re)loaded, so cached text may differ even for the same tag.
 function publish(pick: string, isForced = false) {
   const next = decide(pick)
   if (isForced || next.tag !== snap.tag || next.pick !== snap.pick || next.source !== snap.source) snap = { ...next, revision: snap.revision + 1 }
@@ -301,13 +226,6 @@ function setRegistry(next: Map<string, Loaded>) {
   listed = [EN_FILE, ...rest].map(f => ({ tag: f.tag, endonym: f.endonym }))
 }
 
-// ---- the shown language across a module reload -----------------------------
-
-// A reload starts with empty module state; the shown language and its file
-// are kept in $.state (memory, kept across a reload) so the first draw after
-// it is not English while the files are read again.
-// Only what drawing needs: the tag, its plural locale, the endonym for the
-// picker and the messages; none when the messages are too large to keep.
 type KeptFile = { tag: string; endonym: string; intl?: string; messages: Record<string, Entry> }
 type Kept = { tag: string; pick: string; source: LangSource; file: KeptFile | null }
 
@@ -331,10 +249,6 @@ async function keep($: any) {
   } catch {}
 }
 
-// Session start: the language shown before a module reload, until the files
-// are read again. true when one was put back. opts.log is the run-log line
-// writer (set here so a missing key drawn before the load is logged);
-// opts.waitMs bounds the read.
 export async function primeLanguage($: any, opts: { log?: (line: string) => void; waitMs?: number } = {}): Promise<boolean> {
   if (opts.log) log = opts.log
   let kept: any
@@ -355,42 +269,16 @@ export async function primeLanguage($: any, opts: { log?: (line: string) => void
   return true
 }
 
-// ---- the pick in the store ---------------------------------------------------
-
 let WRITER = writerId()
 let writes = 0
-// This instance's newest write that was answered (null: none).
 let mine: PickRecord | null = null
-// The record behind the shown pick.
 let seen: PickRecord | null = null
-// The highest stamp this instance ever sent, answered or not: each new
-// write is stamped above it, so a late one never outranks a later one.
 let lastAt = 0
-// The highest stamp of a pick (not a repair) this instance sent.
 let pickAt = 0
-// A write had no answer in time, or was refused, and may still land (a host
-// can store a write it reports as failed): the next tick stores the shown
-// pick again, stamped above it.
 let isRepairDue = false
-// A pick is stamped at least PICK_STEP above every pick it has seen; a repair
-// only 1 above what it read. So a pick made after another window's late write
-// always outranks the repair of that write, whichever lands first.
-// Known limits: a pick made before the late write was visible is ordered by
-// the two clocks, so a clock running behind can still lose to a repair; and
-// the repair is owed by this module instance only, so a write that lands
-// after a module reload or after the window closed stays the pick.
 const PICK_STEP = 2
 
-// The newest stored pick, and the keys no reader needs any more: this
-// instance's keys older than mine, and any stamped pick SLOT_KEEP_MS older
-// than the newest. This instance's other keys are writes it was not told
-// landed; mine stands for them, so its own late write is never taken for a
-// newer pick. A host without keys() gives the old key only.
-// isComplete: the key list was read; false means best may miss newer picks.
 async function readPicks($: any): Promise<{ best: PickRecord | null; stale: string[]; isComplete: boolean }> {
-  // A host with no keys() at all (the call throws at once) lists nothing,
-  // ever: that is complete, only the old key exists there. A keys() that
-  // fails, gives no answer in time or answers no list is not.
   let keys: unknown = []
   let listing: Promise<unknown> | null = null
   try {
@@ -414,16 +302,11 @@ async function readPicks($: any): Promise<{ best: PickRecord | null; stale: stri
   }
   const values = await Promise.all(loose.map(k => within($, Promise.resolve($.store.get(k))).then(recordOf, () => null)))
   const best = newest([...values, ...stamped.filter(s => s.rec.by !== WRITER).map(s => s.rec), mine])
-  // Another window's pick goes only once two picks are newer than it and the
-  // newest is a week newer: one newer write may be a late one its window was
-  // told failed, so the pick before it stays while that one stands alone.
   const newerThan = (r: PickRecord) => stamped.filter(s => isNewer(s.rec, r)).length
   const stale = stamped.filter(s => (s.rec.by === WRITER ? mine !== null && isNewer(mine, s.rec) : best !== null && best.at - s.rec.at >= SLOT_KEEP_MS && newerThan(s.rec) >= 2)).map(s => s.key)
   return { best, stale, isComplete }
 }
 
-// Removes keys nothing reads any more; nothing waits for it. Safe whenever
-// it lands: a key never changes, and the newest is never among them.
 function drop($: any, keys: string[]) {
   for (const k of keys) {
     try {
@@ -432,9 +315,6 @@ function drop($: any, keys: string[]) {
   }
 }
 
-// Writes one record under its own key. 'ok': it is this instance's pick.
-// 'late': it may land later; a late pick is then repaired, a late repair
-// then counts as answered.
 async function send($: any, rec: PickRecord, isPick: boolean): Promise<'ok' | 'failed' | 'late'> {
   lastAt = Math.max(lastAt, rec.at)
   if (isPick) pickAt = Math.max(pickAt, rec.at)
@@ -450,12 +330,10 @@ async function send($: any, rec: PickRecord, isPick: boolean): Promise<'ok' | 'f
     mine = rec
     isRepairDue = false
   } else if (outcome === 'failed') {
-    // The host may have stored it anyway: repair on the next tick.
     isRepairDue = true
   } else {
     isRepairDue = true
     const landed = async () => {
-      // Only the newest write this instance sent may settle the repair.
       if (rec.seq !== writes || !isRepairDue) return
       if (isPick) return repair($)
       mine = rec
@@ -466,14 +344,6 @@ async function send($: any, rec: PickRecord, isPick: boolean): Promise<'ok' | 'f
   return outcome
 }
 
-// A pick of this instance had no answer in time or was refused, may land,
-// and other windows may take it up. Store the newest pick again (what this
-// window shows after this read), stamped 1 above every pick this instance
-// sent and the newest it read: above the late one, but below any pick
-// another window makes after seeing either (those step PICK_STEP). A retried
-// repair keeps that stamp. A pick that cannot stand in a key name (an old
-// 'pt_BR') is stored as the loaded tag it names, else as Auto. Waits for a
-// tick that reads the key list. Never removes anything.
 async function repair($: any) {
   const read = await readPicks($)
   if (!read.isComplete) return
@@ -483,8 +353,6 @@ async function repair($: any) {
   await send($, { v: 1, pick, at: Math.max(pickAt, base?.at ?? 0) + 1, by: WRITER, seq: ++writes }, false)
 }
 
-// ---- loading ----------------------------------------------------------------
-
 type Listed = { name: string; kind?: string; size?: number; isLink?: boolean }
 function entryOf(x: unknown): Listed | null {
   if (typeof x === 'string') return { name: x }
@@ -493,7 +361,6 @@ function entryOf(x: unknown): Listed | null {
   return { name: o.name, kind: typeof o.kind === 'string' ? o.kind : undefined, size: typeof o.size === 'number' ? o.size : undefined, isLink: o.isLink === true }
 }
 
-// Claude Code's own language setting: free text, or null when not set.
 async function readClaudeLanguage($: any): Promise<string | null> {
   let v: unknown
   try {
@@ -501,7 +368,6 @@ async function readClaudeLanguage($: any): Promise<string | null> {
   } catch {
     v = { failed: true }
   }
-  // A host without the keyed read answers with the whole settings object.
   if (v !== undefined && v !== null && typeof v === 'object') {
     try {
       const all: any = await within($, Promise.resolve($.settings.read()))
@@ -513,12 +379,6 @@ async function readClaudeLanguage($: any): Promise<string | null> {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : null
 }
 
-// At session start (and after a module reload, which re-runs it): find the
-// language files, check each against English, read the pick and Claude
-// Code's language setting, then publish. fallbackPick is the older
-// settings.language value, used until a pick is stored. Runs in the same
-// queue as switches, so a late load never undoes a newer pick. A load that
-// fails answers with the snapshot that holds then.
 export function loadLocales($: any, opts: { fallbackPick?: string; log?: (line: string) => void } = {}): Promise<LocaleSnapshot> {
   if (opts.log) log = opts.log
   return queued(() => load($, opts.fallbackPick), () => snap)
@@ -541,16 +401,11 @@ async function load($: any, fallbackPick: string | undefined) {
       if (!/ENOENT/.test(String((err as any)?.message ?? err))) nextReports.push({ name: LOCALES_DIR, tag: null, problems: [{ key: null, reason: `folder unreadable: ${bare(err)}`, drop: true }], more: 0 })
     }
     const listedNow = (Array.isArray(entries) ? entries : []).map(entryOf).filter((e): e is Listed => e !== null && /\.json$/i.test(e.name)).sort((a, b) => (a.name < b.name ? -1 : 1))
-    // Names, kinds and sizes first; then every candidate is read at once, so
-    // one slow read does not add up with the others.
     const toRead: { ent: Listed; rep: FileReport }[] = []
     for (const ent of listedNow) {
       const rep: FileReport = { name: ent.name, tag: null, problems: [], more: 0 }
       nextReports.push(rep)
       const drop = (reason: string) => rep.problems.push({ key: null, reason, drop: true })
-      // Only plain files directly in the folder: no links, no paths in names,
-      // no huge files. A host that lists names only gives no kind, link or
-      // size, so those checks then rest on the read and its size.
       if (!/^[A-Za-z0-9-]+\.json$/i.test(ent.name)) drop('not a language file name')
       else if (ent.isLink || (ent.kind !== undefined && ent.kind !== 'file')) drop('not a plain file')
       else if (ent.size !== undefined && ent.size > MAX_FILE_BYTES) drop('too large')
@@ -597,7 +452,6 @@ async function load($: any, fallbackPick: string | undefined) {
       found.push({ name: ent.name, file: v.file })
     }
   }
-  // Names: tags first, then endonyms, then aliases; the first owner keeps a name.
   const owner = new Map<string, string>()
   const claim = (n: string, tag: string) => {
     const k = fold(n)
@@ -609,7 +463,6 @@ async function load($: any, fallbackPick: string | undefined) {
   }
   for (const n of EN_LOADED.names) owner.set(n, 'en')
   const names = new Map<string, string[]>(found.map(f => [f.file.tag, [fold(f.file.tag)]]))
-  // Name problems share the file's MAX_PROBLEMS with the others.
   const note = (f: { name: string }, reason: string) => {
     const rep = nextReports.find(r => r.name === f.name)!
     if (rep.problems.length < MAX_PROBLEMS) rep.problems.push({ key: null, reason, drop: false })
@@ -632,41 +485,28 @@ async function load($: any, fallbackPick: string | undefined) {
   for (const f of found) next.set(f.file.tag, compile(f.file, [...new Set(names.get(f.file.tag)!)]))
   const [claude, { best: stored, stale, isComplete }] = await Promise.all([readClaudeLanguage($), readPicks($)])
   drop($, stale)
-  // Registry, setting and shown language change together.
   setRegistry(next)
   reports = nextReports
   claudeLanguage = claude
   seen = stored
   missing.clear()
-  // A load starts the run-log lines afresh: problems and missing keys are said again.
   logged.clear()
   for (const r of nextReports) {
     const n = r.problems.length + r.more
     if (n > 0) logOnce(`load:${r.name}:${n}:${r.problems[0]!.reason}`, `language file ${r.name}: ${n} problem${n === 1 ? '' : 's'}, first: ${r.problems[0]!.key ? `${r.problems[0]!.key}: ` : ''}${r.problems[0]!.reason}`)
   }
-  // An unread key list may hide the newest pick: the pick kept across the
-  // reload (primeLanguage) holds until a tick reads the list.
   const pick = !isComplete && primed !== null ? primed : stored ? stored.pick : typeof fallbackPick === 'string' && fallbackPick !== '' ? fallbackPick : 'auto'
   const s = publish(pick, true)
   await keep($)
   return s
 }
 
-// ---- switching --------------------------------------------------------------
-
-// The picker's write: serialized, and the shown language changes only after
-// the store has the new pick. false: refused, not stored, or no answer in
-// time; nothing changed. A write with no answer may land later: repair()
-// then stores the shown pick again, stamped above it.
 export function setLanguage($: any, pick: string): Promise<boolean> {
   return queued(async () => {
     const tag = typeof pick !== 'string' ? null : pick === 'auto' ? 'auto' : loadedTag(pick)
     if (tag === null) return false
     const [claude, { best, isComplete }] = await Promise.all([tag === 'auto' ? readClaudeLanguage($) : claudeLanguage, readPicks($)])
-    // Without the key list the stamp could fall below a pick not seen, and
-    // the pick could not be found again: refused, nothing changes.
     if (!isComplete) return false
-    // PICK_STEP above every pick read, above every write sent here, even if the clock stepped back.
     const rec: PickRecord = { v: 1, pick: tag, at: Math.max(Date.now(), (best?.at ?? 0) + PICK_STEP, (seen?.at ?? 0) + PICK_STEP, lastAt + 1), by: WRITER, seq: ++writes }
     if ((await send($, rec, true)) !== 'ok') return false
     seen = rec
@@ -678,10 +518,6 @@ export function setLanguage($: any, pick: string): Promise<boolean> {
   }, () => false)
 }
 
-// For a press: checks the pick at once and queues the switch, so the press
-// hook returns well inside its budget however slow the store is. 'refused':
-// no such language, nothing queued. onDone hears whether the pick was stored
-// (then redraw; false: say nothing changed); it may run long after the press.
 export function requestLanguage($: any, pick: string, onDone?: (isSet: boolean) => void): LanguageRequest {
   if (typeof pick !== 'string' || (pick !== 'auto' && loadedTag(pick) === null)) return 'refused'
   const tell = (isSet: boolean) => {
@@ -693,11 +529,6 @@ export function requestLanguage($: any, pick: string, onDone?: (isSet: boolean) 
   return 'pending'
 }
 
-// For the session tick: another window's newer pick, or a changed Claude
-// Code setting (reread while the pick is Auto or names no loaded file,
-// which acts as Auto). true when the shown
-// language or its source changed. A stamp older than the one shown is a
-// superseded write and is ignored.
 export function syncLanguage($: any): Promise<boolean> {
   return queued(async () => {
     if (isRepairDue) await repair($)
@@ -716,8 +547,6 @@ export function syncLanguage($: any): Promise<boolean> {
   }, () => false)
 }
 
-// For Doctor: the pick, what shows and why, each file's problems, and the
-// keys found missing while drawing.
 export function languageReport() {
   return {
     ...snap,
@@ -728,13 +557,10 @@ export function languageReport() {
   }
 }
 
-// ---- rendering --------------------------------------------------------------
-
 function pickText(x: Text, isShort: boolean) {
   return typeof x === 'string' ? x : isShort ? (x.short ?? x.full) : x.full
 }
 
-// English shows numbers as before (1234, not 1,234); other languages group them.
 function fill(s: string, args: Readonly<Record<string, string | number>> | undefined, l: Loaded) {
   if (args === undefined) return s
   return s.replace(SLOT, (all, name: string) => {
@@ -749,7 +575,6 @@ function renderIn(l: Loaded, e: Entry, en: EnEntry, args: Readonly<Record<string
   const cap = isPlural(en) ? en.cap : undefined
   const n = Number(args?.[e.plural])
   if (cap !== undefined && n > cap && e.over !== undefined) return fill(pickText(e.over, isShort), { ...args, max: cap }, l)
-  // An exact zero form, where the file has one; else the language's rules.
   const branch = (n === 0 && e.zero !== undefined ? e.zero : Number.isFinite(n) ? (e as any)[l.rules.select(n)] : undefined) ?? e.other
   if (branch === undefined) throw new Error('no branch')
   return fill(pickText(branch as Text, isShort), args, l)
@@ -759,7 +584,6 @@ function noteMissing(tag: string, key: string) {
   let keys = missing.get(tag)
   if (!keys) missing.set(tag, (keys = new Set()))
   keys.add(key)
-  // One line per language in the run log; Doctor counts the keys.
   logOnce(`miss:${tag}`, `language ${tag}: ${key} missing, English shown (Doctor shows how many keys are missing)`)
 }
 
@@ -785,18 +609,14 @@ function render(key: Key, args: Readonly<Record<string, string | number>> | unde
   }
 }
 
-// The full form of a message in the shown language.
 export function t<K extends Key>(key: K & Lit<K>, ...a: ArgsTuple<K>): string {
   return render(key, a[0] as any, false)
 }
 
-// The short form; the same language's full form when it has none.
 export function ts<K extends Key>(key: K & Lit<K>, ...a: ArgsTuple<K>): string {
   return render(key, a[0] as any, true)
 }
 
-// A message kept for later (a pending flash, an Undo label): rendered when
-// drawn, so a language switch in between shows the new language.
 export function ref<K extends Key>(key: K & Lit<K>, ...a: ArgsTuple<K>): MessageRef {
   return a[0] === undefined ? { key } : { key, args: a[0] as any }
 }
@@ -805,9 +625,6 @@ export function tr(r: MessageRef, isShort = false): string {
   return render(r.key, r.args, isShort)
 }
 
-// ---- formatters ---------------------------------------------------------------
-
-// One Intl formatter per language and kind, made on first use.
 function cached<T>(l: Loaded, id: string, make: (intl: string) => T): T | null {
   if (l.fmts.has(id)) return l.fmts.get(id)
   let f: T | null = null
@@ -825,10 +642,6 @@ export function count(n: number) {
   return l === EN_LOADED ? String(n) : l.nums.format(n)
 }
 
-// Token counts: English exactly as the band always showed them ("480k",
-// "1.2M"); elsewhere the language's compact form ("48万", "4.8 लाख"). Where
-// a language has no short form for thousands (German, Italian: "480.000"),
-// "480k" style with the language's digits.
 export function tokens(n: number) {
   const l = active
   if (l === EN_LOADED) return shortTokens(n)
@@ -836,15 +649,11 @@ export function tokens(n: number) {
   if (!f) return shortTokens(n)
   const out = f.format(n)
   if (n < 1000 || /[^\d\s.,'\u00a0\u202f]/u.test(out)) return out
-  // Languages that count in ten thousands (Japanese, Chinese: 1.2万) keep
-  // their own digits below that, never an English k.
   if (n < 10_000 && cached(l, 'myriad', () => /[^\d\s.,'\u00a0\u202f]/u.test(f.format(10_000)))) return out
   if (n < 999_500) return `${l.nums.format(Math.round(n / 1000))}k`
   return f.format(Math.round(n / 100_000) * 100_000)
 }
 
-// A number with a fixed count of decimals: English exactly as toFixed;
-// elsewhere the language's own digits and decimal mark ("1,5" in German).
 export function decimal(n: number, digits: number) {
   const l = active
   if (l === EN_LOADED) return n.toFixed(digits)
@@ -852,7 +661,6 @@ export function decimal(n: number, digits: number) {
   return f ? f.format(n) : n.toFixed(digits)
 }
 
-// `digits` > 0 keeps that many decimals (a fractional save point, 74.5).
 export function percent(points: number, digits = 0) {
   const l = active
   const en = digits > 0 ? `${points.toFixed(digits)}%` : `${Math.round(points)}%`
@@ -860,22 +668,15 @@ export function percent(points: number, digits = 0) {
   const f = cached(l, `percent:${digits}`, intl => new Intl.NumberFormat(intl, { style: 'percent', minimumFractionDigits: digits, maximumFractionDigits: digits }))
   if (!f) return en
   const out = f.format(points / 100)
-  // French typography wants a narrow no-break space (U+202F) before "%";
-  // Intl gives a full one (U+00A0).
   return /^fr\b/i.test(l.intl) ? out.replace(/ %/gu, ' %') : out
 }
 
-// Spanish short time gives "1:05", and a sentence around it ("a las {time}")
-// reads wrong before one o'clock; a two-digit hour ("01:05") fits every hour.
 const TWO_DIGIT_HOUR = /^es(?![a-z])/i
 
-// Hours and minutes: 24-hour "09:05" in English as before; elsewhere the
-// language's own short time ("09:05" in French, "오전 9:05" in Korean).
 export function clock(ms: number) {
   const l = active
   const f = l === EN_LOADED ? cached(l, 'clock', () => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })) : cached(l, 'clock', intl => new Intl.DateTimeFormat(intl, TWO_DIGIT_HOUR.test(intl) ? { hour: '2-digit', minute: '2-digit' } : { timeStyle: 'short' }))
   if (f && l !== EN_LOADED && TWO_DIGIT_HOUR.test(l.intl)) {
-    // Some runtimes ignore hour '2-digit' here: pad the hour part by hand.
     return f.formatToParts(ms).map(p => (p.type === 'hour' && /^\d$/.test(p.value) ? `0${p.value}` : p.value)).join('')
   }
   if (f) return f.format(ms)
@@ -888,15 +689,11 @@ export function date(ms: number, o: Intl.DateTimeFormatOptions) {
   return f ? f.format(ms) : new Date(ms).toISOString().slice(0, 10)
 }
 
-// A list of names or facts: "a, b and c" (conjunction) or "a, b or c".
 export function list(items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') {
   const f = cached(active, `list:${type}`, intl => new Intl.ListFormat(intl, { type, style: 'long' }))
   return f ? f.format(items) : items.join(', ')
 }
 
-// A span of time, the way the band has always shown it in English: "45s",
-// "12m", "1h05". The units are catalog keys (dur.*), so each language words
-// them; no Intl.RelativeTimeFormat, which says "in 5 minutes".
 export function duration(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000))
   if (s < 60) return t('dur.seconds', { n: s })
@@ -905,13 +702,10 @@ export function duration(ms: number) {
   return t('dur.hours', { h: Math.floor(m / 60), mm: String(m % 60).padStart(2, '0') })
 }
 
-// Tests only: a shorter host wait (ms), so a call that never answers is quick to test.
 export function setI18nWaitsForTest(w: { readMs?: number } = {}) {
   readMs = w.readMs ?? READ_MS
 }
 
-// Tests only: back to English with no files, no pick and no Claude setting,
-// as a module reload: a new writer id, so the old keys are another window's.
 export function resetI18nForTest() {
   WRITER = writerId()
   mine = null
@@ -931,10 +725,6 @@ export function resetI18nForTest() {
   snap = { tag: 'en', pick: 'auto', source: 'default', revision: snap.revision + 1 }
 }
 
-// Tests only: play two windows in one module (the loader refuses a second
-// copy of the module in a test). Puts the given window's state in place, or
-// a fresh window's (a new writer id), and returns the state it replaced. A
-// write still in flight finishes in whichever window is in place then.
 export type WindowForTest = { readonly held: readonly unknown[] }
 export function swapWindowForTest(next?: WindowForTest): WindowForTest {
   const held: unknown[] = [registry, candidates, active, listed, reports, snap, claudeLanguage, log, chain, WRITER, writes, mine, seen, lastAt, isRepairDue, new Set(logged), new Map(missing), pickAt, primed]

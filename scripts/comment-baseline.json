@@ -1,0 +1,10 @@
+{
+  "plugin/hooks/brand-pages.ts": 1,
+  "plugin/hooks/core.ts": 1,
+  "plugin/hooks/pane-scenes.ts": 2,
+  "plugin/hooks/vault.ts": 1,
+  "plugin/tests/fixtures/protocol-yon.ts": 3,
+  "plugin/tests/format-v2.test.ts": 1,
+  "plugin/tests/menu.test.ts": 1,
+  "plugin/tests/state.test.ts": 1
+}

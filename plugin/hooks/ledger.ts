@@ -14,15 +14,9 @@
  * limitations under the License.
  */
 
-// Save format v2.1: stable ids, the never-reuse ledger, the guard that turns
-// a model draft into a save body, and the restore text. Pure: callers read and write the files.
-
 import { CAPS, ID_SECTIONS, READING_LINE, RESTORE_LINES, SECTION_ORDER, SHORT_WORK_MESSAGES, type Kind, type Location, type Status } from './protocol'
 
 const NL = String.fromCharCode(10)
-// Save-file headings, read from the file format, which stays English in every
-// UI language (a UI switch never rewrites a save). Never compare a heading to
-// catalog text.
 const HEAD = { facts: 'Facts', notes: 'Notes', where: 'Where', dropped: 'Dropped', changed: 'Changed since last save' } as const
 
 export type Row = {
@@ -36,22 +30,15 @@ export type Row = {
   session: string
   updated: string
   hash: string
-  // Added beyond the spec's field list: the save that wrote the row (the
-  // refresh double pass reuses its ids), a flag key (overlap, revival,
-  // merge proposal), a mark target, and a kept non-status mark.
   save?: string
   key?: string
   target?: string
   mark?: string
-  // A ruling's scope after an overlap answer; later rows never clear it.
   scope?: string
 }
 
 export type Item = { id: string; kind: Kind; text: string; status: Status; location: Location; key?: string; target?: string; mark?: string; scope?: string; first: Row }
 
-// ---------- keys and hashes
-
-// Pure: an item's identity for matching: no id, no marks, no punctuation or case.
 export function itemKey(text: string) {
   return stripMarks(text.replace(/^\s*[-*]\s+/, '').replace(/^\[(?:[RDLQ]\d+|new)\]\s*/, ''))
     .toLowerCase()
@@ -59,7 +46,6 @@ export function itemKey(text: string) {
     .trim()
 }
 
-// Pure: FNV-1a, 8 hex digits.
 export function hashOf(s: string) {
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) {
@@ -69,10 +55,6 @@ export function hashOf(s: string) {
   return h.toString(16).padStart(8, '0')
 }
 
-// ---------- ledger file
-
-// A lineage is a session id (8 hex) or a safe slug; anything else (a path,
-// "..") never reaches a file name.
 export const LINEAGE_RE = /^(?:[0-9a-f]{8}|[a-z0-9][a-z0-9-]{0,63})$/i
 export function ledgerPathOf(folder: string, lineage: string) {
   if (!LINEAGE_RE.test(lineage)) throw new Error('lineage id not valid')
@@ -87,7 +69,6 @@ export function parseLedger(text: string): Row[] {
       const r = JSON.parse(l)
       if (r && typeof r.id === 'string' && /^[RDLQ][1-9]\d{0,3}$/.test(r.id) && typeof r.text === 'string') out.push(r as Row)
     } catch {
-      // A torn last line (a crash mid-write) is skipped; earlier rows stand.
     }
   }
   return out
@@ -97,7 +78,6 @@ export function serializeRows(rows: readonly Row[]) {
   return rows.map(r => JSON.stringify(r)).join(NL) + (rows.length ? NL : '')
 }
 
-// Pure: every id's state: the first row's text, the latest row's status.
 export function itemsOf(rows: readonly Row[]): Map<string, Item> {
   const m = new Map<string, Item>()
   for (const r of rows) {
@@ -112,7 +92,6 @@ export function itemsOf(rows: readonly Row[]): Map<string, Item> {
     if (r.target !== undefined) had.target = r.target
     had.mark = r.mark
     if (r.scope !== undefined) had.scope = r.scope
-    // Rulings and Dropped keep their first words; Learned and questions take updates.
     if ((r.kind === 'L' || r.kind === 'Q') && r.text !== '') had.text = r.text
   }
   return m
@@ -122,7 +101,6 @@ export const isActive = (s: Status) => s === 'active' || s === 'reinstated'
 
 export type Counters = Record<Kind, number>
 
-// Pure: "R3 D1 Q3" both ways.
 export function parseCounters(v: string): Counters {
   const c: Counters = { R: 0, D: 0, L: 0, Q: 0 }
   for (const m of v.matchAll(/\b([RDLQ])(\d+)\b/g)) c[m[1] as Kind] = Math.max(c[m[1] as Kind], Number(m[2]))
@@ -137,13 +115,10 @@ export function countersOf(rows: readonly Row[], meta: Counters): Counters {
   return c
 }
 
-// ---------- marks
-
 export type Marks = { done?: true; superseded?: string; reinstated?: string; lifted?: string; overlaps?: string; revives?: string; answered?: string; passed?: true; scope?: string }
 
 const MARK_RES: [keyof Marks, RegExp][] = [
   ['done', /\(done\)/],
-  // Any kind is read, so a wrong-kind target is seen and refused, not missed.
   ['superseded', /\(superseded by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
   ['reinstated', /\(reinstated by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
   ['lifted', /\(lifted by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
@@ -151,12 +126,9 @@ const MARK_RES: [keyof Marks, RegExp][] = [
   ['revives', /\(revives \[([RDLQ][1-9]\d{0,3})\]\)/],
   ['answered', /\(answered: ([^)]*)\)/],
   ['passed', /\(passed over\)/],
-  // Code-written; read so a model echo is stripped, never applied.
   ['scope', /\(scope: ([^)]*)\)/],
 ]
 
-// Marks are read only at the end of a bullet, one after another: a mark
-// inside the words (a ruling quoting "(done)") is the person's text.
 const TAIL_RES: [keyof Marks, RegExp][] = MARK_RES.map(([k, re]) => [k, new RegExp(`(?:^|\\s)${re.source}\\s*$`)])
 function tailMarks(text: string): { marks: Marks; rest: string } {
   const m: Marks = {}
@@ -180,15 +152,11 @@ export function stripMarks(text: string) {
   return tailMarks(text).rest.trim()
 }
 
-// ---------- body sections
-
 export type Section = { head: string; lines: string[] }
 export type Parsed = { pre: string[]; sections: Section[] }
 
 const KNOWN = [...SECTION_ORDER] as string[]
 
-// Pure: a heading the model wrote with the spec's explanation after a colon
-// gets the bare name back; anything else is kept as written.
 function canonHead(h: string) {
   const t = h.trim()
   for (const k of KNOWN) if (t.toLowerCase() === k.toLowerCase() || t.toLowerCase().startsWith(`${k.toLowerCase()}:`)) return k
@@ -214,7 +182,6 @@ export function parseBody(body: string): Parsed {
 
 const TOP_BULLET = /^(?:[-*]|\d+[.)])\s+/
 
-// Pure: top-level bullets with their nested lines, as whole entries.
 export function entriesOf(lines: readonly string[]): string[] {
   const out: string[] = []
   for (const l of lines) {
@@ -226,8 +193,6 @@ export function entriesOf(lines: readonly string[]): string[] {
 
 const isEmptyText = (lines: readonly string[]) => lines.every(l => l.trim() === '' || /^[-*]?\s*(none|n\/a|none found|none yet)\.?\s*$/i.test(l.trim()))
 
-// ---------- the guard
-
 export type GuardIn = {
   draft: string
   rows: readonly Row[]
@@ -238,8 +203,6 @@ export type GuardIn = {
   updated: string
   by: string
   personMessages: number | null
-  // The previous save's Rules lines; a draft that leaves the whole section
-  // out gets them back word for word.
   prevRules?: readonly string[] | null
 }
 
@@ -271,7 +234,6 @@ export function guard(g: GuardIn): GuardOut {
     state = itemsOf(all())
     return full
   }
-  // Rows this save id wrote on an earlier pass: their ids are reused.
   const sameSave = g.rows.filter(r => r.save === g.saveId)
   const mint = (kind: Kind, text: string, extra: Partial<Row> = {}) => {
     const k = itemKey(text)
@@ -289,7 +251,6 @@ export function guard(g: GuardIn): GuardOut {
   const drafts: Draft[] = []
   const seen = new Set<string>()
   for (const s of parsed.sections) {
-    // Code-owned: the model's copy goes.
     if (s.head === HEAD.facts || s.head === HEAD.notes) {
       log.push(`model copy of ${s.head} dropped`)
       continue
@@ -335,15 +296,12 @@ export function guard(g: GuardIn): GuardOut {
     }
   }
 
-  // Flag keys already raised; known before the drift pass, which can open a question.
   const flags = new Set(all().map(r => r.key).filter((k): k is string => !!k))
 
-  // Resolve: known text, drift, new items.
   for (const d of drafts) {
     if (d.isNew) {
       const body = stripMarks(d.text)
       if (body === '') continue
-      // A new bullet equal to an active item of its kind is that item.
       const same = [...state.values()].find(i => i.kind === d.kind && isActive(i.status) && itemKey(i.text) === itemKey(body))
       d.id = same ? same.id : mint(d.kind, body)
       if (seen.has(d.id) && same) {
@@ -359,7 +317,6 @@ export function guard(g: GuardIn): GuardOut {
     const body = stripMarks(d.text)
     if (body === '' || itemKey(body) === itemKey(it.text)) continue
     if (d.kind === 'R' || d.kind === 'D') {
-      // The ledger's words win; a quote the ledger lacks becomes a new item.
       const quotes = [...body.matchAll(/"([^"]{3,})"|“([^”]{3,})”/g)].map(m => (m[1] ?? m[2] ?? '').trim())
       const extra = quotes.find(q => !it.text.includes(q))
       if (extra !== undefined) {
@@ -375,11 +332,9 @@ export function guard(g: GuardIn): GuardOut {
     }
   }
 
-  // Marks.
   const minted = (kind: Kind) => newRows.filter(r => r.kind === kind && !g.rows.some(o => o.id === r.id))
   const resolveTarget = (t: string, self: string) => (t === 'new' ? minted('R').find(r => r.id !== self)?.id ?? '' : t)
   const supersededChain = (from: string, to: string) => {
-    // Would "from superseded by to" make a cycle? Walk to's targets.
     let cur: string | undefined = to
     for (let i = 0; i < 50 && cur; i++) {
       if (cur === from) return true
@@ -459,7 +414,6 @@ export function guard(g: GuardIn): GuardOut {
     }
   }
 
-  // The answer to a code-opened question applies its ruling marks.
   function applyAnswer(q: Item, ans: string) {
     const k = q.key ?? ''
     const ov = /^overlap:(R\d+):(R\d+)$/.exec(k)
@@ -472,27 +426,21 @@ export function guard(g: GuardIn): GuardOut {
         }
       }
       const words = answerWords(ans)
-      // The overlap mark on the newer ruling goes once the person answered.
       const unmark = (x: string, scope?: string) => {
         const it = state.get(x)
         if (!it || !isActive(it.status)) return
         row({ id: x, kind: 'R', text: it.text, status: it.status, location: it.location, ...(scope !== undefined ? { scope } : {}) })
       }
-      // The answer's own choice token decides, never a word inside the
-      // person's split or new wording.
       const choice = answerChoice(ans)
       if (choice === 'split' && words !== '') {
-        // Both stay active; the split line rides on the newer ruling.
         unmark(newer, words)
         changed.push(`${newer} scope split: ${words}`)
       } else if (choice === 'reword' && words !== '') {
-        // A new ruling in the person's words replaces both.
         const nid = mint('R', words)
         sup(newer, nid)
         sup(older, nid)
         changed.push(`${nid} new wording replaces ${newer} and ${older}`)
       } else if (choice === 'newer') {
-        // Newer wins on the overlapping point; the older holds elsewhere.
         unmark(newer)
         const o = state.get(older)
         if (o && isActive(o.status)) row({ id: older, kind: 'R', text: o.text, status: o.status, location: o.location, scope: `holds except where [${newer}] overlaps; [${newer}] wins there` })
@@ -516,7 +464,6 @@ export function guard(g: GuardIn): GuardOut {
     }
   }
 
-  // Dropped revivals: a (revives [D#]) mark, or a bullet equal to an active dropped item.
   const droppedKeys = new Map([...state.values()].filter(i => i.kind === 'D' && isActive(i.status)).map(i => [itemKey(i.text), i.id] as const))
   const reviveFlag = (d: string, bullet: string, qid: string | null) => {
     const key = `revive:${d}:${hashOf(itemKey(bullet))}`
@@ -545,13 +492,11 @@ export function guard(g: GuardIn): GuardOut {
     }
   }
 
-  // Changed lines this save id wrote on an earlier pass count too.
   for (const r of sameSave) {
     const line = changeLine(r)
     if (line && !changed.includes(line)) changed.push(line)
   }
 
-  // Caps: Learned and [decide] overflow to the Archive.
   const actives = (k: Kind) => [...state.values()].filter(i => i.kind === k && isActive(i.status)).sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)))
   for (const i of actives('L').slice(CAPS.learned)) {
     toArchive(i.id, 'archived-cap', '(over the Learned cap)')
@@ -562,7 +507,6 @@ export function guard(g: GuardIn): GuardOut {
     changed.push(`${i.id} archived over the cap`)
   }
 
-  // Every active item, in its section, with the ledger's words.
   const sections: Section[] = []
   const draftOrder = new Map<string, number>()
   drafts.forEach((d, n) => {
@@ -570,14 +514,12 @@ export function guard(g: GuardIn): GuardOut {
   })
   const ordered = (k: Kind) => {
     const list = actives(k)
-    // Draft order first; restored items after, newest first.
     return list.sort((a, b) => (draftOrder.get(a.id) ?? 1e9 + 1e4 - Number(a.id.slice(1))) - (draftOrder.get(b.id) ?? 1e9 + 1e4 - Number(b.id.slice(1))))
   }
   const restored: string[] = []
   const render = (i: Item) => {
     if (!draftOrder.has(i.id)) restored.push(i.id)
     const mark = markText(i.mark)
-    // The id is followed by a space; the person's words stay as written.
     return `- [${i.id}] ${i.text}${mark}${scopeText(i.scope)}`
   }
   const idSection = (head: string, kind: Kind) => {
@@ -611,7 +553,6 @@ export function guard(g: GuardIn): GuardOut {
   for (const head of SECTION_ORDER) {
     if (head === HEAD.facts || head === HEAD.notes || head === HEAD.changed) continue
     if (head === HEAD.where) {
-      // Unknown headings keep their place before Where.
       for (const [h, s] of byHead) if (!KNOWN.includes(h)) pushSection(s)
     }
     const s = byHead.get(head)
@@ -652,9 +593,6 @@ function trimBlank(lines: readonly string[]) {
   return lines.slice(a, b)
 }
 
-// ---------- the prompt block of active items
-
-// Pure: every active item in full with its id, for the draft prompt.
 export function activeBlock(rows: readonly Row[]) {
   const items = [...itemsOf(rows).values()].filter(i => isActive(i.status))
   if (items.length === 0) return ''
@@ -665,11 +603,8 @@ export function activeBlock(rows: readonly Row[]) {
   return ['Active items (write "- [id]" alone to keep one unchanged):', ...by('R', 'Rulings'), ...by('D', 'Dropped'), ...by('L', 'Learned'), ...by('Q', 'Open questions')].join(NL)
 }
 
-// ---------- assembly
-
 export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; tests?: string; agents?: string[] }
 
-// Pure: the Facts section, only when a field beyond time, folder and messages has a value.
 export function factsLines(f: Facts) {
   const out: string[] = []
   if (f.branch) out.push(`- Branch: \`${f.branch}\``)
@@ -692,7 +627,6 @@ export type Assemble = {
   notes: string
 }
 
-// Pure: the save body as written (everything below the frontmatter).
 export function assembleBody(a: Assemble) {
   const now = a.guarded.pre.find(l => /^>\s*\*\*Now:\*\*/.test(l.trim())) ?? ''
   const extraPre = a.guarded.pre.filter(l => {
@@ -717,8 +651,6 @@ export function assembleBody(a: Assemble) {
   if (a.notes.trim() !== '') out.push('## Notes', a.notes.trim(), '')
   return out.join(NL).replace(/\n{3,}/g, '\n\n').trimEnd() + NL
 }
-
-// ---------- invariants (the ABORT checks that code can run on the text)
 
 export function checkSave(body: string, rows: readonly Row[], metaIds: Counters): string[] {
   const bad: string[] = []
@@ -747,11 +679,6 @@ export function checkSave(body: string, rows: readonly Row[], metaIds: Counters)
   return bad
 }
 
-// ---------- restore
-
-// Pure: the save as sent with a restore: frontmatter stripped, the wrapper lines whose sections exist, every active Dropped
-// item in full from the ledger.
-// The host's limit on one restore block.
 export const RESTORE_MAX = 100_000
 
 export const OVERLAP_VERBATIM = 'savepoint wrote both rulings word for word from the ledger, and the answers below; show them as they are, never re-quoted or reworded.'
@@ -761,9 +688,6 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
   const items = [...itemsOf(rows).values()]
   const byId = new Map(items.map(i => [i.id, i] as const))
   const dropped = items.filter(i => i.kind === 'D' && isActive(i.status)).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))
-  // The save body as the ledger stands: an item the ledger has closed since
-  // (done, superseded, answered) is not sent as current; the Dropped section
-  // is sent once, in full, below, instead of the save's stubs.
   const raw = stripFm(saveText)
   const body = filterBody(raw, byId, dropped.length > 0)
   const has = (h: string) => new RegExp(`^##\\s+${h}\\s*$`, 'm').test(raw)
@@ -781,13 +705,10 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
     const a = m ? items.find(i => i.id === m[1]) : undefined
     const b = m ? items.find(i => i.id === m[2]) : undefined
     if (!a || !b) continue
-    // Code writes the pair word for word and the four answers; the agent
-    // only recommends, asks and records.
     out.push('', `## Overlap to ask about (${q.id})`, OVERLAP_VERBATIM, `- Newer [${a.id}] (${a.first.date}, ${a.first.by}): ${a.text}`, `- Older [${b.id}] (${b.first.date}, ${b.first.by}): ${b.text}`, `- Offer: ${OVERLAP_ANSWERS.map((t, i) => `${i + 1}. ${t}`).join('; ')}.`, `- Recommend one with a one-sentence reason from the work, ask once, then call mcp__savepoint__settle with qid ${q.id} and the choice (newer, older, split or reword, with words for the last two); only if that tool is missing or fails, record (answered: …) on ${q.id}. If passed over, mark (passed over).`)
   }
   const full = dropped.length > 0 ? ['', '## Dropped (in full, from the ledger)', ...dropped.map(i => `- [${i.id}] ${i.text}`)] : []
   let text = [...out, ...full].join(NL).trimEnd() + NL
-  // Over the host's limit: Dropped goes back to one line each, then the end is cut and marked.
   if (text.length > RESTORE_MAX && dropped.length > 0) text = [...out, '', '## Dropped (one line each; the save file holds them in full)', ...dropped.map(i => `- [${i.id}] ${stub(i.text)}`)].join(NL).trimEnd() + NL
   if (text.length > RESTORE_MAX) {
     const note = `${NL}[... ${text.length - RESTORE_MAX + 200} characters not sent: over the restore limit; read the save file for the rest]${NL}`
@@ -796,8 +717,6 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
   return text
 }
 
-// Pure: the body with closed id bullets removed, and the Dropped section
-// removed when the ledger sends it in full.
 function filterBody(body: string, byId: Map<string, Item>, isDroppedSent: boolean) {
   const out: string[] = []
   let inDropped = false
@@ -833,7 +752,6 @@ function stripFm(text: string) {
 
 export const RULES_CARRIED = 'Rules carried forward from the previous save'
 
-// Pure: the Rules lines of a save body; null when it has none.
 export function rulesOf(body: string): string[] | null {
   const out: string[] = []
   let found = false
@@ -845,8 +763,6 @@ export function rulesOf(body: string): string[] | null {
   return found && !isEmptyText(out) ? trimBlank(out) : null
 }
 
-// Pure: the mark a ruling line shows after its words.
-// Pure: a ruling's scope line after an overlap answer.
 export function scopeText(scope: string | undefined) {
   return scope ? ` (scope: ${scope})` : ''
 }
@@ -857,10 +773,6 @@ export function markText(mark: string | undefined) {
   return ''
 }
 
-// Pure: the person's own words in an overlap answer: a quote, else the text
-// after the option's label ("both hold, split scope: X", "new wording: Y").
-// Pure: which of the four answers an (answered: ...) text records: the
-// earliest choice token in it, so the person's words after it never decide.
 export type AnswerChoice = 'newer' | 'older' | 'split' | 'reword'
 export function answerChoice(ans: string): AnswerChoice | null {
   const a = ans.toLowerCase()
