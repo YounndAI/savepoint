@@ -38,7 +38,7 @@ if (args.includes('--help') || args.includes('-h')) { console.log(HELP); process
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const baselineFile = join(repo, 'scripts', 'comment-baseline.json')
-const EXEMPT_PATH = /^plugin\/hooks\/i18n\/en\//
+const EXEMPT_PATH = new RegExp('^plugin/hooks/i18n/en/')
 const DIRECTIVE = /^\/\/\s*(@ts-|eslint|biome|prettier|i18n-measure$)|^\/\/\/\s*<reference/
 
 function count(src) {
