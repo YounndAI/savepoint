@@ -1,10 +1,10 @@
 # Architecture decision records
 
-Code in this repo carries no comments (see `scripts/comment-ratchet.mjs`). The why behind non-obvious code lives here.
+New comments are blocked by `scripts/comment-ratchet.mjs`; existing ones are capped per file in `scripts/comment-baseline.json`. The why behind non-obvious code lives here.
 
 - [Core: saves, state, edits, hooks](0001-core.md): 152 decisions
 - [Localization](0002-i18n.md): 48 decisions
-- [Tests and fixtures](0003-tests.md): 54 decisions
+- [Tests and fixtures](0003-tests.md): 55 decisions
 - [Scripts, design render, art generation](0004-tooling.md): 11 decisions
 - [UI: band, drawer, scenes, art](0005-ui.md): 47 decisions
 

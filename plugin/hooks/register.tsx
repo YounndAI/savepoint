@@ -73,8 +73,6 @@ import { hopDisk } from './views'
 
 const FOOTER_ON = false
 
-// Observe-only hooks return next's result unchanged.
-
 export const THEME_POLL_TICKS = 4 // of the 1 s ticker: at most every 4 s
 let themeTicks = 0
 // Another window's language pick or a changed Claude Code language setting

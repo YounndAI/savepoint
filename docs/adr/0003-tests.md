@@ -70,7 +70,7 @@ Decisions behind non-obvious code, grouped by the file they govern.
 
 - **Ids are never reused.** Decision: An archived ruling's id stays taken; the next ruling gets the next unused number. Why: A reused id would make old references point at a different ruling.
 
-- **Dropped Rules are not restored.** Decision: When a draft drops whole sections, items with ids come back from the ledger, but a dropped Rules section is not restored. Why: Rules is free text with no ids, so the guard can only take it from the draft.
+- **Dropped Rules are carried forward.** Decision: When a draft drops whole sections, items with ids come back from the ledger, and a dropped Rules section comes back from the previous save. Why: Rules is free text with no ids, so the previous save is the only place to recover it from.
 
 ## `plugin/tests/hop-ids.test.ts`
 
@@ -175,3 +175,7 @@ Decisions behind non-obvious code, grouped by the file they govern.
 ## `plugin/tests/words-2d-a.test.ts`, `plugin/tests/words-2d-b.test.ts`
 
 - **Text from the catalog, decisions by id.** Decision: Doctor rows, command replies, toasts, refusals and the native drawer take text from the catalog, and callers decide by outcome ids; English stays byte-identical to the old literals. Why: Code that branches on English text breaks once translated, and English users should see no change.
+
+## `plugin/tests/verdict.test.tsx`
+
+- **Change count lives on line 1.** Decision: The band's change count shows on line 1, so the verdict can omit "work not saved" even when the facts line is hidden. Why: Line 1 always shows, so repeating the unsaved-work warning in the verdict would state the same fact twice.

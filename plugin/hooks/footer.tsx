@@ -70,7 +70,6 @@ export async function footerBody($: any, e: any, next: any, openMenu: () => void
   const { Box, Button } = $.ui.resolve(e)
   // One button, first in the row: the footer cuts what overflows at its end,
   // and a power glyph here could be confused with another mod's.
-  // A space each side pads the button.
   const label = ` ${S.isPaused ? t('footer.label.off') : S.isBandHidden ? t('footer.label.hidden') : t('footer.label.on')} `
   return (
     <Box key="sp-footer" flexDirection="row" alignItems="center" gap={1}>

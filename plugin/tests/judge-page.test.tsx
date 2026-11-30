@@ -40,7 +40,6 @@ test('Judge: both switches share one right-aligned control column at every width
       // The vis box sits 2 px inside the track at each end.
       expect(Math.abs(x1 - x0 - (JUDGE_CTL_W - 4))).toBeLessThanOrEqual(1)
     }
-    // Same column: left and right edges line up.
     expect(Math.abs(effort[0].x - route[0].x)).toBeLessThanOrEqual(1)
     expect(Math.abs(effort[1].x + effort[1].w - (route[1].x + route[1].w))).toBeLessThanOrEqual(1)
   }
