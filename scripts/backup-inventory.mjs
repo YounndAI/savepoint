@@ -26,7 +26,8 @@ const HELP = `Usage:
   node scripts/backup-inventory.mjs --out <file.json> [--install <dir>] [--saves <dir>] [--settings <file>]
   node scripts/backup-inventory.mjs --diff <a.json> <b.json>
 
-  --install   install folder (default ~/.claude/mods/savepoint)
+  --install   install folder (default ~/.claude/plugins/cache/savepoint/savepoint,
+              every installed version)
   --saves     saves folder (default ./.claude/savepoints)
   --settings  settings file to check for savepoint entries (default ~/.claude/settings.json)
   --out       where to write the inventory JSON
@@ -75,7 +76,7 @@ if (args.includes('--diff')) {
   process.exit(lines.length ? 1 : 0)
 }
 
-const install = resolve(opt('--install', join(homedir(), '.claude', 'mods', 'savepoint')))
+const install = resolve(opt('--install', join(homedir(), '.claude', 'plugins', 'cache', 'savepoint', 'savepoint')))
 const saves = resolve(opt('--saves', join(process.cwd(), '.claude', 'savepoints')))
 const settings = resolve(opt('--settings', join(homedir(), '.claude', 'settings.json')))
 const out = opt('--out', null)
@@ -85,7 +86,10 @@ if (!out) {
 }
 
 let version = null
-try { version = JSON.parse(readFileSync(join(install, '.claude-plugin', 'plugin.json'), 'utf8')).version ?? null } catch {}
+// A single install folder holds plugin.json; the cache folder holds one folder per version.
+try { version = JSON.parse(readFileSync(join(install, '.claude-plugin', 'plugin.json'), 'utf8')).version ?? null } catch {
+  try { version = readdirSync(install).filter(n => existsSync(join(install, n, '.claude-plugin', 'plugin.json'))).sort().join(', ') || null } catch {}
+}
 const inv = {
   takenAt: new Date().toISOString(),
   version,

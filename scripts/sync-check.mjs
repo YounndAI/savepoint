@@ -27,7 +27,8 @@ import { fileURLToPath } from 'node:url'
 
 const HELP = `Usage: node scripts/sync-check.mjs [--to <dir>] [--sync] [--no-test]
 
-  --to <dir>   installed copy to compare (default ~/.claude/mods/savepoint)
+  --to <dir>   installed copy to compare (default: the marketplace install,
+               ~/.claude/plugins/cache/savepoint/savepoint/<version>)
   --sync       copy differing and missing files into the installed copy
   --no-test    skip "claude plugin test plugin"
   --help       this text
@@ -44,7 +45,10 @@ if (args.includes('--help') || args.includes('-h')) {
 }
 const at = args.indexOf('--to')
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const target = resolve(at >= 0 && args[at + 1] ? args[at + 1].replace(/^~(?=$|[\\/])/, homedir()) : join(homedir(), '.claude', 'mods', 'savepoint'))
+// The marketplace installs into a folder named after the plugin version.
+const version = JSON.parse(readFileSync(join(repo, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')).version
+const installed = join(homedir(), '.claude', 'plugins', 'cache', 'savepoint', 'savepoint', version)
+const target = resolve(at >= 0 && args[at + 1] ? args[at + 1].replace(/^~(?=$|[\\/])/, homedir()) : installed)
 const isSync = args.includes('--sync')
 
 const rel = p => p.split(sep).join('/')
