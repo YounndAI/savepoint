@@ -2,7 +2,7 @@
 
 Code in this repo carries no comments (see `scripts/comment-ratchet.mjs`). The why behind non-obvious code lives here.
 
-- [Core: saves, state, edits, hooks](0001-core.md): 151 decisions
+- [Core: saves, state, edits, hooks](0001-core.md): 152 decisions
 - [Localization](0002-i18n.md): 48 decisions
 - [Tests and fixtures](0003-tests.md): 54 decisions
 - [Scripts, design render, art generation](0004-tooling.md): 11 decisions

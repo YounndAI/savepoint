@@ -71,7 +71,10 @@ function sections(body: string): { title: string; now: string; secs: Sec[] } {
 }
 
 const SEG = "[^\\s`\"'|)\\]>\\\\/]+"
-const TAIL = `(?:${SEG}(?: ${SEG})*[\\\\/])*(?:${SEG})?`
+const WORD = "[^\\s`\"'|)\\]>\\\\/@]+"
+const PRE = "[^\\s`\"'|)\\]>\\\\/@.]+"
+const LAST = `(?:(?:${PRE} )+?${WORD}\\.[A-Za-z0-9]{1,8}(?![\\w.@])|${SEG})`
+const TAIL = `(?:${SEG}(?: ${SEG})*[\\\\/])*${LAST}?`
 const WIN_PATH = new RegExp(`[A-Za-z]:[\\\\/]${TAIL}`, 'g')
 const POSIX_PATH = new RegExp(`(?<![\\w.])(?:~|\\/(?:Users|home|mnt|var|opt|srv|tmp))\\/${TAIL}`, 'g')
 const UNC_PATH = new RegExp(`\\\\\\\\${SEG}[\\\\/]?${TAIL}`, 'g')
