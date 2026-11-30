@@ -93,8 +93,6 @@ async function editedBand($: any, on: any, settings: any) {
 }
 
 test('the band says what to finish before compacting when the verdict is set to Always', async ($, on) => {
-  // Wording ruling: the change count moved to line 1, which always shows, so
-  // with the facts line hidden the verdict still drops "work not saved".
   const { ui } = await editedBand($, on, { bandVerdict: 'always', bandDetail: 'hidden' })
   const all = await texts(ui)
   expect(all.some((x: string) => x.includes('1 change'))).toBe(true)

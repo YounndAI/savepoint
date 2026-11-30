@@ -125,7 +125,6 @@ export async function runAction($: any, id: string) {
       return openPath($, path)
     }
     case 'fresh-start':
-      // Keep chat & copy until Clear & wait is proven on the desktop.
       await handoffCopy($)
       return
   }
@@ -398,7 +397,6 @@ export async function bandBody($: any, e: any, next: any) {
   const rimTrace = `${rimTemp ?? 'none'} ${isMotion ? 'loop' : 'still'} ${rim === '' ? 'not drawn' : `drawn ${auraW}x${auraH}`} art ${artSrc === '' ? 'off' : 'on'} ${scheme}${isMenuOpen ? ' (menu open)' : ''}`
   if (rimTrace !== lastRimTrace) {
     lastRimTrace = rimTrace
-    // Diagnostic log line: which rim was drawn.
     noteCompact('band', `rim ${rimTrace} cacheLeft ${cache.left === null ? 'null' : Math.round(cache.left / 60_000)}m ttl ${cache.ttl === null ? 'null' : Math.round(cache.ttl / 60_000)}m`)
   }
   if (aura !== lastAura) {

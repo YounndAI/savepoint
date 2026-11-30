@@ -580,7 +580,6 @@ export async function menuPress($: any, id: string) {
   const isHopArmed = id === 'hop' && S.flash?.id === 'hop' && flashKind(S.flash) === 'armed' && isFlashShown()
   if (!id.startsWith('remove:')) S.flash = null
   S.applied = null
-  // Back goes one level up.
   if (id === 'back') {
     S.undo = null
     S.isNoteWriting = false
@@ -1093,7 +1092,6 @@ export function drawnMenu(ui: any, bandCols: number, scheme: 'dark' | 'light', s
   const { Box, Svg, Client } = ui
   if (!Svg || !Client || S.isTabsFailed) return null
   const width = menuWidthPx(bandCols)
-  // Diagnostic log line.
   if (bandCols !== lastTracedCols) {
     lastTracedCols = bandCols
     noteCompact('menu', `drawer cols ${bandCols} width ${width}`)

@@ -114,6 +114,10 @@ if (localeCount === 0) problems.push('languages: plugin/hooks/i18n/locales holds
 const i18n = spawnSync(process.execPath, [join(repo, 'scripts/i18n-check.mjs'), '--release'], { cwd: repo, encoding: 'utf8', timeout: 120_000 })
 const i18nOut = `${i18n.stdout ?? ''}${i18n.stderr ?? ''}`.trim()
 if (i18n.status !== 0) problems.push(`i18n-check --release failed: ${i18n.error ? i18n.error.message : i18nOut.split('\n').slice(-12).join(' | ')}`)
+for (const flag of [['--self-test'], []]) {
+  const r = spawnSync(process.execPath, [join(repo, 'scripts/comment-ratchet.mjs'), ...flag], { cwd: repo, encoding: 'utf8', timeout: 60_000 })
+  if (r.status !== 0) problems.push(`comment-ratchet ${flag.join(' ') || 'check'} failed: ${r.error ? r.error.message : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-6).join(' | ')}`)
+}
 
 console.log(`Versions: ${vs.map(([f, v]) => `${f}=${v}`).join(', ') || 'none found'}`)
 console.log(`Scanned ${tracked.length} tracked files, ${docs.length} docs.`)

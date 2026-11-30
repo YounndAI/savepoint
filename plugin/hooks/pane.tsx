@@ -99,7 +99,6 @@ async function sessionPress($: any, id: string) {
     if (order !== 'newest' && order !== 'oldest') return
     return set({ order })
   }
-  // A session row filters the timeline to it; pressed again, all sessions.
   if (id.startsWith('sess-pick:')) {
     const pick = id.slice(10)
     if (!v.infos.some(x => x.id8 === pick)) return
@@ -269,7 +268,6 @@ export async function redrawNow($: any) {
 // null shows the settings tabs; 0 to 6 a setup step; SETUP_STEPS the Done page.
 let setupStep: number | null = null
 let paneFocus: string | null = null
-// History's switch, About's Doctor view, and Remove key's second press.
 let historyView: 'session' | 'saves' = 'session'
 let aboutView: 'about' | 'doctor' = 'about'
 // Export and Settle: dock views over the tabs, opened from the drawer or a page.
@@ -478,7 +476,6 @@ export async function refreshPaneLive($: any) {
     const next: LiveRead = { ctx: ctxShare(meter), lastMainAt: cache?.lastMainAt ?? null, seededAt: (cache as any)?.seededAt ?? null, ttlFromEngine: cache?.ttlFromEngine === true, ttl: cache?.ttlMs ?? null, lastName: bank?.lastBankPath ? baseName(bank.lastBankPath) : null, at: Date.now() }
     const was = liveRead
     liveRead = next
-    // Redraw only when what the tiles show changed.
     if (was === null || was.ctx !== next.ctx || was.lastMainAt !== next.lastMainAt || was.seededAt !== next.seededAt || was.ttlFromEngine !== next.ttlFromEngine || was.ttl !== next.ttl || was.lastName !== next.lastName) await bumpTick($)
   } catch (err: any) {
     noteCompact('pane', `live read failed: ${String(err?.message ?? err).slice(0, 120)}`)
@@ -711,7 +708,6 @@ export async function paneMessage($: any, data: any) {
   showPressed($, id)
   void writeDiag($).catch(() => undefined)
   if (id === 'dock:export' || id === 'dock:settle') return openDockView($, id === 'dock:export' ? 'export' : 'settle')
-  // Share on a save row: the Export view for that save.
   if (id.startsWith('share:') && dockView === null && setupStep === null) {
     const path = id.slice(6)
     if (!isListedSave(path)) return

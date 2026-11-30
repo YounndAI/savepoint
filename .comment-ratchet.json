@@ -1,0 +1,5 @@
+{
+  "exclude": ["^plugin/hooks/i18n/en/", "^plugin/tests/fixtures/protocol-yon[.]ts$"],
+  "markers": ["i18n-measure"],
+  "baseline": "scripts/comment-baseline.json"
+}
