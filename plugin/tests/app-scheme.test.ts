@@ -21,10 +21,6 @@ import { resetSchemeReports, schemeReport } from '../hooks/svg-hit'
 import { noteAppScheme, schemeNow } from '../hooks/model'
 import { getAppScheme, S, setAppScheme, setTheme } from '../hooks/shared'
 
-// Appearance Match follows the desktop app's light or dark mode, read by a
-// Client's matchMedia; the /config row is the fallback. Dark and Light
-// ignore both.
-
 test('Match draws the reported app scheme over the /config row', () => {
   expect(schemeFor('auto', 'dark', 'light')).toBe('light')
   expect(schemeFor('auto', 'light', 'dark')).toBe('dark')
@@ -49,12 +45,10 @@ test('a click layer posts only when its reading changes', () => {
   expect(schemeReport('band-btns', null)).toBe(null)
   expect(schemeReport('band-btns', false)).toEqual({ id: 'app-scheme', dark: false })
   expect(schemeReport('band-btns', false)).toBe(null)
-  // Another layer reports for itself.
   expect(schemeReport('pane-all', false)).toEqual({ id: 'app-scheme', dark: false })
   resetSchemeReports()
 })
 
-// A $ with only $.state, enough for the theme atoms.
 function fakeState() {
   const m = new Map<string, { value: unknown; version: number }>()
   const k = (r: any) => `${r?.plugin}/${r?.key}`

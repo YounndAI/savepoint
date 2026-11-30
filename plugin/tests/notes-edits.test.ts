@@ -33,7 +33,6 @@ test('prompts use no role word for the person; the fallback writes the draft, ne
 test('edit counts: split, 99+, wording', () => {
   expect(countText(99)).toBe('99')
   expect(countText(100)).toBe('99+')
-  // Wording ruling: the counts read "changes" and sit on line 1 (state.ts COPY).
   const sb = { ...base, savedAt: 0 }
   expect(view('unsaved', { ...sb, edits: 3, agentEdits: 37 }).sentence).toBe('40 changes since your save 16m ago, 37 by agents.')
   expect(view('unsaved', { ...sb, edits: 1, agentEdits: 2 }).sentence).toBe('3 changes since your save 16m ago, 2 by agents.')
@@ -51,15 +50,11 @@ test('edit counts: split, 99+, wording', () => {
   expect(derive({ ...base, edits: 0, agentEdits: 0, savedAt: 1 })).not.toBe('unsaved')
 })
 
-// The old "agents part drops first" rule read an 'agents' id from English
-// text; no band row makes that fact, and text is never read, so the rule is
-// gone. What stays: plain facts pack whole, and none is dropped for its words.
 test('plain facts pack whole parts; none is dropped for what it says', () => {
   const m = (s: string) => s.length * 7
   const wide = bandLines('3 edits · 37 by agents · 2 not committed', null, 1000, m, 3)
   expect(wide[0]!.text).toBe('3 edits · 37 by agents · 2 not committed')
   const narrow = bandLines('3 edits · 37 by agents · 2 not committed', 'Before compacting: x', 200, m, 2)
-  // One facts row next to the verdict: the parts stay in order, the tail is cut at the end.
   expect(narrow.map(l => l.kind)).toEqual(['detail', 'verdict'])
   expect(narrow[0]!.text.startsWith('3 edits · 37 by agents')).toBe(true)
   expect(narrow[0]!.text.endsWith('…')).toBe(true)

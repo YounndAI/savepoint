@@ -29,8 +29,6 @@ export type CacheState = {
   lastSpawnWrite: number | null
   lastGapMs: number | null
   ttlFromEngine: boolean
-  // When each model last served a main-chat request; lastMainAt follows
-  // the chat's own model only.
   byModel?: Record<string, number>
 }
 
@@ -51,21 +49,21 @@ export type BankState = {
   bankPendingAt: number | null
   lastAutoBankAt: number | null
   reprimedAt: number | null
-  restoredSaveAt?: number | null // when the save put back at reprimedAt was itself written
+  restoredSaveAt?: number | null
   file?: string | null
   lastReprimeAt?: number | null
   lastReprimePath?: string | null
-  carriedFrom?: string | null // the save this chat continued from after a session hop
+  carriedFrom?: string | null
   banks?: number[]
-  edits?: number[] // the chat's own edit times since the last save (up to EDITS_MAX)
-  agentEdits?: number[] // edit times by background agents since the last save
-  bankedCtx?: number | null // context tokens when the last save was taken
+  edits?: number[]
+  agentEdits?: number[]
+  bankedCtx?: number | null
 }
 
 export type ReposState = {
   roots: string[]
   dirty: number
-  unchecked?: number // edited repos whose git status failed
+  unchecked?: number
   checkedAt: number | null
 }
 
@@ -80,8 +78,6 @@ declare module 'claude-code' {
       repos: ReposState
       theme: string | null
       appScheme: 'dark' | 'light' | null
-      // The shown language, kept across a module reload (hooks/i18n): its tag,
-      // name, plural locale and messages, or no file when they are too large.
       language: { tag: string; pick: string; source: string; file: { tag: string; endonym: string; intl?: string; messages: Record<string, unknown> } | null } | null
     }
   }

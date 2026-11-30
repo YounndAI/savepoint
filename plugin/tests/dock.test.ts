@@ -22,9 +22,6 @@ import { langGrid, PANE_GROUPS, PANE_TABS, paneScene, paneSeg, RAIL_MIN, tabOf, 
 import { isWideChar, textW } from '../hooks/svg-kit'
 import { paneData } from './fixtures/pane-data'
 
-// The settings dock: nine pages in four groups, a rail when wide, a
-// labelled strip when narrow, nothing cut off at 520, 720 and 1000 px.
-
 const WIDTHS = [520, 720, 1000]
 const words = (svg: string) => [...svg.matchAll(/>([^<]+)<\/text>/g)].map(m => m[1]).join(' ')
 
@@ -35,7 +32,6 @@ const input = (extra: Partial<DoctorInput> = {}): DoctorInput => ({
   opts: { keepWarm: 'off', effortMode: 'off', routeMode: 'off', saveModel: 'sonnet', compactModel: 'same', appearance: 'auto', language: 'auto' },
   appScheme: 'dark', ...extra,
 })
-
 
 const variants = (width: number): [string, PaneData][] => [
   ...PANE_TABS.map((t): [string, PaneData] => [t, paneData(width, t)]),
@@ -54,16 +50,13 @@ test('navigation: nine entries, Work, Activity, Look, then About, Lyt and Younnd
   for (const width of WIDTHS) {
     const s = paneScene(paneData(width, 'Judge'))
     const tabs = s.regions.filter(r => r.id.startsWith('tab:'))
-    // A narrow strip leaves the brand tabs out when their labels do not fit.
     const shown = PANE_TABS.filter(t => tabs.some(r => r.id === `tab:${t}`))
     expect(shown.length === PANE_TABS.length || shown.join() === PANE_TABS.filter(t => t !== 'Lyt' && t !== 'YounndAI').join()).toBe(true)
     expect(tabs.map(r => r.id)).toEqual(shown.map(t => `tab:${t}`))
     const svg = s.svg()
     expect(svg).toContain('>WORK<')
     expect(svg).toContain('>ACTIVITY<')
-    // WORK and ACTIVITY are labels, never buttons.
     expect(s.regions.some(r => /work|activity/i.test(r.id))).toBe(false)
-    // Rail: entries stack down the left; strip: they run across one row.
     const isRail = width >= RAIL_MIN
     const xs = new Set(tabs.map(r => r.x))
     const ys = new Set(tabs.map(r => r.y))
@@ -112,7 +105,6 @@ test('every control on every page has a tooltip; no numbered markers', () => {
     for (const [name, d] of variants(width)) {
       const s = paneScene(d)
       for (const r of s.regions) {
-        // Navigation tabs carry no tooltip.
         if (r.id.startsWith('tab:')) {
           if (tipFor(r.id) !== '') throw new Error(`${name} ${width}: ${r.id} has a tooltip`)
           continue
@@ -132,7 +124,6 @@ test('Judge: the two switches with their counts, the total and Run log, Who judg
   const w = words(s.svg())
   expect(ids).toContain('runlog')
   for (const t of ['Who judges', 'Effort per message', 'Model routing', 'EXPERIMENTAL', 'Jev picks low, medium or high effort', 'Picked low 4 \u00b7 medium 5 \u00b7 high 2', '3 messages answered by Haiku', '14 messages judged in this session.', 'Open run log', 'Key set', 'Kept in secure storage.', 'If Jev is unsure, slow or refused, Haiku decides.']) expect(w).toContain(t)
-  // Gone: the hero status line, the OPTIONAL pill, the Jev key card, the big number and bars.
   for (const t of ['Judge picks', 'Jev key', 'OPTIONAL', 'Optional', 'this session ', 'judges \u00b7 effort']) expect(w).not.toContain(t)
   expect(s.svg()).not.toContain('>14<')
 })
@@ -140,9 +131,7 @@ test('Judge: the two switches with their counts, the total and Run log, Who judg
 test('Look: theme, language (Auto plus loaded languages in their own names), motion, art, band display', () => {
   expect(readOptions({}).language).toBe('auto')
   expect(readOptions({ language: 'ja' }).language).toBe('ja')
-  // Any tag is kept as typed; with no file loaded it falls back at draw time.
   expect(readOptions({ language: 'pl' }).language).toBe('pl')
-  // No locale fixture loaded: only Auto and the built-in English.
   const opts = paneSeg('language')!.options
   expect(opts).toEqual([['auto', 'Auto'], ['en', 'English']])
   for (const width of WIDTHS) {
@@ -152,13 +141,10 @@ test('Look: theme, language (Auto plus loaded languages in their own names), mot
     for (const id of ['set:appearance:auto', 'set:appearance:light', 'set:appearance:dark', 'set:motion:on', 'set:motion:off', 'set:bandArt:on', 'set:bandArt:off', 'set:bandDetail:always', 'set:bandVerdict:needed', 'set:bandUncommitted:hidden']) expect(ids).toContain(id)
     const w = words(s.svg())
     for (const [, name] of opts) expect(w).toContain(name)
-    // The hint says what Auto follows.
     expect(w).toContain("Auto follows Claude Code's language setting, else English")
-    // Theme order: Match, Light, Dark.
     const th = s.regions.filter(r => r.id.startsWith('set:appearance:'))
     expect(th.map(r => r.id)).toEqual(['set:appearance:auto', 'set:appearance:light', 'set:appearance:dark'])
   }
-  // Grid cells are wide enough for the longest name.
   const g = langGrid(488)
   expect(g.cw).toBeGreaterThan(Math.max(...opts.map(o => textW(o[1], 12, true))) + 20)
 })
@@ -186,7 +172,6 @@ test('About opens with the Doctor tile; Doctor: ring and Run checks, checklist n
   expect(r).toContain('doc-fix:saving')
   expect(r).toContain('doc-yes:leftovers')
   expect(r).toContain('doc-no')
-  // Only the open confirm has Yes.
   expect(r).not.toContain('doc-yes:saving')
   const w = words(s.svg())
   expect(w).toContain('theme-probe.tsx')
@@ -205,7 +190,6 @@ test('Doctor checks: read-only results, needs-you first, counts, fixes only wher
   const ids = bad.filter(c => c.status === 'needs').map(c => c.id)
   for (const id of ['saving', 'folder', 'runlog', 'version', 'settings']) expect(ids).toContain(id)
   expect(bad.find(c => c.id === 'spending')!.status).toBe('note')
-  // A link or a version gap is explained, never fixed by savepoint.
   expect(bad.find(c => c.id === 'folder')!.fix).toBeUndefined()
   expect(bad.find(c => c.id === 'version')!.fix).toBeUndefined()
   expect(bad.find(c => c.id === 'runlog')!.fix!.files).toEqual(['C:/x/diag/a.json'])
@@ -227,6 +211,5 @@ test('textW measures CJK, kana and Hangul at about 1 em; Latin is unchanged', ()
   expect(isWideChar('a')).toBe(false)
   expect(isWideChar('é')).toBe(false)
   expect(Math.abs(textW('abc', 12) - (0.53 * 3 * 12)) < 1e-6).toBe(true)
-  // Mixed text adds both.
   expect(Math.abs(textW('a日', 10) - (0.53 * 10 + 10)) < 1e-6).toBe(true)
 })

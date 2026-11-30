@@ -48,7 +48,6 @@ test('Export preview: [hidden …] tokens are amber chips inside their line', ()
     expect(words(svg)).not.toContain('[hidden path]')
     fits(s, w, `Export ${w}`)
   }
-  // The dock header ends in the share tile when there is room.
   const wide = exportScene(md(970, { exportView: { on: {}, isHiding: false, summary: '', title: '', preview: [], hidden: [], foot: '', flash: null, isEmpty: true } as any }), null).svg()
   expect(wide).toContain('filter="url(#sh)"')
 })

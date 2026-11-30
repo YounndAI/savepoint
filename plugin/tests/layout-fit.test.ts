@@ -23,9 +23,6 @@ import { ringCaption, RING_CAPTION_W } from '../hooks/pane-scenes'
 import { textW } from '../hooks/svg-kit'
 import { pseudoLocale } from './fixtures/l10n-fit'
 
-// Layout and shown words in a translated view: no English ids inside the
-// translated text, and no caption or control lost to a longer language.
-
 const RO = {
   tag: 'ro', endonym: 'Rom\u00e2n\u0103', aliases: ['romanian'], messages: {
     'native.card.settingsSummary': '{mode} la {pct} \u00b7 la cald: {warm}',
@@ -78,7 +75,6 @@ const drawer = (width: number): MenuData => ({
   flash: null, applied: null, saves: { rows, count: 2, bytes: 200, page: 0, pages: 1, scope: 'project' }, notes: null,
   width, scheme: 'dark', stateTag: 'Ready', version: '1.0.0', now: NOW,
 })
-// The usage row at the band's inner width for a 575 px band (band.ts: W - 2 - 2 x 8).
 const USAGE_W = 575 - 2 - 16
 
 test('English keeps the stored keep-warm and effort words as before', () => {

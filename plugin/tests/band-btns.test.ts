@@ -21,7 +21,6 @@ test('band icon buttons: Save then Menu, each with a tooltip', () => {
   const btns = bandButtons({ id: 'save', label: 'Save' }, false, false, false)
   expect(btns.map(b => b.id)).toEqual(['save', 'menu'])
   expect(btns.every(b => b.tip.length > 0)).toBe(true)
-  // Open: Hide band and GitHub beside ×, kit icons, each with a tooltip.
   const open = bandButtons(null, false, false, true)
   expect(open.map(b => [b.id, b.icon])).toEqual([['hide-band', 'eye-off'], ['github', 'github'], ['menu', 'x']])
   expect(open.every(b => b.tip.length > 0)).toBe(true)
@@ -36,15 +35,12 @@ test('band strip: regions do not touch; a hover rings the button inside the stri
   expect(a!.x + a!.w).toBeLessThan(b!.x)
   for (const r of s0.regions) expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= 90 && r.y + r.h <= 40).toBe(true)
   const s1 = bandStrip(btns, 90, 40, scheme, 'open-save')
-  // The ring is drawn into the strip picture itself: the desktop leaves a
-  // separate hover picture on screen.
   expect(s1.svg).not.toBe(s0.svg)
   expect(s1.svg).toContain('rx="8"')
   expect(s1.svg).toContain('filter="url(#sh)"')
   }
 })
 
-// The open 3-button strip keeps every region inside its picture, in both themes.
 test('band strip, open with three buttons: every region inside the strip picture, dark and light', () => {
   const btns = bandButtons(null, false, false, true)
   expect(btns.length).toBe(3)

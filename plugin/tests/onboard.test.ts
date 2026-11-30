@@ -22,9 +22,6 @@ import { textW } from '../hooks/svg-kit'
 import { SAVES_QUERY, SESSION_QUERY } from '../hooks/views'
 import { loadLocales, LOCALES_DIR, resetI18nForTest } from '../hooks/i18n/index'
 
-// Onboarding: the band welcome, then five dock steps and a Done page, drawn
-// from the dock's own parts.
-
 const P = 'D:/w/.claude/savepoints'
 const opts = { bankMode: 'auto', autoBankAt: 75, saveModel: 'sonnet', keepWarm: 'off', compactModel: 'same', motion: 'on', hopContinue: 'auto', continueBy: 'clear', bandDetail: 'always', bandVerdict: 'needed', bandUncommitted: 'needed', bandArt: 'on', effortMode: 'off', routeMode: 'off' }
 const setup = (width: number, step: number, extra: Partial<SetupData> = {}): SetupData => ({
@@ -36,8 +33,6 @@ const setup = (width: number, step: number, extra: Partial<SetupData> = {}): Set
 const ids = (s: { regions: { id: string }[] }) => s.regions.map(r => r.id)
 const texts = (svg: string) => [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map(m => ({ attrs: m[1]!, text: m[2]! }))
 
-// Nothing cut off: no drawn text ends in an ellipsis, and every text's estimated
-// box stays inside the picture.
 function uncut(svg: string, W: number, where: string) {
   for (const t of texts(svg)) {
     if (t.text.endsWith('…') && !t.attrs.includes('Cascadia')) throw new Error(`${where}: cut text "${t.text}"`)
@@ -65,7 +60,6 @@ test('welcome: wide from 644 px (the desktop band at 88 columns), narrow below; 
   expect(welcomeLayout(648).isWide).toBe(true)
   expect(welcomeLayout(642).isWide).toBe(true)
   expect(welcomeLayout(636).isWide).toBe(false)
-  // 11 band rows: with the band's border and padding it stays under the desktop's 12-row cap.
   expect(WELCOME_H).toBe(200)
   expect(WELCOME_H % 20).toBe(0)
   for (const width of [404, 446, 520, 600, 630, 640, 644, 700, 716, 735, 760, 900]) {
@@ -81,16 +75,12 @@ test('welcome: wide from 644 px (the desktop band at 88 columns), narrow below; 
       }
       noOverlap(s.regions, `welcome ${width}`)
       uncut(svg, width, `welcome ${width} ${scheme}`)
-      // Every tile and button stays inside the picture.
       for (const m of svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)) {
         expect(Number(m[1]) + Number(m[3])).toBeLessThan(width + 0.6)
         expect(Number(m[2]) + Number(m[4])).toBeLessThan(WELCOME_H + 0.6)
       }
-      // No margin of its own (the band's padding is the frame): the tiles touch x 0.
       expect(svg).toMatch(/<rect x="0\.5" y="2\.5"/)
-      // Every feature hint is drawn whole (two lines at most in the wide tiles).
       for (const t of ['fills.', 'compaction.', 'fast.', 'model.', 'them.', 'archived.']) if (welcomeLayout(width).isWide) expect(svg).toContain(t)
-      // The kit's indigo accent fills Set it up.
       expect(svg).toContain(scheme === 'dark' ? '#5563ee' : '#4352e0')
     }
   }
@@ -137,8 +127,6 @@ test('dock steps: stepper, hero, Back/Next, Use defaults; the last says Finish; 
   }
 })
 
-// One language file, loaded the way a session loads it: the picker lists it
-// with no code change.
 const RO_FILE = JSON.stringify({ tag: 'ro', endonym: 'Română', aliases: ['romanian'], messages: { 'lang.auto': 'Auto' } })
 async function loadRo() {
   const dir = `C:/plug/savepoint/${LOCALES_DIR}`
@@ -154,7 +142,6 @@ async function loadRo() {
 test('the Language step lists English and every loaded language file, Auto first and preselected', async () => {
   const only = ids(setupScene(setup(520, 0))).filter(id => id.startsWith('set:language:'))
   expect(only).toEqual(['set:language:auto', 'set:language:en'])
-  // Auto is preselected: its cell is the one drawn selected.
   expect(setupScene(setup(520, 0)).svg()).toMatch(/font-weight="600" fill="[^"]+" text-anchor="start">Auto</)
   await loadRo()
   try {
@@ -163,7 +150,6 @@ test('the Language step lists English and every loaded language file, Auto first
   } finally {
     resetI18nForTest()
   }
-  // The hint no longer says English for now.
   const step = setupScene(setup(520, 0)).svg()
   expect(step).not.toContain('English for now')
   expect(step).toContain('else English.')
@@ -173,7 +159,7 @@ test('every step control is a real setting press, the same ids the settings dock
   const r = (step: number) => ids(setupScene(setup(520, step)))
   expect(r(0)).toEqual(expect.arrayContaining(['set:language:auto', 'set:language:en']))
   expect(r(1)).toEqual(expect.arrayContaining(['ob-folder:project', 'ob-folder:other', 'ob-change']))
-  expect(r(1)).not.toContain('set:language:auto') // the Where step stays clean
+  expect(r(1)).not.toContain('set:language:auto')
   expect(r(2)).toEqual(expect.arrayContaining(['set:bankMode:remind', 'set:bankMode:auto', 'set:bankMode:auto-compact', 'set:bankMode:off', 'set:autoBankAt:60', 'set:autoBankAt:75', 'set:autoBankAt:90']))
   expect(r(3)).toEqual(expect.arrayContaining(['set:saveModel:sonnet', 'set:saveModel:haiku', 'set:compactModel:same', 'set:compactModel:sonnet', 'set:compactModel:haiku']))
   expect(r(4)).toEqual(expect.arrayContaining(['set:keepWarm:off', 'set:keepWarm:1h', 'set:keepWarm:24h', 'set:keepWarm:inf', 'set:motion:on', 'set:motion:off']))
@@ -184,10 +170,8 @@ test('every step control is a real setting press, the same ids the settings dock
 
 test('the steps show the settings as they are, and the summary says the defaults in words', () => {
   const done = setupScene(setup(520, 7)).svg()
-  // The Done summary opens with the language row.
   expect(done).toContain('>LANGUAGE<')
   expect(done).toContain('>Auto<')
-  // The intro says only that it can change later; the summary rows carry the picks.
   expect(done).toContain('Change any of this later in Settings.')
   expect(done).not.toContain('It saves for you at')
   expect(done).toContain('>Auto-saves at 75%<')
@@ -195,7 +179,6 @@ test('the steps show the settings as they are, and the summary says the defaults
   const other = setupScene(setup(520, 7, { opts: { ...opts, bankMode: 'remind', autoBankAt: 60, keepWarm: '8h' } })).svg()
   expect(other).toContain('>Reminds at 60%<')
   expect(texts(other).map(t => t.text).join(' ')).not.toContain('It keeps an idle chat warm')
-  // The picked card is the accent's; the folder shows where saves go.
   const where = setupScene(setup(520, 1)).svg()
   expect(where).toContain('>.claude/savepoints<')
   expect(where).toContain('>in this project<')
@@ -220,8 +203,6 @@ test('moves: Next and Back stay in the seven steps, Finish shows Done, Done and 
   expect(setupMove('set:bankMode:auto', 0)).toBeNull()
 })
 
-// Every width from 300 to 900 px, split into three tests so each stays well
-// under the per-test limit (5400 full scenes in one test ran past it).
 for (const [from, to] of [[300, 499], [500, 699], [700, 900]] as const) {
   test(`setup footer: Back, Next and Use defaults never overlap from 300 to 900 px (${from}-${to})`, () => {
     const foot = new Set(['ob-back', 'ob-next', 'ob-finish', 'ob-defaults', 'ob-done'])
@@ -245,7 +226,6 @@ test('the click layer: where two regions overlap, the last drawn wins', () => {
   expect(regionAt(rs, 500, 10)).toBe(null)
 })
 
-// A folder set in the settings is named on the first card, not "This project".
 test('setup step 2 (Where): a settings folder is named by its real folder', () => {
   const svg = setupScene(setup(520, 1, { folderWhere: 'custom', saveFolder: 'D:/vault/notes' })).svg()
   expect(svg).toContain('>notes<')

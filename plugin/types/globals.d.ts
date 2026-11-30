@@ -14,8 +14,5 @@
  * limitations under the License.
  */
 
-// The mod runtime provides setTimeout and clearTimeout; the claude-code type
-// packages do not declare them and the DOM lib is not loaded. Only the call
-// shapes the mod uses.
 declare function setTimeout(handler: (...args: never[]) => void, ms?: number): unknown
 declare function clearTimeout(handle: unknown): void

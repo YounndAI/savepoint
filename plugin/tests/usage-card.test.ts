@@ -22,8 +22,6 @@ import { paneScene, tipFor, wrapText, type PaneData } from '../hooks/pane-scenes
 import { textW } from '../hooks/svg-kit'
 import { SAVES_QUERY, SESSION_QUERY } from '../hooks/views'
 
-// The usage prompt switch: its Settings > Saving card and its onboarding step.
-
 const AT = Date.UTC(2026, 10, 24, 12)
 const P = 'D:/w/.claude/savepoints'
 const pane = (width: number, usagePrompt: 'on' | 'off', scheme: 'dark' | 'light' = 'dark'): PaneData => ({
@@ -58,7 +56,6 @@ test('Saving card: off dims the preview, on does not', () => {
 })
 
 test('Saving card: the switch flips the option (toggle: id over the on/off options)', () => {
-  // pane.tsx toggles to options[1] when the value is options[0], else options[0].
   const sw = paneScene(pane(700, 'on')).regions.find(r => r.id === 'toggle:usagePrompt')!
   expect(sw).toBeTruthy()
   expect(tipFor('toggle:usagePrompt')).toBe('Turn on or off')
@@ -91,14 +88,11 @@ test('stepper: no label splits inside a word from 360 to 700 px', () => {
   expect(stepLabels().length).toBe(SETUP_STEPS)
   for (let width = 360; width <= 700; width++) {
     const svg = setupScene(setup(width, 0)).svg()
-    // The stepper tile runs from y 60; its labels sit at y 112 and 124.
     const drawn = [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].filter(m => m[1]!.includes('text-anchor="middle"') && Number(/\by="([\d.]+)"/.exec(m[1]!)?.[1]) >= 110 && Number(/\by="([\d.]+)"/.exec(m[1]!)?.[1]) <= 126).map(m => m[2]!)
     const words = new Set(stepLabels().flatMap(l => l.split(' ')))
-    // Each stepper line is one or more whole words of a label.
     for (const ln of drawn) for (const wd of ln.split(' ')) if (!words.has(wd)) throw new Error(`${width}: "${ln}" splits a word`)
     for (const lab of stepLabels()) expect(drawn.join(' ')).toContain(lab.split(' ')[0]!)
   }
-  // The floor is still legible.
   expect(STEP_LABEL_MIN).toBeGreaterThanOrEqual(8.5)
   expect(wrapText('Language', 10, textW('Language', 10, true) + 1, true)).toEqual(['Language'])
 })

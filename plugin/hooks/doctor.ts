@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Doctor: read-only health checks the mod can run itself. A fix runs only
-// after the person's yes in the dock's inline confirm, and a file is only
-// ever moved to the Recycle Bin (trashPath), never deleted.
-
 import { DEFAULT_OPTIONS } from './core'
 import { diagPath, noteCompact, writeDiag } from './diag'
 import { badSettings, buildChecks, doctorCounts, doctorLogLine, LEFTOVER_SUBDIRS, leftoversIn, type DoctorCheck, type DoctorInput, type DoctorRun } from './doctor-checks'
@@ -27,11 +23,8 @@ import { trashPath } from './open'
 import { clock, languageReport, t } from './i18n/index'
 import { SETTINGS_KEY, S, bumpTick, getAppScheme } from './shared'
 
-// The pure checks live in doctor-checks.ts; callers keep importing them here.
 export { badSettings, buildChecks, doctorCounts, doctorLogLine, isLeftover, languageCheck, LEFTOVER_SUBDIRS, leftoversIn } from './doctor-checks'
 export type { CheckFix, CheckStatus, DoctorCheck, DoctorInput, DoctorRun } from './doctor-checks'
-
-// ---------------------------------------------------------------- the runner
 
 let last: DoctorRun | null = null
 let armed: string | null = null
@@ -71,7 +64,6 @@ export async function gatherDoctor($: any, runningVersion: string, folder: strin
     if (Array.isArray(list)) {
       hooksDir = `${root}/hooks`
       leftovers = leftoversIn(`${root}/hooks`, list)
-      // The language code folders load as code too. A missing one is fine.
       for (const sub of LEFTOVER_SUBDIRS) {
         const dir = `${root}/hooks/${sub}`
         const more: unknown = await $.fs.list(dir).catch(() => null)
@@ -128,13 +120,10 @@ export async function runDoctor($: any, runningVersion: string, folder: string |
   return last
 }
 
-// Run checks pressed: the button reads "Checking…" for at least
-// DOCTOR_BUSY_MS, then a toast says the result, so a fast run is still seen.
 export const DOCTOR_BUSY_MS = 600
 let shownBusy = false
 export const doctorBusy = () => shownBusy
 
-// Pure: the toast after a pressed run.
 export function doctorDoneText(run: DoctorRun) {
   const c = doctorCounts(run.checks)
   return t('doctor.done', { healthy: c.healthy, total: c.total, at: clock(run.at) })
@@ -158,7 +147,6 @@ export async function runChecksPressed($: any, runningVersion: string, folder: s
   return run
 }
 
-// Fix opens the confirm; Not now closes it. Only a shown check with a fix arms.
 export async function doctorPress($: any, id: string, runningVersion: string, folder: string | null) {
   if (id === 'doc-run') return runChecksPressed($, runningVersion, folder)
   if (id === 'doc-no') {
@@ -195,7 +183,6 @@ async function applyFix($: any, c: DoctorCheck): Promise<string> {
     const ok = await $.store.set(SETTINGS_KEY, next).then(() => true).catch(() => false)
     return ok ? t('doctor.fixed.stored', { keys: bad.map(b => b.key).join(', ') }) : t('doctor.fixed.noStore')
   }
-  // Files only ever go to the Recycle Bin.
   const moved: string[] = []
   const kept: string[] = []
   for (const p of c.fix?.files ?? []) {
@@ -203,6 +190,5 @@ async function applyFix($: any, c: DoctorCheck): Promise<string> {
     ;(r === true ? moved : kept).push(p)
   }
   if (kept.length === 0) return t('doctor.fixed.trashed', { n: moved.length })
-  // One key per moved form, each plural on the files not moved.
   return moved.length === 1 ? t('doctor.fixed.partly.oneMoved', { moved: moved.length, kept: kept.length }) : t('doctor.fixed.partly.manyMoved', { moved: moved.length, kept: kept.length })
 }

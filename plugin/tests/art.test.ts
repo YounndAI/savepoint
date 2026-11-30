@@ -25,7 +25,6 @@ test('inline styles become class rules in the art\'s own style block', () => {
   expect(out).not.toContain(' style="')
   expect(out).toContain('class="x-e x-root-s0"')
   expect(out).toContain('<circle r="1" class="x-root-s1"/>')
-  // Identical styles share one class.
   expect(out).toContain('<path d="M0 0Z" class="x-root-s0">')
   expect(out).toContain('.x-root .x-root-s1.x-root-s1.x-root-s1{opacity:0;animation:L 5s linear -1s infinite}</style>')
 })
@@ -43,17 +42,13 @@ test('a state change draws the old aura fading out under the new one', () => {
   expect(both).toContain('<svg x="0" y="0" width="672" height="56" viewBox="0 0 360 30" preserveAspectRatio="xMaxYMid meet">')
   expect(both).toContain(`<g class="sp-out">${inner(a)}</g>${inner(b)}`)
   expect(both).toContain('prefers-reduced-motion')
-  // Narrower than 12:1 at full height: crop the faded left side, keep the height.
   expect(compose(null, b, 480, 64, true)).toContain('width="480" height="64" viewBox="0 0 360 30" preserveAspectRatio="xMaxYMid slice"')
-  // The text stays clear: a band-pixel fade from clearLeft over 100 px.
   const clear = compose(null, b, 480, 64, true, 'dark', 280)
   expect(clear).toContain('x1="280" x2="380"')
   expect(clear).toContain('<g mask="url(#sp-cm)">')
   expect(compose(null, b, 480, 64, true)).not.toContain('sp-cm')
   expect(compose(null, b, 900, 64, true)).toContain('preserveAspectRatio="xMaxYMid meet"')
-  // A sandboxed frame needs one concrete scheme on a transparent background.
   expect(compose(null, b, 768, 64, true, 'light')).toContain(':root,svg{color-scheme:light;background:transparent}')
-  // No motion: no exit layer.
   expect(compose(a, b, 672, 56, false)).not.toContain('sp-out')
   expect(compose(null, b, 672, 56, true)).not.toContain('sp-out')
 })

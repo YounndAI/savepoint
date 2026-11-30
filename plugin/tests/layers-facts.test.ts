@@ -24,10 +24,6 @@ const LABEL_X_TEST = 34
 import { PANE_TABS, paneScene, type PaneData } from '../hooks/pane-scenes'
 import { paneData } from './fixtures/pane-data'
 
-// Layer order: every click region sits on a drawn control inside the
-// picture, none covers a native control's placement box, and the band and
-// drawer draw no tooltip. Each fact is said once per view.
-
 const AT = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
 const WARM: MenuCache = { temp: 'warm', left: 4 * MIN, ttl: 5 * MIN, coolsAt: AT + 4 * MIN, isForkable: true, isShortChat: false } as any
@@ -75,7 +71,6 @@ test('layers: each click region has a drawn box, stays inside the picture, never
       if (!sc.vis[r.id]) bad.push(`${name}: ${r.id} has no drawn box`)
       if (r.x < 0 || r.y < 0 || r.x + r.w > w + 1 || r.y + r.h > sc.h + 1) bad.push(`${name}: ${r.id} outside the picture`)
     }
-    // A vis box with no region is a native control's placement box.
     for (const [id, v] of Object.entries(sc.vis)) {
       if (ids.has(id)) continue
       for (const r of sc.regions) if (overlaps(r, v)) bad.push(`${name}: ${r.id} covers native ${id}`)
@@ -89,7 +84,6 @@ test('drawer insets: cards sit 5 px in at the left and right, flush at the botto
   for (const w of [386, 420, 648, 701, 730.5]) {
     for (const isCompact of [false, true]) {
       const sc = menuScene(drawer(w, { isCompact } as any)) as unknown as Sc
-      // The cards: every rounded rect the picture draws.
       const svg = sc.svg()
       const ox = +(svg.match(/<g transform="translate\(([\d.-]+) 0\)">/)?.[1] ?? 0)
       const vs = [...svg.matchAll(/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" rx=/g)].map(m => ({ x: +m[1]! + ox, y: +m[2]!, w: +m[3]!, h: +m[4]! }))
@@ -112,7 +106,7 @@ test('drawer cutoff: at the narrowest three-column width every label and the arm
     const row = sc.regions.find(r => r.id === 'save')!
     const room = row.w - LABEL_X_TEST - 8
     for (const l of ['Save now', 'Add a note', 'Clear and continue', 'Compact and continue', 'New session']) {
-      if (l === 'Compact and continue') continue // takes its short form when it does not fit
+      if (l === 'Compact and continue') continue
       if (textW(l, 12, true) > room) bad.push(`${w}: ${l}`)
     }
     if (textW('Press again to confirm', 12, true) + 16 + textW('within 20 s', 11.5) > room) bad.push(`${w}: armed`)
@@ -122,9 +116,7 @@ test('drawer cutoff: at the narrowest three-column width every label and the arm
   expect(bad).toEqual([])
 })
 
-// Facts: percentages, and the key phrases a view must say once.
 const PHRASES = ['paused', 'save now still works', 'keep warm']
-// The cooling time and the keep-warm state, in any of their wordings.
 const ACTION_LABELS = new Set(['keep warm now'])
 const FACT_RES: [string, RegExp][] = [
   ['cooling time', /\bcools?( at| in)? \d/],
@@ -135,8 +127,6 @@ function textsOf(svg: string) {
 }
 export function repeatedFacts(texts: string[]) {
   const seen = new Map<string, number>()
-  // A bare value ("75%") is a control's own value or scale mark, not a sentence.
-  // A button's own label ("Keep warm now") is an action, not a fact.
   for (const t of texts.filter(x => !/^\s*\d+%\s*$/.test(x) && !ACTION_LABELS.has(x.trim()))) {
     for (const pct of new Set(t.match(/\b\d+%/g) ?? [])) seen.set(pct, (seen.get(pct) ?? 0) + 1)
     for (const ph of PHRASES) if (new RegExp(`\\b${ph}\\b`).test(t)) seen.set(ph, (seen.get(ph) ?? 0) + 1)
@@ -157,7 +147,6 @@ test('facts: the drawer says each fact once (save point and paused on the Automa
   expect(paused).toContain('paused')
   expect(paused).toContain('save now still works')
   expect(textsOf(menuScene(drawer(701))!.svg())).toContain('kept warm up to 1 day')
-  // The save point percentage shows on the Automatic saving card.
   for (const at of [60, 80]) expect(menuScene(drawer(701, { opts: { ...DEFAULT_OPTIONS, bankMode: 'auto', autoBankAt: at } as any }))!.svg()).toContain(`Saves at ${at}%`)
 })
 
@@ -171,7 +160,6 @@ test('facts: each dock page says each fact once', () => {
   expect(bad).toEqual([])
 })
 
-// Native controls by id: placement boxes only, never a click region.
 const NATIVE = new Set(['jev-key:field'])
 
 test('layers: every drawn control has a click region; only native controls have none', () => {
@@ -179,7 +167,6 @@ test('layers: every drawn control has a click region; only native controls have 
   for (const [name, sc] of views()) {
     const ids = new Set(sc.regions.map(r => r.id))
     for (const id of Object.keys(sc.vis)) if (!ids.has(id) && !NATIVE.has(id)) bad.push(`${name}: ${id} has no region`)
-    // The click layer the Client gets is cut around native boxes by construction.
     for (const r of clickRegions(sc.regions as any, sc.vis as any)) for (const id of NATIVE) if (sc.vis[id] && overlaps(r, sc.vis[id]!)) bad.push(`${name}: ${r.id} over ${id}`)
   }
   expect(bad).toEqual([])
@@ -204,8 +191,6 @@ test('layers: a dock tooltip never covers a native control or another control, a
     if (!/Tip<\/text>$/.test(marks)) bad.push(`${name}: tooltip not drawn last`)
   }
   expect(bad).toEqual([])
-  // Dense chip grids (Look's languages, the History tabs) leave no free spot:
-  // those tips are not drawn. The key card's Cancel always gets one.
   expect(dropped).toBeLessThan(40)
   const edit = paneScene(paneData(360, 'Judge', { jevKeyFrom: null, jevKeyEditing: true, opts: { ...DEFAULT_OPTIONS, judge: 'jev' } as any } as any)) as unknown as Sc
   if (edit.vis['jev-key:cancel']) expect(tipBox(360, edit.h, edit.vis as any, 'jev-key:cancel', 120, edit.regions as any)).not.toBeNull()

@@ -19,9 +19,6 @@ import { hopOf } from '../hooks/session-view'
 import { HOP_DISK, hopDisk, hopId, hopLabel, kindLabel, type HopId } from '../hooks/views'
 import { linkHop } from '../hooks/vault'
 
-// Session kinds and hops are ids in code; session notes on disk keep the
-// English words they always had, read and written at the file boundary.
-
 test('hop ids write the old English words and read them back', () => {
   expect(hopDisk('clear')).toBe('clear and continue')
   expect(hopDisk('new')).toBe('new session')

@@ -14,18 +14,10 @@
  * limitations under the License.
  */
 
-// The Lyt and YounndAI pages of the settings dock. Each brand's look stays
-// inside its own panels (ground, edge, accent, spaced mono eyebrows, pills);
-// the dock around them keeps savepoint's tokens. The marks and icons are the
-// brands' own files in assets/brand/, read at runtime (pane data `brand`),
-// never embedded here. Brand names, commands and URLs stay literal; every
-// other word is a key.
-
 import { t } from './i18n/index'
 import { esc, nestSvg, textW } from './svg-kit'
 import { around, FONT, MARK, MONO, tile, wrapText, type Frame, type Item, type PaneData, type Tile } from './pane-scenes'
 
-// Every web page these pages open, by press id. Nothing else opens from them.
 export const BRAND_LINKS: Record<string, string> = {
   'link:lyt-get': 'https://linkyourthink.com/#get-lyt',
   'link:lyt-how': 'https://linkyourthink.com/how-it-works',
@@ -46,7 +38,6 @@ export const BRAND_LINKS: Record<string, string> = {
 
 const LYT_INSTALL = 'npm install -g @younndai/lyt'
 const LYT_INIT = 'lyt init --auto --json'
-// The text each Copy puts on the clipboard, in the shown language.
 export function brandCopyText(id: string): string | null {
   if (id === 'brand-copy:lyt-install') return LYT_INSTALL
   if (id === 'brand-copy:lyt-cmd') return LYT_INIT
@@ -55,8 +46,6 @@ export function brandCopyText(id: string): string | null {
 }
 const lytPrompt = () => [t('settings.lyt.ask1'), t('settings.lyt.ask2', { cmd: LYT_INIT }), t('settings.lyt.ask3')]
 
-// The brand files the pages draw, by name; the loader adds -ondark or
-// -onlight for the marked ones.
 export const BRAND_FILES: { name: string; file: string; isSchemed: boolean }[] = [
   ...['lyt-icon', 'younndai-icon', 'younndai-logo-wide', 'yon-icon', 'savepoint-icon', 'allemaar-icon'].map(name => ({ name, file: name, isSchemed: true })),
   ...['bs-circle-1', 'bs-splash-1'].map(name => ({ name, file: `marks/${name}`, isSchemed: false })),
@@ -67,8 +56,6 @@ type Sch = 'dark' | 'light'
 const sch = (f: Frame): Sch => (f.d.scheme === 'dark' ? 'dark' : 'light')
 const art = (f: Frame, name: string) => f.d.brand?.[name]
 
-// Brand tokens (the brands' own design tokens): ground, edge, text, accent.
-// Lyt green hue 147, YounndAI violet hue 285.
 type BrandTok = { ground: string; surf: string; edge: string; ghost: string; text: string; dim: string; cap: string; field: string; acc: string; onAcc: string; ink: string }
 function bt(f: Frame, brand: 'lyt' | 'younndai'): BrandTok {
   const lyt = brand === 'lyt'
@@ -77,20 +64,17 @@ function bt(f: Frame, brand: 'lyt' | 'younndai'): BrandTok {
     : { ground: '#f6f9fb', surf: '#f8f9fb', edge: lyt ? '#d3d8dc' : '#dde1e5', ghost: '#c4c9ce', text: '#141618', dim: '#535658', cap: '#707273', field: '#eff2f5', acc: lyt ? '#0b8932' : '#6650d6', onAcc: '#ffffff', ink: '#575c62' }
 }
 
-// A brand file nested at (x, y); nothing when the file was not found.
 function mark(f: Frame, name: string, x: number, y: number, w: number, h: number, o: { fill?: string; color?: string; opacity?: number } = {}) {
   const s = nestSvg(art(f, name), x, y, w, h, o.fill)
   if (!s) return
   f.add(o.color || o.opacity !== undefined ? `<g${o.color ? ` color="${o.color}"` : ''}${o.opacity !== undefined ? ` opacity="${o.opacity}"` : ''}>${s}</g>` : s)
 }
 
-// Spaced mono eyebrow, as the brand sites draw it.
 function eyebrow(f: Frame, x: number, y: number, s: string, fill: string, sz = 10, anchor: 'start' | 'middle' = 'start') {
   f.add(`<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${MONO}" font-size="${sz}" font-weight="500" fill="${fill}" letter-spacing="${(sz * 0.32).toFixed(1)}">${esc(s.toUpperCase())}</text>`)
 }
 
 let clipN = 0
-// A brand panel: ground, edge, and an optional brush mark clipped inside.
 function panel(f: Frame, brand: 'lyt' | 'younndai', x: number, y: number, w: number, h: number, brush?: { x: number; y: number; s: number; o: number }) {
   const b = bt(f, brand)
   f.s.cards.push({ x, y, w, h })
@@ -105,7 +89,6 @@ function panel(f: Frame, brand: 'lyt' | 'younndai', x: number, y: number, w: num
   return b
 }
 
-// The site pill: solid accent with an arrow, or a quiet outline.
 const pillW = (label: string, arrow: boolean) => Math.ceil(textW(label, 12, true) + 30 + (arrow ? 16 : 0))
 function pill(f: Frame, b: BrandTok, id: string, x: number, y: number, label: string, solid: boolean, arrow: boolean) {
   const shown = f.d.flash?.id === id ? f.d.flash.label : label
@@ -120,8 +103,6 @@ function pill(f: Frame, b: BrandTok, id: string, x: number, y: number, label: st
 }
 const arrowUR = (x: number, y: number, c: string, s = 12) => `<path d="M${x} ${y + s}L${x + s} ${y}M${x + s * 0.3} ${y}H${x + s}V${y + s * 0.7}" fill="none" stroke="${c}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></path>`
 
-// A sentence with one part in the accent: the slot marks where it goes, so
-// the words keep the language's order. Wrapped as one run.
 type Accent = 'lyt' | 'yai'
 function accentParts(k: Accent): [string, string, string] {
   const [pre, post] = k === 'lyt' ? around(t('settings.lyt.head', { rest: MARK })) : around(t('settings.yai.head', { build: MARK }))
@@ -143,8 +124,6 @@ function accentLines(f: Frame, x: number, y: number, k: Accent, sz: number, lh: 
   return lines.length
 }
 const accentCount = (k: Accent, sz: number, width: number) => wrapText(accentParts(k).join(''), sz, width, true).length
-
-// ---------------------------------------------------------------- Lyt
 
 function lytHero(): Tile {
   const geo = (w: number) => {
@@ -168,7 +147,6 @@ function lytHero(): Tile {
   })
 }
 
-// Lyt copy control: accent border at 40 %, fill at 10 %, rounded-md.
 const copyW = (label: string) => Math.ceil(textW(label, 12, false) + 40)
 function copyBtn(f: Frame, b: BrandTok, id: string, xr: number, y: number, label: string) {
   const shown = f.d.flash?.id === id ? f.d.flash.label : label
@@ -183,7 +161,6 @@ function copyBtn(f: Frame, b: BrandTok, id: string, xr: number, y: number, label
 }
 
 type Code = { t: string; dim?: boolean; acc?: boolean }
-// A Lyt card: eyebrow, a mono block, an action at the top right, a foot line.
 function codeCard(eb: string, code: Code[], act: { id: string; label: string; icon: string; isCopy?: boolean } | null, foot: string | null): Tile {
   const actW = (f: Frame) => (!act ? 0 : (act.isCopy ? copyW(f.d.flash?.id === act.id ? f.d.flash.label : act.label) : f.btnW(act.label, act.icon)) + 12)
   const geo = (f: Frame, w: number) => ({ fl: foot ? wrapText(foot, 11.5, w - 40) : [], boxH: 14 + code.length * 18 + 4, eb: capsLines(eb, w - 40 - actW(f)) })
@@ -202,8 +179,6 @@ function codeCard(eb: string, code: Code[], act: { id: string; label: string; ic
     g.fl.forEach((ln, i) => f.add(`<text x="${x + 20}" y="${by + g.boxH + 22 + i * 16}" font-family="${FONT}" font-size="11.5" fill="${b.dim}">${esc(ln)}</text>`))
   })
 }
-// An eyebrow in lines that fit its room: a long translation wraps, never
-// cut and never under a button.
 function capsLines(s: string, room: number, sz = 10) {
   const n = Math.max(4, Math.floor(room / (sz * 0.6 + sz * 0.32)))
   const out: string[] = []
@@ -224,7 +199,6 @@ type Card = { icon: string; title: string; line: string; id?: string }
 const LINE_H = 17
 function cardGeo(cards: Card[], w: number, cols: number) {
   const gap = 12
-  // A short last row stretches to the full width, so the grid has no hole.
   const cwOf = (i: number) => {
     const r = Math.floor(i / cols)
     const n = Math.min(cols, cards.length - r * cols)
@@ -278,8 +252,6 @@ function lytSection(eb: string, title: string, list: () => Card[], topLine: bool
   })
 }
 
-// Ask your agent: eyebrow and chip, the prompt box with Copy prompt, then the
-// command underneath with its own Copy.
 function lytAsk(): Tile {
   const geo = (w: number) => {
     const pl: string[] = []
@@ -316,7 +288,6 @@ function lytAsk(): Tile {
   })
 }
 
-// Link chips: border, mono label, arrow up-right.
 function lytLinks(): Tile {
   const links = () => [
     { id: 'link:lyt-quickstart', label: t('settings.lyt.quickstart') },
@@ -359,7 +330,6 @@ function lytLinks(): Tile {
   })
 }
 
-// The latest save's frontmatter, as Lyt reads it (protocol.ts field order).
 function noteLines(d: PaneData): Code[] {
   const s0 = d.saves[0]
   const q = (v: string) => JSON.stringify(v)
@@ -397,10 +367,6 @@ export function pageLyt(d: PaneData): Item[] {
   ]
 }
 
-// ---------------------------------------------------------------- YounndAI
-
-// Hero: the savepoint swirl beside the YounndAI mark, the story line, and
-// what YounndAI is, in its own words.
 function yaiHero(): Tile {
   const geo = (w: number) => {
     const hs = w >= 600 ? 24 : 21
@@ -424,8 +390,6 @@ function yaiHero(): Tile {
   })
 }
 
-// The Quiet Law: the four principle names, written plainly, and that
-// savepoint was built following them.
 const PRINCIPLES = () => [t('settings.yai.p1'), t('settings.yai.p2'), t('settings.yai.p3'), t('settings.yai.p4')]
 function yaiLaw(): Tile {
   const geo = (w: number) => {
@@ -452,7 +416,6 @@ function yaiLaw(): Tile {
   })
 }
 
-// A build card: mark and name, mono full name, one line, a footer that is the link.
 function yaiCard(span: [number, number, number], id: string, icon: string, name: string, full: string, line: () => string, foot: () => string, isExternal: boolean): Tile {
   const lines = (w: number) => wrapText(line(), 13.5, w - 32)
   return tile(span, (_f, w) => 16 + 26 + 18 + 8 + 14 + lines(w).length * 21 + 18 + 1 + 15 + 14 + 14, (f, x, y, w, h) => {
@@ -475,8 +438,6 @@ function yaiNext(): Tile {
   return tile([1, 2, 3], () => 30, (f, x, y) => eyebrow(f, x + 4, y + 20, t('settings.yai.next'), bt(f, 'younndai').acc, 10.5))
 }
 
-// Closing row: Sponsor, younndai.com, GitHub, centred, and the one reason
-// to sponsor under them.
 function yaiCta(): Tile {
   const btns = (f: Frame): { id: string; label: string; solid: boolean }[] => [
     { id: 'link:sponsor', label: t('settings.yai.sponsor'), solid: true },
@@ -516,7 +477,6 @@ export function pageYai(_d: PaneData): Item[] {
   ]
 }
 
-// The About rows' hover words for the brand ids, else ''.
 export function brandTip(id: string) {
   if (id.startsWith('link:')) return BRAND_LINKS[id]?.replace(/^https:\/\//, '') ?? ''
   return ''

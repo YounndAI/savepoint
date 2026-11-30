@@ -14,17 +14,6 @@
  * limitations under the License.
  */
 
-// Saves as linked notes: frontmatter written by code, one living
-// save per session,
-// snapshots in history/<id8>/ where context is lost (a compaction, a clear, a
-// session hop, a new day), a session note per session with a timeline and an
-// archive, and one map per saves folder.
-//
-// Format v2.1 (protocol.yon): code owns ids, the ledger, frontmatter, the
-// session line, Facts, Notes and the mark log; the model drafts the body;
-// ledger.ts guards it. Marked items move to the session note's Archive,
-// findable but never re-sent.
-
 import { BANK_MARK, baseName, cleanText, normPath, parentDir } from './core'
 import { noteCompact } from './diag'
 import { linkInChain } from './folders'
@@ -35,17 +24,12 @@ import { hopDisk } from './views'
 
 const SAVE_RE = /^(\d{4}-\d{2}-\d{2})-([^.]+)\.md$/i
 
-// Every session-note write takes its turn: a save, a snapshot and a hop link
-// rewriting one note at once would lose Archive items.
 let noteChain: Promise<unknown> = Promise.resolve()
 function locked<T>(fn: () => Promise<T>): Promise<T> {
   const p = noteChain.then(fn, fn)
   noteChain = p.catch(() => undefined)
   return p
 }
-// Archive items on their way to one note, by note path (never another session's).
-// Kept in the store too: the living save no longer holds them, so a restart
-// before the note write must not lose them.
 const pendingArchive = new Map<string, string[]>()
 export const ARCHIVE_PENDING_KEY = 'archive-pending'
 let isPendingLoaded = false
@@ -64,8 +48,6 @@ async function loadPending($: any) {
     pendingArchive.set(k, [...have, ...items.filter(i => !keys.has(archiveKey(i)))])
   }
 }
-// Read, merge, write: another window's queued items in the same key stay.
-// add: items queued here; drop: items a note now holds.
 async function savePending($: any, notePath: string, add: readonly string[], drop: readonly string[]) {
   const READ_FAILED = Symbol('read failed')
   const kept: any = await $.store.get(ARCHIVE_PENDING_KEY).catch(() => READ_FAILED)
@@ -79,15 +61,11 @@ async function savePending($: any, notePath: string, add: readonly string[], dro
   else delete o[notePath]
   return $.store.set(ARCHIVE_PENDING_KEY, o).then(() => true).catch(() => false)
 }
-// Test seam: forget the in-memory queue, as a restart would.
 export function resetPendingForTest() {
   pendingArchive.clear()
   isPendingLoaded = false
 }
 
-// Read a note: '' when it does not exist, null when it exists but cannot be
-// read. A failed read is never taken for an empty note: a rebuild from ''
-// would erase the Archive, Came from and Continued in.
 async function readNote($: any, path: string): Promise<string | null> {
   const text = await $.fs.read(path).then((t: any) => String(t ?? '')).catch(() => null)
   if (text !== null) return text
@@ -95,7 +73,6 @@ async function readNote($: any, path: string): Promise<string | null> {
   return isThere ? null : ''
 }
 
-// Pure: an Archive entry's identity: its whole text without the archive stamp.
 export function archiveKey(line: string) {
   return line
     .replace(/\s*\(archived [^)]*\)\s*$/i, '')
@@ -103,9 +80,7 @@ export function archiveKey(line: string) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
 }
-// ---------- pure helpers
 
-// Pure: a file's YAML frontmatter and its body.
 export function splitFrontmatter(text: string): { yaml: string; body: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
   return m ? { yaml: m[1] ?? '', body: text.slice(m[0].length) } : { yaml: '', body: text }
@@ -121,7 +96,6 @@ export function fmValue(yaml: string, key: string) {
   return m ? unq(m[1] ?? '') : ''
 }
 
-// Pure: an inline YAML map ("{a: "x", b: "[[y]]"}") as ordered key/raw-value pairs.
 export function parseInlineMap(v: string): [string, string][] {
   const m = /^\{(.*)\}$/.exec(v.trim())
   if (!m) return []
@@ -157,8 +131,6 @@ export function q(s: string) {
 
 const link = (name: string) => `"[[${name.replace(/\.md$/i, '')}]]"`
 
-// Pure: a tag Obsidian accepts: lowercase, no spaces (phrases become
-// hyphenated, "code sequence" to "code-sequence").
 export function tagSlug(t: string) {
   return t
     .toLowerCase()
@@ -169,8 +141,6 @@ export function tagSlug(t: string) {
 
 export type Front = { title: string; created: string; modified: string; tags: readonly string[]; purpose: string; topic: string; meshVisibility?: string; weight?: number; meta: [string, string][]; after?: [string, string][] }
 
-// Pure: the frontmatter in the Lyt order; empty meta values left out; new
-// top-level keys only after meta.
 export function buildFrontmatter(f: Front) {
   const meta = f.meta
     .filter(([, v]) => v !== '' && v !== '""')
@@ -179,7 +149,6 @@ export function buildFrontmatter(f: Front) {
   return ['---', `title: ${q(f.title)}`, `created: ${f.created}`, `modified: ${f.modified}`, `tags: [${f.tags.map(q).join(', ')}]`, `purpose: ${q(f.purpose)}`, `topic: ${q(f.topic)}`, `mesh-visibility: ${f.meshVisibility ?? 'local'}`, `weight: ${f.weight ?? 3}`, `meta: {${meta}}`, ...(f.after ?? []).map(([k, v]) => `${k}: ${v}`), '---', ''].join('\n')
 }
 
-// Pure: a "Tags:" line near the top of the body, and the body without it.
 export function takeTagsLine(body: string): { tags: string[]; body: string } {
   const lines = body.split(/\r?\n/)
   const at = lines.findIndex((l, i) => i < 12 && /^[*_\s>-]*tags[*_]*\s*:/i.test(l))
@@ -209,7 +178,6 @@ export function h1Of(body: string, fallback: string) {
   return m?.[1] ? m[1].trim().slice(0, 120) : fallback
 }
 
-// Pure: a section's first paragraph or bullet, as one line.
 export function sectionLead(body: string, name: string) {
   const lines = body.split(/\r?\n/)
   const at = lines.findIndex(l => new RegExp(`^##\\s+${name}\\b`, 'i').test(l.trim()))
@@ -234,7 +202,6 @@ export function nowLine(body: string) {
 
 const BULLET = /^\s*(?:[-*]|\d+[.)])\s+/
 
-// Pure: [start, end) of a "## <name>" section's body lines, or null.
 function span(lines: readonly string[], name: string) {
   const at = lines.findIndex(l => new RegExp(`^##\\s+${name}\\s*$`, 'i').test(l.trim()))
   if (at < 0) return null
@@ -247,8 +214,6 @@ export function bulletsOf(body: string, name: string): string[] {
   const lines = body.split(/\r?\n/)
   const sp = span(lines, name)
   const own = sp ? lines.slice(sp.at + 1, sp.end).filter(l => BULLET.test(l)).map(l => l.trim()) : []
-  // Hops: v2 notes keep them under Lineage as "- Came from: …" and
-  // "- Continued in: …"; v1 notes under their own headings. Both are read.
   if (!/^(came from|continued in)$/i.test(name)) return own
   const pre = new RegExp(`^[-*]\\s+${name}:\\s*`, 'i')
   const lin = bulletsOf(body, 'Lineage').filter(l => pre.test(l)).map(l => `- ${l.replace(pre, '')}`).filter(l => !/^- none( yet)?$/i.test(l))
@@ -274,17 +239,13 @@ function localStamp(ms: number) {
   return `${localDay(ms)}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`
 }
 
-// Pure: the map's basename: one per project, so two projects' maps never share a name.
 export function mapNameOf(folder: string) {
   const m = /([^\\/]+)[\\/]\.claude[\\/]savepoints[\\/]*$/.exec(folder)
   const base = m?.[1] ?? baseName(folder.replace(/[\\/]+$/, ''))
   return `${tagSlug(base) || 'saves'}-savepoints-map`
 }
 
-// ---------- the save as written (format v2.1, protocol.yon)
-
 const p2s = (n: number) => String(n).padStart(2, '0')
-// Pure: local time with its offset, "2026-11-24T04:10:00+02:00".
 export function isoLocal(ms = Date.now()) {
   const d = new Date(ms)
   const off = -d.getTimezoneOffset()
@@ -298,8 +259,6 @@ function metaOf(yaml: string) {
 }
 const metaValue = (yaml: string, key: string) => unq(metaOf(yaml).find(([k]) => k === key)?.[1] ?? '')
 
-// Read a ledger: '' when missing; throws when it exists but cannot be read
-// (a save over an unread ledger would mint ids twice).
 async function readLedgerText($: any, path: string) {
   const t = await readNote($, path)
   if (t === null) throw new Error('ledger unreadable')
@@ -308,20 +267,15 @@ async function readLedgerText($: any, path: string) {
 
 export type SaveCtx = { id8: string; folder: string; lineage: string; ledgerPath: string; disk: Row[]; carried: Row[]; promptPrev: string; active: string; metaIds: Counters }
 
-// What a save starts from: the lineage and the ledger. A save without
-// "format: 2" is read as a plain v2 save: missing keys take their defaults.
 export async function saveContext($: any, path: string, prevText: string, earlier: readonly string[] = []): Promise<SaveCtx> {
   const id8 = id8OfSave(path) || (S.sessionId8 ?? '')
   const folder = parentDir(path) ?? ''
   let lineage = metaValue(splitFrontmatter(prevText).yaml, 'lineage')
-  // A hop: the new session writes to the lineage it came from.
   for (const e of earlier) if (lineage === '') lineage = metaValue(splitFrontmatter(e).yaml, 'lineage')
   if (lineage === '') lineage = id8
   const ledgerPath = ledgerPathOf(folder, lineage)
   await recoverStaged($, ledgerPath)
   const disk = parseLedger(await readLedgerText($, ledgerPath))
-  // Counters follow the lineage: the ledger, every source's meta ids, and
-  // every id a source save shows.
   const sources = [prevText, ...earlier].filter(t => t.trim() !== '')
   let metaIds: Counters = { R: 0, D: 0, L: 0, Q: 0 }
   for (const t of sources) {
@@ -329,8 +283,6 @@ export async function saveContext($: any, path: string, prevText: string, earlie
     const shown = parseCounters([...splitFrontmatter(t).body.matchAll(/^- \[([RDLQ][1-9]\d{0,3})\]/gm)].map(x => x[1]).join(' '))
     for (const k of ['R', 'D', 'L', 'Q'] as const) metaIds[k] = Math.max(metaIds[k], m[k], shown[k])
   }
-  // A folder move: the lineage's ledger in the folder left behind comes
-  // along (copied, never moved), so ids are never minted twice.
   let carried: Row[] = []
   if (disk.length === 0) {
     const fromDirs = [S.folderMovedFrom ? parentDir(S.folderMovedFrom) : null].filter((d): d is string => !!d && normPath(d) !== normPath(folder))
@@ -341,7 +293,6 @@ export async function saveContext($: any, path: string, prevText: string, earlie
       if (carried.length > 0) break
     }
   }
-  // A v2 save with ids and no ledger: starting fresh would reuse its ids.
   const hasIds = (['R', 'D', 'L', 'Q'] as const).some(k => metaIds[k] > 0)
   if (disk.length === 0 && carried.length === 0 && hasIds) throw new Error('the ledger of this save is missing; refusing to start a fresh one')
   metaIds = countersOf(carried, metaIds)
@@ -349,7 +300,6 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   return { id8, folder, lineage, ledgerPath, disk, carried, promptPrev, active: activeBlock([...disk, ...carried]), metaIds }
 }
 
-// Facts per field, each from its own source; git only where it answers.
 export async function gatherFacts($: any): Promise<Facts> {
   const f: Facts = {}
   const root = String(S.sessionRoot ?? (await $.session.root().catch(() => '')) ?? '').replace(/[\\/]+$/, '')
@@ -381,8 +331,6 @@ export async function gatherFacts($: any): Promise<Facts> {
 export type Finished = { text: string; id8: string; rows: Row[]; archived: string[]; ledgerPath: string; notePath: string; checks: string[]; log: string[]; minted: string[] }
 export type FinishOpts = { at?: number; saveId?: string; facts?: Facts; notes?: string }
 
-// The whole save as written: the guarded body, code-owned lines and
-// sections, savepoint's frontmatter. Writes nothing; writeFinished does.
 export async function finalizeSave($: any, path: string, modelText: string, prevText: string, earlier: readonly string[], opts: FinishOpts = {}): Promise<Finished> {
   const at = opts.at ?? Date.now()
   const saveId = opts.saveId ?? `s${at}`
@@ -395,12 +343,9 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   const facts = opts.facts ?? (await gatherFacts($).catch(() => ({}) as Facts))
   const rows0 = [...ctx.disk, ...ctx.carried]
   const g = guard({ draft: noTags, rows: rows0, metaIds: ctx.metaIds, saveId, session: id8, day: localDay(at), updated: isoLocal(at), by: 'person', personMessages: facts.messages ?? null, prevRules: rulesOf(splitFrontmatter(prevText).body) })
-  // The carry-forward line leads, so the 6-line cut never hides it.
   const glog = [...g.log.filter(l => l === RULES_CARRIED), ...g.log.filter(l => l !== RULES_CARRIED)]
   if (glog.length > 0) noteCompact('history', `save guard: ${glog.slice(0, 6).join('; ')}`)
   const notePath = `${folder}/session-${id8}.md`
-  // Archive backlog: every item the ledger has archived that the note does
-  // not hold yet (a crash between the ledger and the note) is queued again.
   const archived = [...g.archived]
   if (folder && id8) {
     const held = await archivedIds($, notePath)
@@ -413,13 +358,11 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   const total = (folder && id8 ? await archiveCount($, notePath) : 0) + archived.length
   const notes = opts.notes ?? notesForSave(await readNotes($, path).catch(() => ''))
   const oldN = Number(fmValue(old, 'save')) || 0
-  // The refresh double pass writes the same save twice: same number.
   const saveN = fmValue(old, 'modified') === isoLocal(at) ? Math.max(1, oldN) : oldN + 1
   const title = h1Of(noTags, '') || fmValue(old, 'title') || baseName(path).replace(/\.md$/i, '')
   const body = assembleBody({ title, id8, savedLocal: localTime(at), saveN, facts, mapName, archiveCount: total, guarded: g, notes })
   const b = await getBank($).catch(() => null)
   const from = typeof b?.carriedFrom === 'string' && normPath(b.carriedFrom) !== normPath(path) ? baseName(b.carriedFrom) : ''
-  // Keep meta keys savepoint does not own (Map Your Knowledge: merge, never drop).
   const ours = new Set(['map', 'session', 'carried-from', 'hop', 'session_note', 'lineage', 'ids'])
   const foreign = oldMeta.filter(([k]) => !ours.has(k))
   const keptFrom = oldMeta.find(([k]) => k === 'carried-from')?.[1] ?? ''
@@ -443,7 +386,6 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   return { text: `${fm}${body}`, id8, rows, archived, ledgerPath: ctx.ledgerPath, notePath, checks, log: g.log, minted }
 }
 
-// The ids the note's Archive holds or has queued.
 async function archivedIds($: any, notePath: string) {
   await loadPending($)
   const old = await readNote($, notePath)
@@ -462,19 +404,11 @@ async function archiveCount($: any, notePath: string) {
   return bulletsOf(splitFrontmatter(old).body, 'Archive').length + (pendingArchive.get(notePath) ?? []).length
 }
 
-// Test seam: throw after a write step, as a crash there would.
 export const crashAt: { step: string | null } = { step: null }
 const crash = (step: string) => {
   if (crashAt.step === step) throw new Error(`crash after ${step}`)
 }
 
-// A file written so a crash at any point leaves it recoverable. $.fs has
-// no rename or delete, so the staged copy, with a hash trailer, lives in one
-// hidden folder, <save folder>/.staging/, under the file's own name (a ledger
-// keeps its ledger/ part). The target is written only after the staged copy
-// reads back whole, and the staged copy is emptied only after the target
-// reads back. A leftover whole staged copy is the newest text and is put
-// back by the next save.
 const TMP_HEAD = '<!-- savepoint-staged '
 export const STAGING_DIR = '.staging'
 export function stagedPathOf(path: string) {
@@ -487,13 +421,10 @@ export function stagedPathOf(path: string) {
   }
   return `${dir}${sep}${STAGING_DIR}/${baseName(path)}`
 }
-// Where staged copies went before 1.0.0: <file>.tmp beside the file. Read
-// only to put back a whole copy a crash left there.
 export const legacyStagedPathOf = (path: string) => `${path}.tmp`
 export function stagedText(text: string) {
   return `${text}${NL_}${TMP_HEAD}${hashOf(text)} ${text.length} -->${NL_}`
 }
-// Pure: the text a staged copy holds, or null when it is torn or empty.
 export function stagedBody(t: string): string | null {
   const at = t.lastIndexOf(`${NL_}${TMP_HEAD}`)
   if (at < 0) return null
@@ -503,8 +434,6 @@ export function stagedBody(t: string): string | null {
 }
 const NL_ = String.fromCharCode(10)
 
-// Every file savepoint writes for a save (target, staged copy, ledger, lock)
-// is checked here, so a link at the leaf never redirects a write.
 async function refuseLink($: any, ...paths: string[]) {
   for (const p of paths) {
     const st: any = await $.fs.stat(p).catch(() => null)
@@ -525,9 +454,7 @@ async function writeStaged($: any, path: string, text: string) {
   await $.fs.write(tmp, '').catch(() => undefined)
 }
 
-// Put back a whole staged copy left by a crash. true: something was put back.
 export async function recoverStaged($: any, path: string) {
-  // The old place first: a copy in .staging is newer and wins.
   const isOld = await recoverFrom($, path, legacyStagedPathOf(path))
   const isNew = await recoverFrom($, path, stagedPathOf(path))
   return isNew || isOld
@@ -538,7 +465,6 @@ async function recoverFrom($: any, path: string, staged: string) {
   if (typeof t !== 'string' || t === '') return false
   await refuseLink($, path, staged)
   const body = stagedBody(t)
-  // A torn staged copy: the crash came before the target was touched.
   if (body === null) {
     await $.fs.write(staged, '').catch(() => undefined)
     return false
@@ -553,16 +479,11 @@ async function recoverFrom($: any, path: string, staged: string) {
   return cur !== body
 }
 
-// Write a finished save in crash order: ledger, Archive, then the save, each staged. The ledger is re-read and merged, never
-// rewritten from memory. 'collision': another writer took one of this
-// save's new ids first; finalize again.
 export async function writeFinished($: any, path: string, fin: Finished, prevText: string): Promise<boolean | 'collision'> {
   if (fin.checks.length > 0) {
     noteCompact('history', `save refused by checks: ${fin.checks.slice(0, 4).join('; ')}`)
     return false
   }
-  // Checked on every write, not only when the folder was set: a link put in
-  // later would send the save elsewhere.
   const dir = parentDir(path)
   const link = dir ? await linkInChain($, dir) : null
   if (link !== null) {
@@ -574,7 +495,6 @@ export async function writeFinished($: any, path: string, fin: Finished, prevTex
     const disk = parseLedger(had)
     const seen = new Set(disk.map(r => JSON.stringify(r)))
     const add = fin.rows.filter(r => !seen.has(JSON.stringify(r)))
-    // An id this save minted that another writer put in the ledger since.
     const onDisk = new Set(disk.map(r => r.id))
     if (add.some(r => fin.minted.includes(r.id) && onDisk.has(r.id))) return 'collision'
     if (add.length > 0) {
@@ -591,8 +511,6 @@ export async function writeFinished($: any, path: string, fin: Finished, prevTex
   return true
 }
 
-// Saves take turns: ids are minted and the ledger appended under one lock,
-// each save re-reading the ledger inside it.
 let saveChain: Promise<unknown> = Promise.resolve()
 function saveLocked<T>(fn: () => Promise<T>): Promise<T> {
   const p = saveChain.then(fn, fn)
@@ -600,9 +518,6 @@ function saveLocked<T>(fn: () => Promise<T>): Promise<T> {
   return p
 }
 
-// The save folder guard, run before any write of a save (recovery, staging,
-// ledger, history): the save, its notes and every folder it writes into are
-// real, not links, and the save sits in its folder. A reason, or null.
 export async function saveWriteRefusal($: any, path: string): Promise<string | null> {
   const folder = parentDir(path)
   if (folder === null || folder === '' || /(^|[\/])\.\.([\/]|$)/.test(path)) return `${baseName(path)} is not inside a save folder`
@@ -615,12 +530,6 @@ export async function saveWriteRefusal($: any, path: string): Promise<string | n
   return null
 }
 
-// Saves from two windows take turns through a lock file in the save folder:
-// the module lock covers one window only. The lock holds an owner and a
-// time; an empty or stale lock is free. Claimed by write, then read back;
-// $.fs has no exclusive create or rename, so two claims in the same instant
-// can both pass, and the ledger merge inside the save still catches that
-// case. Only file writes run under the lock (the model call is done before).
 export const LOCK_FILE = '.savepoint.lock'
 export const LOCK_STALE_MS = 30_000
 const LOCK_WAIT_MS = 20_000
@@ -656,7 +565,6 @@ async function readLock($: any, lockPath: string): Promise<{ owner: string; at: 
   }
 }
 
-// Finalize and write: the one path every save takes.
 export function commitSave($: any, path: string, modelText: string, prevText: string, earlier: readonly string[], opts: FinishOpts & { lockOwner?: string } = {}) {
   return saveLocked(async () => {
     const refusal = await saveWriteRefusal($, path)
@@ -674,8 +582,6 @@ async function commitUnlocked($: any, path: string, modelText: string, prevText:
     await recoverStaged($, path)
     let prev = prevText
     for (let attempt = 0; ; attempt++) {
-      // Inside the lock the file on disk is the truth: another save may
-      // have written since the caller read it.
       const now = await $.fs.read(path).then((t: any) => String(t ?? '')).catch(() => null)
       if (now !== null && now.trim() !== '') prev = now
       const fin = await finalizeSave($, path, modelText, prev, earlier, opts)
@@ -689,9 +595,6 @@ async function commitUnlocked($: any, path: string, modelText: string, prevText:
   }
 }
 
-// The ledger rows of a save on disk, for a restore.
-// Throws when the save has ids and its ledger cannot be read, so a restore
-// says so instead of sending an empty ledger as the truth.
 export async function ledgerRowsFor($: any, savePath: string, text: string) {
   const folder = parentDir(savePath) ?? ''
   const lineage = metaValue(splitFrontmatter(text).yaml, 'lineage')
@@ -703,10 +606,6 @@ export async function ledgerRowsFor($: any, savePath: string, text: string) {
   return rows ?? []
 }
 
-// Append items to the session note's Archive (word for word, deduped).
-// Returns how many the Archive now holds.
-// It takes its turn with the note writes, so two saves never drop each
-// other's queued items.
 export function archiveItems($: any, notePath: string, items: readonly string[]) {
   return locked(() => queueArchive($, notePath, items))
 }
@@ -724,8 +623,6 @@ async function queueArchive($: any, notePath: string, items: readonly string[]) 
     return true
   })
   if (add.length > 0) {
-    // Not stored: the save is refused rather than leave the only copy in
-    // memory. finalizeSave throws, the previous save stays.
     if (!(await savePending($, notePath, add, []))) {
       noteCompact('history', `archive queue not stored; save refused, ${add.length} item(s) stay in the save`)
       throw new Error('archive queue not stored')
@@ -735,10 +632,6 @@ async function queueArchive($: any, notePath: string, items: readonly string[]) 
   return have.length + queued.length + add.length
 }
 
-// Copy the living save into history/<id8>/ before something that loses
-// context. null: nothing to copy (no save, or it equals the newest snapshot).
-// false: the copy failed, so the caller must not discard the original.
-// Snapshots take turns, so two never pick one name.
 let snapChain: Promise<unknown> = Promise.resolve()
 export function snapshot($: any, path: string, reason: string): Promise<string | null | false> {
   const run = () => takeSnapshot($, path, reason)
@@ -777,8 +670,6 @@ async function takeSnapshot($: any, path: string, reason: string): Promise<strin
     weight: 1,
     meta: [['map', link(`session-${id8}`)], ['session', q(id8)], ['snapshot-of', link(baseName(path))], ['reason', q(reason)], ['archived', q(localDay(now))]],
   })
-  // The same guard as the save itself, plus the session's snapshot folder
-  // and the new file: a link anywhere is refused, never written through.
   const linked = (await saveWriteRefusal($, path)) ?? (await linkInChain($, `${dir}/${name}`))
   if (linked !== null) {
     noteCompact('history', `snapshot refused: a link in the way (${reason})`)
@@ -791,11 +682,8 @@ async function takeSnapshot($: any, path: string, reason: string): Promise<strin
   return ok ? `${dir}/${name}` : false
 }
 
-// Pure: snapshot names in time order ("x-2.md" after its unsuffixed twin "x.md").
 export function snapOrder(a: string, b: string) {
   const k = (n: string) => {
-    // A stamp ends in -HHMMSS; a twin adds -2, -3 after it, so the time is
-    // never read as a twin number.
     const m = /^(.*-\d{6})(?:-(\d+))?\.md$/.exec(n) ?? /^(.*?)(?:-(\d+))?\.md$/.exec(n)
     return { stem: m?.[1] ?? n, n: Number(m?.[2] ?? 1) }
   }
@@ -812,16 +700,11 @@ function stripBanner(body: string) {
   return lines.slice(i).join('\n')
 }
 
-// A save written on an earlier local day: snapshot it before today's rewrite.
-// false when that snapshot failed: the caller keeps yesterday's save.
 export async function snapshotIfNewDay($: any, path: string) {
-  // A file that exists but cannot be read is not "no save yet".
   const read = await $.fs.read(path).then((t: any) => String(t ?? '')).catch(() => null)
   if (read === null) return !(await $.fs.exists(path).catch(() => true))
   const prev = read
   if (prev === '') return true
-  // A save without a lineage has no ledger behind it: keep a copy before any
-  // rewrite, whatever the day, so its rulings and rules stay findable.
   if (prev.trim() !== '' && metaValue(splitFrontmatter(prev).yaml, 'lineage') === '') return (await snapshot($, path, 'a rewrite of an unmarked save')) !== false
   const mod = fmValue(splitFrontmatter(prev).yaml, 'modified')
   const st: any = await $.fs.stat(path).catch(() => null)
@@ -830,19 +713,14 @@ export async function snapshotIfNewDay($: any, path: string) {
   return true
 }
 
-// ---------- session note and folder map
-
 export type TimelineRow = { at: number; text: string }
 
-// Pure: the session note.
 export function sessionNoteText(n: { id8: string; title: string; created: string; purpose: string; about: string; now: string; save: string | null; deletedNote?: string; mapName: string; timeline: TimelineRow[]; cameFrom: string[]; continuedIn: string[]; archive: string[]; tags: readonly string[]; lineage?: string }) {
   const meta: [string, string][] = [['map', link(n.mapName)], ['session', q(n.id8)]]
   if (n.save) meta.push(['save', link(n.save)])
   if (n.lineage) meta.push(['lineage', q(n.lineage)], ['ledger', q(`ledger/${n.lineage}.jsonl`)])
   const fm = buildFrontmatter({ title: `Session ${n.id8}: ${n.title}`, created: n.created, modified: isoNow(), tags: n.tags, purpose: n.purpose, topic: 'savepoint session', meta, after: n.lineage ? [['format', '2'], ['status', n.save ? 'active' : 'ended']] : [] })
   const rows = [...n.timeline].sort((a, b) => b.at - a.at)
-  // v2 (a lineage id): the save owns the intent, so the note leads with
-  // Up, status and the save count, and keeps its hops under Lineage.
   const isV2 = Boolean(n.lineage)
   const saves = rows.filter(r => / · snapshot before /.test(r.text)).length + (n.save ? 1 : 0)
   const lines = [
@@ -869,12 +747,10 @@ export function sessionNoteText(n: { id8: string; title: string; created: string
   return `${fm}${lines.join('\n')}`
 }
 
-// Pure: Lineage bullets for one direction ("- Came from: none" when empty).
 export function lineageLines(kind: 'Came from' | 'Continued in', hops: readonly string[]) {
   return hops.length === 0 ? [`- ${kind}: none`] : hops.map(l => `- ${kind}: ${l.replace(/^\s*[-*]\s+/, '')}`)
 }
 
-// Pure: Now cut at `max` characters on a word boundary.
 export function cutNow(now: string, max = 60) {
   const t = now.replace(/\|/g, '/').trim()
   if (t.length <= max) return t
@@ -885,11 +761,9 @@ export function cutNow(now: string, max = 60) {
 
 export type MapRow = { name: string; title: string; modified: string; status?: string; now?: string }
 
-// Pure: the folder's root map (minimal Map Your Knowledge), one table row per session.
 export function mapText(rows: MapRow[], folder: string, created = isoNow()) {
   const name = baseName(folder.replace(/[\\/]\.claude[\\/]savepoints[\\/]?$/i, '').replace(/[\\/]+$/, '')) || 'savepoints'
   const fm = buildFrontmatter({ title: `Savepoints: ${name}`, created, modified: isoNow(), tags: ['map'], purpose: 'Navigation front door for the savepoint sessions saved in this folder.', topic: 'savepoint map', meta: [], after: [['format', '2']] })
-  // Date.parse, not text order: saves mix UTC (v1) and local times with an offset.
   const timeOf = (s: string) => Date.parse(s) || 0
   const sorted = [...rows].sort((a, b) => timeOf(b.modified) - timeOf(a.modified))
   const cell = (s: string) => s.replace(/\|/g, '/').trim()
@@ -908,7 +782,6 @@ export function mapText(rows: MapRow[], folder: string, created = isoNow()) {
   ].join('\n')}`
 }
 
-// Rewrite this save's session note (timeline, hops, archive), then the map.
 export function updateSessionNote($: any, savePath: string, deletedNote?: string) {
   return locked(() => writeSessionNote($, savePath, deletedNote))
 }
@@ -928,7 +801,6 @@ async function writeSessionNote($: any, savePath: string, deletedNote?: string) 
     return
   }
   const oldSplit = splitFrontmatter(old)
-  // Timeline: every snapshot (reason and that moment's Now line) and every hop.
   const timeline: TimelineRow[] = []
   const list: any = await $.fs.list(`${folder}/history/${id8}`).catch(() => [])
   for (const x of Array.isArray(list) ? list : []) {
@@ -975,7 +847,6 @@ async function writeSessionNote($: any, savePath: string, deletedNote?: string) 
     tags: fmTags(yaml).length > 0 ? fmTags(yaml) : fmTags(oldSplit.yaml),
     lineage: metaValue(yaml, 'lineage') || metaValue(oldSplit.yaml, 'lineage') || undefined,
   })
-  // Archive items leave the queue only once the note holds them.
   const isWritten = await $.fs.write(notePath, note).then(() => true).catch(() => false)
   if (isWritten) {
     const left = (pendingArchive.get(notePath) ?? []).filter(a => !taken.includes(a))
@@ -986,8 +857,6 @@ async function writeSessionNote($: any, savePath: string, deletedNote?: string) 
   await updateMap($, folder)
 }
 
-// A hop: the session a save came from records where it continued (in its
-// own Continued in section only; a hop back to an earlier session counts).
 export function linkHop($: any, fromSavePath: string, toId8: string, kind = '') {
   return locked(() => writeHop($, fromSavePath, toId8, kind))
 }
@@ -1005,7 +874,6 @@ async function writeHop($: any, fromSavePath: string, toId8: string, kind: strin
     if (old === '') return
   }
   const lines = old.split(/\r?\n/)
-  // The same hop is recorded once (either layout).
   if (bulletsOf(old, 'Continued in').some(l => l.includes(`[[session-${toId8}]]`) && (kind === '' || l.includes(kind)))) return
   const hop = `[[session-${toId8}]]${kind ? ` · ${kind}` : ''} · ${localTime(Date.now())}`
   const lin = span(lines, 'Lineage')
@@ -1020,16 +888,10 @@ async function writeHop($: any, fromSavePath: string, toId8: string, kind: strin
   }
   await $.fs.write(notePath, lines.join('\n')).catch(() => undefined)
   noteCompact('history', `hop ${fromId8} -> ${toId8}${kind ? ` (${kind})` : ''}`)
-  // The hop lives in the session note only. Rewriting the source save here
-  // raced its own writer and broke its saved-time checks.
-  // Its timeline shows the hop at once, not at its next save.
   await writeSessionNote($, fromSavePath).catch(() => undefined)
 }
 
-// A living save moved to the Recycle Bin: its session note says so; its
-// snapshots stay in history.
 export async function noteSaveDeleted($: any, savePath: string) {
-  // Queued Archive items stay queued: the note write below takes them.
   await updateSessionNote($, savePath, `${baseName(savePath).replace(/\.md$/i, '')} was moved to the Recycle Bin on ${localDay(Date.now())}; its snapshots stay in the timeline.`)
 }
 

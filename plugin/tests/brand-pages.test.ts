@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-// The Lyt and YounndAI pages and the About rows.
 import { expect, test } from 'claude-code/testing'
 import { DEFAULT_OPTIONS } from '../hooks/core'
 import { BRAND_LINKS, brandCopyText } from '../hooks/brand-pages'
@@ -42,7 +41,6 @@ test('link targets: only the approved addresses, YON on GitHub, never yon.younnd
     expect(url.startsWith('https://')).toBe(true)
     expect(url.includes('yon.younndai.com')).toBe(false)
   }
-  // Every link a page draws is in the list.
   for (const tab of ['Lyt', 'YounndAI', 'About']) for (const w of [420, 760, 900]) {
     for (const r of paneScene(data(tab, w)).regions) if (r.id.startsWith('link:')) expect(BRAND_LINKS[r.id]).toBeDefined()
   }

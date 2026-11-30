@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-// The usage prompt: once per usage window, a row under the band offers a
-// save when the five-hour or weekly limit is close. No numbers are shown.
-
 import { CELL, Scene, palette, textW, type Region, type VisBox } from './svg-kit'
 import { clock, date, ref, snapshot, t, ts, type MessageRef } from './i18n/index'
 
@@ -27,14 +24,12 @@ export type UsageStore = { readings: Limit[]; dismissed: string[] }
 export const USAGE_KEY = 'savepoint:usage'
 const KINDS = new Set(['five_hour', 'seven_day'])
 
-// Pure: epoch ms from a number (s or ms) or a date string; null if unreadable.
 function toMs(v: unknown): number | null {
   if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v < 1e12 ? v * 1000 : v
   if (typeof v === 'string') { const ms = Date.parse(v); return Number.isFinite(ms) ? ms : null }
   return null
 }
 
-// Pure: the five-hour and weekly readings from a usage reply.
 export function readLimits(raw: any): Limit[] {
   const list = Array.isArray(raw?.rateLimits) ? raw.rateLimits : []
   const out: Limit[] = []
@@ -49,7 +44,6 @@ export function readLimits(raw: any): Limit[] {
 
 const dkey = (kind: string, resetsAt: number, level: UsageLevel) => `${kind}:${resetsAt}:${level}`
 
-// Pure: drops every reading and dismissal whose window has reset.
 export function prune(st: UsageStore, now: number): UsageStore {
   return {
     readings: st.readings.filter(r => r.resetsAt > now),
@@ -57,14 +51,11 @@ export function prune(st: UsageStore, now: number): UsageStore {
   }
 }
 
-// Pure: new readings replace the old ones of the same kind.
 export function merge(st: UsageStore, fresh: Limit[], now: number): UsageStore {
   const kinds = new Set(fresh.map(f => f.kind))
   return prune({ readings: [...st.readings.filter(r => !kinds.has(r.kind)), ...fresh], dismissed: st.dismissed }, now)
 }
 
-// Pure: the prompt to show now, or null. Once per usage window: dismissing
-// either level hides the row until that window resets.
 export function promptOf(st: UsageStore, now: number, isOn: boolean): UsagePrompt | null {
   if (!isOn) return null
   let best: UsagePrompt | null = null
@@ -77,7 +68,6 @@ export function promptOf(st: UsageStore, now: number, isOn: boolean): UsagePromp
   return best
 }
 
-// Pure: the prompt marked as answered for its window.
 export function dismiss(st: UsageStore, pr: UsagePrompt): UsageStore {
   const k = dkey(pr.kind, pr.resetsAt, pr.level)
   return st.dismissed.includes(k) ? st : { ...st, dismissed: [...st.dismissed, k] }
@@ -89,7 +79,6 @@ function readStore(raw: any): UsageStore {
   return { readings, dismissed }
 }
 
-// Session state: the last readings and dismissals, kept in $.store.
 let st: UsageStore = { readings: [], dismissed: [] }
 let isLoaded = false
 
@@ -108,8 +97,6 @@ async function load($: any) {
   st = prune(readStore(raw), Date.now())
 }
 
-// Pure: ours joined with what another session stored: dismissals from both,
-// our readings plus theirs for kinds we have none of; reset windows dropped.
 export function joinStores(ours: UsageStore, theirs: UsageStore, now: number): UsageStore {
   const kinds = new Set(ours.readings.map(r => r.kind))
   const readings = [...ours.readings, ...theirs.readings.filter(r => !kinds.has(r.kind))]
@@ -117,15 +104,12 @@ export function joinStores(ours: UsageStore, theirs: UsageStore, now: number): U
   return prune({ readings, dismissed }, now)
 }
 
-// Read, join, write: another session's dismissal is never erased.
 async function keep($: any) {
   const raw = await $.store.get(USAGE_KEY).catch(() => null)
   st = joinStores(st, readStore(raw), Date.now())
   await $.store.set(USAGE_KEY, st).catch(() => undefined)
 }
 
-// Reads the limits (or takes a measure event's payload). Off: reads nothing.
-// True when the prompt to show changed.
 export async function noteUsage($: any, isOn: boolean, payload?: any): Promise<boolean> {
   if (!isOn) return false
   await load($)
@@ -149,14 +133,12 @@ export function usageKey(now: number, isOn: boolean) {
   return JSON.stringify(promptOf(st, now, isOn))
 }
 
-// Hover tips for the row's controls, drawn with tr() in the band text line.
 export const USAGE_TIPS: Record<string, MessageRef> = {
   'usage-save': ref('usage.tip.save'),
   'usage-pause': ref('usage.tip.pause'),
   'usage-close': ref('usage.tip.close'),
 }
 
-// The row's two lines of text: bold lead, then the rest (also the picture's alt text).
 export const usageHead = (level: UsageLevel) => (level === 95 ? t('usage.head.soon') : t('usage.head.near'))
 export const usageRest = (level: UsageLevel) => (level === 95 ? t('usage.rest.soon') : t('usage.rest.near'))
 
@@ -164,30 +146,20 @@ const U = { rowH: 40, gapTop: 4, tintH: 36, r: 8, pad: 8, icon: 16, textX: 32, b
 export const USAGE_ROW_H = U.rowH
 const TXT = 12.5
 
-// Pure: the usage row picture, W x 40. isOpen drops its Save now:
-// the drawer's own Save now carries the due ring. hasPause: keep warm is on.
-// When the usage window resets, local time: "Resets at 16:40.", or with the
-// weekday when it is not today: "Resets Thu 09:00."
 export function resetWords(resetsAt: number, now = Date.now(), isShort = false) {
   const isToday = new Date(resetsAt).toDateString() === new Date(now).toDateString()
-  // English keeps its 24-hour clock; elsewhere the language's own hour and
-  // minute ("16:40", "16 h 40" in Canadian French).
   const time = snapshot().tag === 'en' ? clock(resetsAt) : date(resetsAt, { hour: 'numeric', minute: '2-digit' })
   if (isToday) return isShort ? ts('usage.resets.today', { time }) : t('usage.resets.today', { time })
   const day = date(resetsAt, { weekday: 'short' })
   return isShort ? ts('usage.resets.day', { day, time }) : t('usage.resets.day', { day, time })
 }
 
-// A narrow row keeps every control: first the full words, then the short
-// forms, then the reset time on a second line under the lead. A row too
-// narrow for that drops the reset time, never Pause keep warm.
 export function usageScene(W: number, scheme: 'dark' | 'light', level: UsageLevel, isOpen: boolean, hasPause: boolean, resetsAt?: number, now = Date.now()) {
   const r = usageDraw(W, scheme, level, isOpen, hasPause, resetsAt, now, 'full')
   if (r.isRest || !hasPause || level !== 80 || typeof resetsAt !== 'number') return r
   const short = usageDraw(W, scheme, level, isOpen, true, resetsAt, now, 'short')
   if (short.isRest) return short
   const two = usageDraw(W, scheme, level, isOpen, true, resetsAt, now, 'two')
-  // Still too narrow: the controls stay and the reset time goes.
   return two.isRest ? two : short
 }
 
@@ -211,7 +183,6 @@ function usageDraw(W: number, scheme: 'dark' | 'light', level: UsageLevel, isOpe
   const b = usageHead(level)
   const rest = typeof resetsAt === 'number' ? resetWords(resetsAt, now, form !== 'full') : usageRest(level)
   if (form === 'two') {
-    // Lead on the first line, the reset time under it; both must fit whole.
     const isRest = room >= textW(b, TXT, true) && room >= textW(rest, TXT)
     if (isRest) {
       s.text(U.textX, ty + 1, th / 2, b, { size: TXT, bold: true, color: p.t1 })
@@ -229,10 +200,6 @@ function usageDraw(W: number, scheme: 'dark' | 'light', level: UsageLevel, isOpe
   return { svg: s.svg(), parts: s.parts.join(''), regions: s.regions as Region[], vis: s.vis as Record<string, VisBox>, btnStart, textEnd, isRest, cols: Math.round(W / CELL) }
 }
 
-// The 80% row drawn at a band width of 560, then its geometry scaled into w
-// and moved to x, y: plain parts of the caller's picture, with real
-// coordinates (no nested svg, no group transform on the texts) and no click
-// regions. Off dims it.
 export const PREVIEW_W = 560
 const X_ATTRS = new Set(['x', 'cx', 'x1', 'x2'])
 const Y_ATTRS = new Set(['y', 'cy', 'y1', 'y2'])
@@ -249,7 +216,6 @@ export function scaleParts(parts: string, x: number, y: number, k: number) {
       return m
     })
 }
-// Never larger than life: a room wider than 560 draws the row at its own width.
 export const previewH = (w: number) => (U.rowH * w) / Math.max(PREVIEW_W, w)
 export function usagePreview(scheme: 'dark' | 'light', x: number, y: number, w: number, isOff: boolean) {
   const rowW = Math.max(PREVIEW_W, w)

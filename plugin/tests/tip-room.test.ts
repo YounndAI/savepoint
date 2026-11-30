@@ -21,8 +21,6 @@ import { PANE_TABS, paneScene, tipFor, type PaneData } from '../hooks/pane-scene
 import { textW, tipBox } from '../hooks/svg-kit'
 import { paneData } from './fixtures/pane-data'
 
-// The band's hover tip never takes the icon column's room, wraps onto the
-// second line before it is cut, and a dock tooltip covers no drawn text.
 const LONG = 'A warm chat answers faster. savepoint keeps it warm while you are away, up to the time you set.'
 
 const m = (x: string) => textW(x, 12.5)
@@ -49,11 +47,8 @@ test('band tip: at 360 to 600 px the tip fits the text room, so the icons keep t
       const textCols = Math.max(24, bodyCols - colCols - 9)
       const room = textCols * 7.5 * 0.94
       const [a, b] = tipLines(LONG, 'Ready', textCols)
-      // Line 1 sits after the 16 px icon, the word and two gaps.
       expect(16 + 15 + textW('Ready', 12.5, true) + m(a)).toBeLessThanOrEqual(room + 0.01)
       if (b !== null) expect(22.5 + m(b)).toBeLessThanOrEqual(room + 0.01)
-      // The icon column starts at the same x with or without a tip: the
-      // text never needs more than the room left of it.
       const iconsX = (bodyCols - colCols) * 7.5
       expect(Math.max(m(a), b ? m(b) : 0)).toBeLessThan(iconsX)
       expect(stripCols(n)).toBe(colCols)
@@ -67,10 +62,8 @@ test('band tip: a long tip wraps onto the second line before any cut; a short on
   expect(b).not.toBeNull()
   expect(`${a} ${b}`).toBe('Save the chat now, so a new session can pick up exactly where you left off')
   expect(a.endsWith('…') || b!.endsWith('…')).toBe(false)
-  // Past two lines it is cut with an ellipsis on line 2 only.
   const [, c] = tipLines(`${LONG} ${LONG} ${LONG}`, 'Ready', textCols)
   expect(c!.endsWith('…')).toBe(true)
-  // Wide: one line, unchanged.
   expect(tipLines('Save now', 'Ready', 120)).toEqual(['Save now', null])
 })
 
@@ -81,7 +74,6 @@ test('dock tip: Cancel on the key card covers no text and no control, own includ
     const tip = tipFor('jev-key:configure', null, null, w < 560) || 'Close the key box; nothing is kept'
     const tw = Math.ceil(textW(tip, 11.5)) + 16
     const b = tipBox(w, sc.h, sc.vis, 'jev-key:configure', tw, sc.regions, sc.cards, sc.texts)
-    // The hint "Paste your key..." is a drawn text run.
     expect(sc.texts.some((t: any) => t.w > 0)).toBe(true)
     if (b === null) continue
     for (const t of sc.texts) expect(hits(b, t)).toBe(false)

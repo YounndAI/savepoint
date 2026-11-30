@@ -22,9 +22,6 @@ import { LONG_HINTS, PANE_TABS, paneScene, tipFor } from '../hooks/pane-scenes'
 import { SETUP_STEPS, setupScene, type SetupData } from '../hooks/onboard-scenes'
 import { paneData } from './fixtures/pane-data'
 
-// No money words and no jargon in anything the drawer, settings or
-// onboarding shows. The tab named Cost is the one allowed exception.
-
 const BANNED = /\b(cheap\w*|cost\w*|paid|price\w*|coins?|cache\w*|transcript\w*)\b/i
 const ALLOWED = new Set(['Cost'])
 const AT = Date.UTC(2026, 10, 24, 12)

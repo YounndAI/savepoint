@@ -28,11 +28,7 @@ import SvgHit from '../hooks/svg-hit'
 import { CELL, overlaySvg, palette } from '../hooks/svg-kit'
 import { paneData } from './fixtures/pane-data'
 
-// The hover box, tooltip and click region sit exactly on the control the
-// picture draws, at dock body widths 587, 652 and 971 px.
-
 const DOCK_PX = [587, 652, 971]
-// paneBody: cols from the body's cells, picture width from cols.
 const colsOf = (px: number) => Math.max(40, Math.floor(px / CELL) - 1)
 const widthOf = (px: number) => colsOf(px) * CELL - 4
 
@@ -59,8 +55,6 @@ function pages(px: number): [string, Sc][] {
   return out
 }
 
-// The picture's own size: the Svg box is rows * 20 high; a shorter viewBox
-// is centred in it and every control drifts under its hover box.
 function boxOf(svg: string) {
   const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)
   return m ? { w: Number(m[1]), h: Number(m[2]) } : null
@@ -69,19 +63,13 @@ function boxOf(svg: string) {
 function expectAligned(name: string, sc: Sc, boxRows: number) {
   const vb = boxOf(sc.svg())
   expect(`${name}: picture ${vb?.h}`).toBe(`${name}: picture ${boxRows * 20}`)
-  // One region per id: a second one takes the first's hover box (the strip's
-  // Saving tab lit the page's Saving settings button).
   const dup = sc.regions.map(r => r.id).filter((id, i, a) => a.indexOf(id) !== i)
   expect(`${name} duplicates ${dup.join(',')}`).toBe(`${name} duplicates `)
   for (const r of sc.regions) {
     const v = sc.vis[r.id]
     if (!v) continue
-    // The hover box (drawn by the overlay at the same scale) lies inside the
-    // click region, and both share a vertical centre within 1 px.
     const isIn = v.x >= r.x - 0.5 && v.y >= r.y - 0.5 && v.x + v.w <= r.x + r.w + 0.5 && v.y + v.h <= r.y + r.h + 0.5
     expect(`${name} ${r.id} inside ${isIn}`).toBe(`${name} ${r.id} inside true`)
-    // A slider stop's hover is the ring on the track; its region also takes
-    // the stop's label below, so only the inside rule applies.
     if (r.id.startsWith('set:autoBankAt:')) continue
     const dy = Math.abs(v.y + v.h / 2 - (r.y + r.h / 2))
     expect(`${name} ${r.id} centre ${dy <= 1}`).toBe(`${name} ${r.id} centre true`)
@@ -100,7 +88,6 @@ test('Export and Settle in the dock: no letterbox, so the hover sits on the cont
       expectAligned(`${px} ${view}`, sc as any, rows)
     }
     const { sc } = dockViewDraw('settle', colsOf(px), 'dark')
-    // Show an example: the hover box is the drawn pill, centred in its region.
     const r = sc.regions.find(x => x.id === 'settle-example')!
     const v = sc.vis['settle-example']!
     expect([v.x, v.w, v.y + v.h / 2]).toEqual([r.x, r.w, r.y + r.h / 2])
@@ -112,7 +99,6 @@ test('narrow strip: the tab hover box frames icon and label with even space', ()
     const sc = paneScene(paneData(widthOf(px), 'Saving')) as any as Sc
     const svg = sc.svg()
     const v = sc.vis['tab:Continue']!
-    // The label's baseline and the icon's top inside the box.
     const lab = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>Continue<\/text>/g)][0]!
     const baseline = Number(lab[2])
     const top = sc.regions.find(r => r.id === 'tab:Continue')!.y - 5
@@ -130,8 +116,6 @@ test('the overlay draws hover and pressed boxes at the vis rect, on a picture th
   expect(o.split(`x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}"`).length - 1).toBe(2)
 })
 
-// A $ for the dock's message path: state atoms, a store, a toast list, and
-// null for everything else.
 function fakeHost() {
   const m = new Map<string, { value: unknown; version: number }>()
   const k = (r: any) => `${r?.plugin}/${r?.key}`
@@ -160,12 +144,10 @@ function fakeHost() {
 
 test('Settle "Show an example" works on press through the click layer at 587 px', async () => {
   const { $ } = fakeHost()
-  // The pressed state clears after PRESS_MS; here the clock never fires.
   $.clock.sleep = () => new Promise(() => undefined)
   await openDockView($, 'settle').catch(() => undefined)
   const cols = colsOf(587)
   const { sc, rows, innerCols } = dockViewDraw('settle', cols, 'dark')
-  // The click layer, with a surface that records what it posts.
   const posts: any[] = []
   let pointer: ((ev: any) => void) | null = null
   const surface: any = { state: undefined, elements: { Box: () => null }, onPointer: (fn: any) => (pointer = fn), onKey: () => undefined, post: (m: any) => posts.push(m), setState: () => undefined }
@@ -177,7 +159,6 @@ test('Settle "Show an example" works on press through the click layer at 587 px'
   const md = dockMenuData('settle', innerCols * CELL - 4, 'dark')
   expect(md.settle?.isExample).toBe(true)
   expect(dockViewDraw('settle', cols, 'dark').sc.svg()).toContain('Example')
-  // The press drew a pressed state.
   expect(pressedNow()).toBe('settle-example')
   expect(pressedNow(Date.now() + PRESS_MS + 1)).toBe(null)
   await paneMessage($, { id: 'pane-all', press: 'back' })
@@ -215,7 +196,7 @@ test('setup: Language step names Language once; Done has no tile alone on a row'
     const w = widthOf(px)
     const sd = (step: number) => ({ ...paneData(w, 'Saving'), step, fileName: 'x.md', folderWhere: 'project', sessionFolder: null }) as SetupData
     const lang = setupScene(sd(0)).svg()
-    expect((lang.match(/>Language<\/text>/g) ?? []).length).toBe(2) // the stepper label and the hero
+    expect((lang.match(/>Language<\/text>/g) ?? []).length).toBe(2)
     const done = setupScene(sd(SETUP_STEPS))
     const tiles = done.regions.filter(r => r.id.startsWith('ob-edit:'))
     const rowsY = new Map<number, number[]>()
@@ -246,13 +227,11 @@ test('narrow strip: every tab hover box, focus ring included, lies inside the st
     for (const tab of PANE_TABS) {
       const sc = paneScene(paneData(w, tab)) as any as Sc
       const tabs = PANE_TABS.map(n => sc.vis[`tab:${n}`]).filter(Boolean) as any[]
-      // The strip tile: x PAD to w - PAD, STRIP_H tall from its top.
       const tileTop = sc.regions.find(r => r.id === `tab:${PANE_TABS[0]}`)!.y - 22
       const L = PAD
       const R = w - PAD
       const B = tileTop + STRIP_H
       for (const v of tabs) {
-        // The focus ring draws 2 px outside the hover box.
         const isIn = v.x - 2 >= L + 1 && v.x + v.w + 2 <= R - 1 && v.y - 2 >= tileTop + 1 && v.y + v.h + 2 <= B - 1
         expect(`${px} ${tab} ${v.x},${v.w} inside ${isIn}`).toBe(`${px} ${tab} ${v.x},${v.w} inside true`)
       }
@@ -276,14 +255,12 @@ test('History > Saves: Share on a row opens the dock Export view for that save, 
   const files: Record<string, string> = { [old]: body('Trip to Lisbon', '2026-11-20T09:15:00Z'), [latest]: body('Newest work', '2026-11-23T12:50:00Z') }
   $.fs.read = async (p: string) => files[p.replace(/\\/g, '/')] ?? null
   $.fs.exists = async (p: string) => p.replace(/\\/g, '/') in files
-  // The saves list the row comes from.
   const row = { path: old, name: '2026-11-20-aaaa1111.md', title: 'Trip to Lisbon', bytes: 400, mtime: Date.UTC(2026, 10, 20, 9, 15), tags: [] }
   ;(S as any).paneSaves = { ...(S as any).paneSaves, rows: [row], saves: [row], folder: 'D:/w/.claude/savepoints', folders: { session: 'D:/w/.claude/savepoints' } }
   const sc = paneScene(paneData(widthOf(652), 'History', { historyView: 'saves', saves: [row], savesCount: 1 } as any)) as any as Sc
   const r = sc.regions.find(x => x.id === `share:${old}`)
   expect(r).toBeDefined()
   expect(tipFor(`share:${old}`)).toBe('Share a copy of this save')
-  // Through the click layer.
   const posts: any[] = []
   let pointer: ((ev: any) => void) | null = null
   const surface: any = { state: undefined, elements: { Box: () => null }, onPointer: (fn: any) => (pointer = fn), onKey: () => undefined, post: (m: any) => posts.push(m), setState: () => undefined }
@@ -301,7 +278,6 @@ test('History > Saves: Share on a row opens the dock Export view for that save, 
   expect(md.exportView?.title).toBe('Trip to Lisbon')
   expect(dockViewDraw('export', cols, 'dark').sc.svg()).toContain('Sharing Trip to Lisbon (2026-11-20 09:15)')
   await paneMessage($, { id: 'pane-all', press: 'back' })
-  // The latest save: no label.
   exporting.latestPath = old
   expect(exportWhich()).toBe(null)
 })
@@ -312,9 +288,6 @@ test('saveLabel: title and time from the save, else the file name', () => {
   expect(saveLabel('no heading', 'D:\\s\\b.md')).toBe('b')
 })
 
-// The active tab's pill and the hover box are one rect: hovering the active
-// tab draws no second box, and an inactive tab's hover sits where its pill
-// would be. Strip at 520-760 px, rail at 1000 px.
 function pillOf(svg: string, v: { x: number; y: number; w: number; h: number; r: number }) {
   return svg.includes(`<rect x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" rx="${v.r}" fill=`)
 }
@@ -323,15 +296,12 @@ test('every tab: the hover rect equals the active-pill rect (strip 520-760 px, r
   const widths = [...Array.from({ length: 61 }, (_, i) => 520 + i * 4), 1000]
   for (const px of widths) {
     const w = widthOf(px)
-    // One scene per tab at this width, reused as the "other" side below.
     const scenes = new Map(PANE_TABS.map(t => [t, paneScene(paneData(w, t)) as any as Sc & { vis: Record<string, any> }]))
     for (const tab of PANE_TABS) {
       const sc = scenes.get(tab)!
       const v = sc.vis[`tab:${tab}`]
-      // A narrow strip leaves the brand tabs out (About leads to them).
       if (!v) { expect(tab === 'Lyt' || tab === 'YounndAI').toBe(true); continue }
       expect(`${px} ${tab} pill ${pillOf(sc.svg(), v)}`).toBe(`${px} ${tab} pill true`)
-      // Every other tab's hover rect is the rect its own pill takes when active.
       for (const other of PANE_TABS) {
         if (other === tab) continue
         const vo = scenes.get(other)!.vis[`tab:${other}`]

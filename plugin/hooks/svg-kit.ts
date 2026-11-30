@@ -14,57 +14,44 @@
  * limitations under the License.
  */
 
-// The drawing kit. Native controls cannot hold a designed layout on desktop,
-// so each view is one image-mode Svg drawn here, with hover, press and focus
-// marks drawn into that same picture (withMarks), and a transparent Client
-// over it takes the pointer and keys (svg-hit.tsx). Every control registers a
-// hit region (for the click layer) and a visual box (for its marks). Pure: no
-// engine calls.
-
-export const CELL = 7.5 // px per band cell
-export const ROW = 20 // px per band row
-export const ROW_PX = ROW // the one row height every view sizes by
+export const CELL = 7.5
+export const ROW = 20
+export const ROW_PX = ROW
 
 export type Region = { id: string; x: number; y: number; w: number; h: number }
 export type VisBox = { x: number; y: number; w: number; h: number; r: number }
 export type Box = { x: number; y: number; w: number; h: number }
 
-// Four surfaces (card, panel, control, field), one accent for selected and
-// focus, tints with one meaning each.
 export type Palette = {
   scheme: 'dark' | 'light'
-  t1: string // titles, labels, values
-  t2: string // hints, inactive
-  t3: string // group captions
+  t1: string
+  t2: string
+  t3: string
   pan: string
   panE: string
   ctl: string
   ctlE: string
   fld: string
-  acc: string // accent text and focus ring
-  accF: string // selected fill
-  accS: string // accent tint (toast)
+  acc: string
+  accF: string
+  accS: string
   onAcc: string
-  accM: string // a muted accent (chart bars that are not picked)
+  accM: string
   div: string
-  hov: string // hover tint
+  hov: string
   sh: string
-  tint: Record<'b' | 'g' | 'a' | 'r', [string, string]> // [tile fill, icon]
+  tint: Record<'b' | 'g' | 'a' | 'r', [string, string]>
   ok: string
   warn: string
   warnBg: string
-  cardA: number // drawer card fill opacity: the band tint shows through
-  cardEA: number // drawer card border opacity
+  cardA: number
+  cardEA: number
 }
 
-// A flash's look comes from its kind (flash.ts isDoneFlash), never its words.
-
-// The soft shadow every raised control uses, as SVG defs (one copy).
 export function shadowDefs(p: Palette) {
   return `<defs><filter id="sh" x="-20%" y="-40%" width="140%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="0.6" flood-color="${p.sh}"></feDropShadow><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="${p.sh}" flood-opacity="0.6"></feDropShadow></filter></defs>`
 }
 
-// An SVG root with the kit's colour scheme and a transparent background.
 export function svgRoot(w: number, h: number, p: Palette, body: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><style>:root,svg{color-scheme:${p.scheme};background:transparent}</style>${body}</svg>`
 }
@@ -89,34 +76,18 @@ export function palette(scheme: 'dark' | 'light'): Palette {
       }
 }
 
-// Approximate Segoe UI advance widths in em (the Svg has no text measure).
-// The no-break spaces that number formats use (U+00A0, U+202F) are narrow.
 const NARROW = new Set([...'iljtfr.,:;|!\'"()[] \u00A0\u202F'])
 const WIDE = new Set([...'mwMW@%'])
-// CJK ideographs and extensions, kana, bopomofo, Hangul syllables and jamo,
-// CJK symbols, enclosed and compatibility forms, vertical and small forms and
-// full-width forms draw at about 1 em.
 export function isWideChar(ch: string) {
   const c = ch.codePointAt(0) ?? 0
   return (c >= 0x1100 && c <= 0x11ff) || (c >= 0x2e80 && c <= 0x33ff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7ff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe10 && c <= 0xfe19) || (c >= 0xfe30 && c <= 0xfe6f) || (c >= 0xff01 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x20000 && c <= 0x323af)
 }
 
-// Devanagari letters. Measured from the Nirmala UI font file (the Windows
-// font for Devanagari) on 2026-11-25: consonants average 0.69 em, vowels
-// 0.81 em, vowel signs 0.26 em, against 0.49 em for Segoe UI lowercase, which
-// this table counts as 0.53. Shaping shrinks conjuncts, so the value stays at
-// the Latin default until a desktop check of Devanagari text sets it here.
 export const DEVANAGARI_EM = 0.53
 
-// Marks that sit on the letter before them (accents, Devanagari vowel signs
-// below or above, virama, nukta, anusvara) and joiners take no advance.
 const ZERO_W = /^[\p{Mn}\p{Me}\p{Cf}]$/u
-// Spacing marks (Devanagari vowel signs beside the letter) are narrow.
 const SPACING_MARK = /^\p{Mc}$/u
-// Graphemes whose width is not the sum of their code points: emoji, flags,
-// keycaps and Hangul syllables spelled as separate jamo.
 const SPECIAL = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3\u1160-\u11FF\uD7B0-\uD7FF]/u
-// Code points a grapheme split may join to their neighbour.
 const JOINS = /[\p{M}\p{Cf}\p{Extended_Pictographic}\p{Regional_Indicator}\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF\r]/u
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
 const EMOJI_SHOWN = /\p{Emoji_Presentation}|\uFE0F|\p{Regional_Indicator}/u
@@ -128,8 +99,6 @@ const isTailJamo = (c: number) => (c >= 0x11a8 && c <= 0x11ff) || (c >= 0xd7cb &
 const isSyllable = (c: number) => c >= 0xac00 && c <= 0xd7a3
 const isDevaConsonant = (c: number) => (c >= 0x0915 && c <= 0x0939) || (c >= 0x0958 && c <= 0x095f) || (c >= 0x0978 && c <= 0x097f)
 
-// Non-ASCII advances are kept once measured (the accent and mark checks are
-// the slow part); the cache is emptied when full, so it stays small.
 const EM_CACHE = new Map<string, number>()
 const EM_CACHE_MAX = 4096
 function charEm(ch: string): number {
@@ -143,8 +112,6 @@ function charEm(ch: string): number {
 }
 
 function measureChar(ch: string): number {
-  // A combining mark inside a wide range (the Japanese voiced marks U+3099
-  // and U+309A, the ideographic tone marks) sits on the kana before it.
   if (ch.charCodeAt(0) >= 0x80 && ZERO_W.test(ch)) return 0
   if (isWideChar(ch)) return 1
   if (NARROW.has(ch)) return 0.3
@@ -156,8 +123,6 @@ function measureChar(ch: string): number {
   if (c < 0x80) return 0.53
   if (ZERO_W.test(ch)) return 0
   if (SPACING_MARK.test(ch)) return 0.3
-  // A precomposed Latin capital with a diacritic (Ș, Ä, É) measures like its
-  // base letter, the same as its decomposed spelling.
   if ((c >= 0xc0 && c <= 0x24f) || (c >= 0x1e00 && c <= 0x1eff)) {
     const base = ch.normalize('NFD')[0] ?? ''
     if (base >= 'A' && base <= 'Z') return charEm(base)
@@ -166,8 +131,6 @@ function measureChar(ch: string): number {
   return 0.53
 }
 
-// Add one grapheme's advance to a running total, code point by code point,
-// so a sum over graphemes equals a sum over the whole string.
 function addEm(em: number, g: string) {
   if (g.length === 1 && g.charCodeAt(0) < 0x80) return em + charEm(g)
   if (SPECIAL.test(g)) {
@@ -191,9 +154,6 @@ function getSegmenter() {
   return segmenter
 }
 
-// Grapheme indices where a word starts in a run written without spaces
-// (Intl.Segmenter's dictionary breaks for Japanese and Chinese). Empty
-// without a word segmenter: the caller then breaks by grapheme as before.
 let wordSeg: Seg | null | undefined
 export function wordStarts(gs: readonly string[]): Set<number> {
   if (wordSeg === undefined) {
@@ -202,7 +162,6 @@ export function wordStarts(gs: readonly string[]): Set<number> {
   }
   const out = new Set<number>()
   if (!wordSeg) return out
-  // Code unit offsets to grapheme indices.
   const at = new Map<number, number>()
   let off = 0
   gs.forEach((g, k) => { at.set(off, k); off += g.length })
@@ -219,8 +178,6 @@ function* segmentsOf(seg: Seg, s: string) {
   for (const x of seg.segment(s)) yield x.segment
 }
 
-// User-seen characters: Intl.Segmenter when the runtime has it, else the
-// fallback split.
 function eachGrapheme(s: string): Iterable<string> {
   const seg = getSegmenter()
   return seg ? segmentsOf(seg, s) : graphemesFallback(s)
@@ -230,8 +187,6 @@ export function graphemes(s: string): string[] {
   return Array.from(eachGrapheme(s))
 }
 
-// Hangul jamo that continue a syllable: a lead before a lead, vowel or
-// syllable; a vowel after a lead-vowel; a tail after a vowel or a syllable.
 function jamoJoins(prev: number, c: number) {
   if (isLeadJamo(prev)) return isLeadJamo(c) || isVowelJamo(c) || isSyllable(c)
   const isLV = isSyllable(prev) && (prev - 0xac00) % 28 === 0
@@ -240,9 +195,6 @@ function jamoJoins(prev: number, c: number) {
   return false
 }
 
-// The split without Intl.Segmenter: code points with marks, joiners, emoji
-// modifiers and tags kept on the character before them; a virama joins the
-// next consonant; regional indicators pair into flags; jamo form syllables.
 export function graphemesFallback(s: string): string[] {
   const out: string[] = []
   let prev = -1
@@ -265,7 +217,6 @@ export function graphemesFallback(s: string): string[] {
 
 export function textW(s: string, size = 12, bold = false) {
   let em = 0
-  // Most text has no emoji, flag, keycap or jamo: one advance per code point.
   if (!SPECIAL.test(s)) for (const ch of s) em += charEm(ch)
   else for (const g of eachGrapheme(s)) em = addEm(em, g)
   return em * size * (bold ? 1.06 : 1)
@@ -273,8 +224,6 @@ export function textW(s: string, size = 12, bold = false) {
 
 const ELLIPSIS_EM = 0.5
 
-// Cut text to a width with an ellipsis, never inside a combined character.
-// One pass: each grapheme is measured once.
 export function fit(s: string, maxW: number, size = 12, bold = false) {
   if (maxW <= 0) return ''
   const isSimple = !JOINS.test(s)
@@ -290,24 +239,17 @@ export function fit(s: string, maxW: number, size = 12, bold = false) {
       if ((em + ELLIPSIS_EM) * size * (bold ? 1.06 : 1) <= maxW) cutEnd = end
       else isOver = true
     }
-    // Advances never shrink the total, so once past the width the whole
-    // text cannot fit: stop measuring.
     if (isOver && em * size * (bold ? 1.06 : 1) > maxW) break
   }
   if (em * size * (bold ? 1.06 : 1) <= maxW) return s
   return cutEnd === 0 ? '' : `${s.slice(0, cutEnd).trimEnd()}…`
 }
 
-// Characters XML forbids (C0 controls except tab, line feed and carriage return,
-// U+FFFE, U+FFFF, and a surrogate without its pair) are dropped so one bad
-// label can't invalidate the picture. With the u flag a paired surrogate is
-// one code point and never matches the surrogate range.
 const XML_BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800-\uDFFF]/gu
 export const esc = (s: string) => s.replace(XML_BAD, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 const FONT = `font-family="Segoe UI, system-ui, sans-serif"`
 
-// Icons: simple 24-unit line drawings made for savepoint, drawn at 14 to 18 px.
 export const ICONS: Record<string, string> = {
   save: 'M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z M8 4v5h7V4 M8 20v-6h8v6',
   note: 'M5 4h14v10l-6 6H5z M13 20v-6h6',
@@ -369,7 +311,6 @@ export const ICONS: Record<string, string> = {
   pulse: 'M3 12h4l2-5 3 10 2-5h7',
 }
 
-// Names other surfaces use for a glyph the set already has.
 export const ICON_ALIAS: Record<string, string> = {
   'open': 'external',
   'chev-r': 'right',
@@ -382,29 +323,16 @@ export const ICON_ALIAS: Record<string, string> = {
 }
 export const iconPath = (name: string) => ICONS[ICON_ALIAS[name] ?? name]
 
-// Line breaking inside a word (CJK runs have no spaces): no line starts
-// with CJK closing punctuation or a full-width closing bracket, and none
-// ends with a full-width opening bracket (basic kinsoku). Small kana and the
-// prolonged sound mark never start a line either. ASCII brackets are left
-// out, so English breaks exactly as before; the curly quotes, which English
-// uses too, count only inside a word that holds wide characters.
 const NO_LINE_START = new Set([...'、。，．・：；？！ーｰ」』）］｝〉》〕】〗〙〛｠' +
   'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ' +
-  // The ideographic iteration mark repeats the character before it.
   '\u3005'])
 const NO_LINE_END = new Set([...'「『（［｛〈《〔【〖〘〚｟'])
-// Curly quotes: closing ones never start a line, opening ones never end one.
 const QUOTE_CLOSE = new Set(['”', '’'])
 const QUOTE_OPEN = new Set(['“', '‘'])
 
-// Pure: break text into lines that fit a width (words, then characters).
-// Widths add up left to right as textW does; each grapheme is measured a
-// bounded number of times. bold measures as textW does for bold text.
 export function wrapLines(text: string, maxW: number, size = 12, bold = false): string[] {
   const cut = { isWide: false }
   const plain = wrapCore(text, maxW, size, bold, false, cut)
-  // Word breaks in wide text only when they cost no extra line, and only
-  // when a wide word was cut at all (most text never is).
   if (!cut.isWide) return plain
   const words = wrapCore(text, maxW, size, bold, true, cut)
   return words.length <= plain.length ? words : plain
@@ -421,7 +349,6 @@ function wrapCore(text: string, maxW: number, size: number, bold: boolean, isWor
     let lineEm = 0
     for (const word of para.split(' ')) {
       let nextEm = line === '' ? 0 : lineEm + space
-      // The plain path needs no array unless the word must be cut.
       let gs: string[] | null = isSimple ? null : graphemes(word)
       if (gs) for (const g of gs) nextEm = add(nextEm, g)
       else for (const ch of word) nextEm = addCodePoint(nextEm, ch)
@@ -435,9 +362,7 @@ function wrapCore(text: string, maxW: number, size: number, bold: boolean, isWor
       const isWideWord = gs.some(g => isWideChar(g))
       const noStart = (g: string | undefined) => g !== undefined && (NO_LINE_START.has(g) || (isWideWord && QUOTE_CLOSE.has(g)))
       const noEnd = (g: string | undefined) => g !== undefined && (NO_LINE_END.has(g) || (isWideWord && QUOTE_OPEN.has(g)))
-      // Place the word, cutting it by grapheme while it is too wide.
       let i = 0
-      // Where the line before the current one starts, when this word cut it.
       let pieceAt = -1
       let starts: Set<number> | undefined
       for (;;) {
@@ -450,9 +375,6 @@ function wrapCore(text: string, maxW: number, size: number, bold: boolean, isWor
           j++
         }
         if (j === gs.length || gs.length - i <= 1) {
-          // No orphan: a wide word's last line of one or two characters
-          // (「す。」) takes characters from the line before it, at a break
-          // the line-start rules allow, so it reads as a word, not a stub.
           const prevAt = pieceAt
           if (isWideWord && prevAt >= 0 && gs.length - i <= 2 && i - prevAt >= 5) {
             let k = i - 1
@@ -472,18 +394,11 @@ function wrapCore(text: string, maxW: number, size: number, bold: boolean, isWor
         if (isWideWord) cutSeen.isWide = true
         const isBad = (k: number) => noStart(gs![i + k]) || noEnd(gs![i + k - 1])
         let cut = Math.max(j - i, 1)
-        // Move the break back while it would start a line with closing
-        // punctuation or end one with an opening bracket.
         while (cut > 1 && isBad(cut)) cut--
-        // No break back there: keep the closing marks on this line (they
-        // hang past the width) and carry an opening bracket on, so a line
-        // never holds a lone bracket or starts with a closing mark.
         if (isBad(cut)) {
           cut = Math.max(j - i, 1)
           while (i + cut < gs.length && isBad(cut)) cut++
         }
-        // Wide text: prefer a word boundary (保存し|て圧縮 becomes 保存して|圧縮)
-        // within the last 40% of the line, so verbs and nouns stay whole.
         if (isWordPref && isWideWord && i + cut < gs.length) {
           starts ??= wordStarts(gs)
           if (!starts.has(i + cut)) {
@@ -509,31 +424,24 @@ function wrapCore(text: string, maxW: number, size: number, bold: boolean, isWor
 }
 
 type Kind = 'normal' | 'primary' | 'warn' | 'ok' | 'quiet'
-// slot and isButton never change the drawing: they tell the width harness
-// (plugin/tests/fixtures/l10n-fit.ts) the room the layout gives a run that is not cut
-// (up to the next icon, switch or edge) and that the run is a button label.
 type TextOpts = { size?: number; bold?: boolean; color?: string; anchor?: 'start' | 'middle' | 'end'; maxW?: number; caps?: boolean; mono?: boolean; slot?: number; isButton?: boolean }
 
-// Motion: one calm move per real change, 150 to 250 ms,
-// ease-out, no overshoot; loops only for busy and due. With motion off every
-// animation is left out and the picture is its still form.
 export const EASE = 'cubic-bezier(0.2, 0.7, 0.2, 1)'
 
 export class Scene {
   parts: string[] = []
   regions: Region[] = []
   vis: Record<string, VisBox> = {}
-  cards: Box[] = [] // card outlines, so a tooltip can stay inside its own card
-  texts: Box[] = [] // drawn text runs, so a tooltip never covers words
+  cards: Box[] = []
+  texts: Box[] = []
   keyframes: string[] = []
   w: number
   h: number
   p: Palette
   isMotion: boolean
-  isEnter = false // the whole view rises in (a new view or the drawer opening)
-  brand: Record<string, string> = {} // brand marks by name (assets/brand), read at runtime: icon('brand:<name>')
+  isEnter = false
+  brand: Record<string, string> = {}
   n = 0
-  // Plain fields, no parameter properties: type-strip-only loaders refuse them.
   constructor(w: number, height: number, p: Palette, isMotion: boolean) {
     this.w = w
     this.h = height
@@ -541,10 +449,6 @@ export class Scene {
     this.isMotion = isMotion
   }
 
-  // A one-shot animation. Off: the desktop restarts every animation in a
-  // picture on each band redraw, even when the source is unchanged, so a
-  // one-shot replays and looks glitchy.
-  // Kept as a switch in case a later build stops restarting images.
   static isOneShotOn = false
   once(frames: string, ms = 200, delay = 0) {
     if (!this.isMotion || !Scene.isOneShotOn) return ''
@@ -553,7 +457,6 @@ export class Scene {
     return ` style="animation:${name} ${ms}ms ${EASE} ${delay}ms both"`
   }
 
-  // A loop (busy, due): runs while its state holds; none with motion off.
   loop(frames: string, ms: number, timing = 'ease-in-out', origin?: string) {
     if (!this.isMotion) return ''
     const name = `sl${this.n++}`
@@ -561,13 +464,10 @@ export class Scene {
     return ` style="animation:${name} ${ms}ms ${timing} infinite${origin ? `;transform-origin:${origin}` : ''}"`
   }
 
-  // A hit region (click layer) and the visual box the hover mark tints.
   hit(id: string, x: number, y: number, w: number, h: number, vis?: VisBox) {
     this.regions.push({ id, x, y, w, h })
     this.vis[id] = vis ?? { x, y, w, h, r: 8 }
   }
-  // Where a native control sits: a box to place it, with no click region of
-  // ours over it.
   place(id: string, x: number, y: number, w: number, h: number) {
     this.vis[id] = { x, y, w, h, r: 8 }
   }
@@ -587,8 +487,6 @@ export class Scene {
   }
 
   icon(name: string, x: number, y: number, size = 16, color?: string) {
-    // A brand mark in place of a line icon, in the icon's colour; a missing
-    // file draws the info icon.
     if (name.startsWith('brand:')) {
       const s = nestSvg(this.brand[name.slice(6)], x, y, size, size, undefined, color ?? this.p.t1)
       if (s) return void this.parts.push(s)
@@ -600,14 +498,12 @@ export class Scene {
     this.parts.push(`<g transform="translate(${x} ${y}) scale(${k})"><path d="${d}" fill="none" stroke="${color ?? this.p.t1}" stroke-width="${(1.7 / k).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"></path></g>`)
   }
 
-  // A check that draws itself once (a confirmation), or sits still.
   check(x: number, y: number, size: number, color: string, isNew: boolean) {
     const k = size / 24
     const draw = isNew ? this.once('from{stroke-dashoffset:22}to{stroke-dashoffset:0}', 240, 40) : ''
     this.parts.push(`<g transform="translate(${x} ${y}) scale(${k})"><path d="${ICONS.check}" fill="none" stroke="${color}" stroke-width="${(2 / k).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="22"${draw}></path></g>`)
   }
 
-  // A tinted 24 px tile with an icon: one colour, one meaning.
   tile(x: number, y: number, tint: 'b' | 'g' | 'a' | 'r', icon: string, isDim = false) {
     const [bg, fg] = this.p.tint[tint]
     this.parts.push(`<rect x="${x}" y="${y}" width="24" height="24" rx="7" fill="${bg}"${isDim ? ' opacity="0.5"' : ''}></rect>`)
@@ -623,7 +519,6 @@ export class Scene {
     this.parts.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="${(c * 0.7).toFixed(1)} ${c.toFixed(1)}"${spin}></circle>`)
   }
 
-  // A button: a raised control, primary in the accent, quiet as text.
   pill(id: string, x: number, rowY: number, rowH: number, label: string, o: { kind?: Kind; w?: number; anchor?: 'start' | 'end'; icon?: string; spin?: boolean; isNewCheck?: boolean; isDue?: boolean } = {}) {
     const p = this.p
     const kind = o.kind ?? 'normal'
@@ -637,7 +532,6 @@ export class Scene {
     const color = kind === 'primary' ? p.onAcc : kind === 'warn' ? p.warn : kind === 'ok' ? p.ok : p.t1
     const shadow = kind === 'normal' || kind === 'primary' ? ' filter="url(#sh)"' : ''
     if (o.isDue && kind === 'primary') {
-      // Due: a soft amber breath around the button (the one loop that asks).
       const breath = this.loop('0%,100%{opacity:0.15}50%{opacity:0.8}', 2400)
       this.parts.push(`<rect x="${x0 - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="10" fill="none" stroke="${p.tint.a[1]}" stroke-width="1.5"${breath || ' opacity="0.6"'}></rect>`)
     }
@@ -650,8 +544,6 @@ export class Scene {
     return w
   }
 
-  // The savepoint logo, nested at (x, y) and size px. `svg` is the brand file
-  // for this scheme (assets/brand), read at runtime, never copied here.
   logo(svg: string | undefined, x: number, y: number, size: number) {
     if (!svg) return 0
     const body = svg.replace(/<\?xml[^>]*>/g, '').replace(/<!DOCTYPE[^>]*>/gi, '').trim()
@@ -661,8 +553,6 @@ export class Scene {
     return size
   }
 
-  // A status tag (Soon): dashed, not clickable.
-  // A save's tag: a quiet filled chip, anchored at its start.
   chip(x: number, rowY: number, rowH: number, label: string) {
     const [bg, fg] = this.p.tint.g
     const w = Math.ceil(textW(label, 11, false) + 14)
@@ -681,8 +571,6 @@ export class Scene {
     return w
   }
 
-  // A 28 px icon button with a drawn chevron: Back, Newer, Older.
-  // A square icon button; its words show as a tip in the band line.
   iconAction(id: string, x: number, rowY: number, rowH: number, icon: string, kind: 'quiet' | 'ok' | 'warn' = 'quiet', d = 30, color?: string) {
     const p = this.p
     const y = rowY + (rowH - d) / 2
@@ -695,7 +583,6 @@ export class Scene {
     return d
   }
 
-  // A small coloured label (a kind, a reason): filled, or an outline ('o').
   badge(x: number, rowY: number, rowH: number, label: string, tint: 'b' | 'g' | 'a' | 'r' | 'o', anchor: 'start' | 'end' = 'start') {
     const p = this.p
     const w = Math.ceil(textW(label, 11) + 14)
@@ -707,11 +594,8 @@ export class Scene {
     return w
   }
 
-  // A pressable filter chip: an outline when off; the accent tint when on,
-  // with an x when pressing it removes the filter. A count follows the label.
   chipButton(id: string, x: number, rowY: number, rowH: number, label: string, o: { isOn?: boolean; count?: number; isX?: boolean; maxW?: number } = {}) {
     const p = this.p
-    // The count sits a fixed gap after the label (a leading space collapsed in some renders).
     const cnt = o.count !== undefined ? String(o.count) : ''
     const cw = cnt ? textW(cnt, 11) + 5 : 0
     const xw = o.isX ? 18 : 0
@@ -731,8 +615,6 @@ export class Scene {
     return w
   }
 
-  // Pages: older and newer arrows around page numbers, "…" for the gaps,
-  // anchored at its right end. Ids: <prefix>prev, <prefix>next, <prefix><n>.
   pager(prefix: string, xEnd: number, rowY: number, rowH: number, page: number, list: (number | '…')[], pages: number) {
     const p = this.p
     const items: { id: string | null; label: string; w: number; isOn?: boolean; isArrow?: 'left' | 'right'; isOff?: boolean }[] = []
@@ -776,8 +658,6 @@ export class Scene {
     return d
   }
 
-  // A segmented control: the selected option filled with the accent; on a
-  // change the fill slides over from the old option.
   segments(idPrefix: string, x: number, rowY: number, rowH: number, options: [string, string][], current: string, maxW?: number, prev?: string) {
     const p = this.p
     let widths = options.map(([, lab]) => Math.ceil(textW(lab, 12, true) + 22))
@@ -811,8 +691,6 @@ export class Scene {
     return total
   }
 
-  // The tab bar: a sunken track, the active tab raised, its icon in
-  // the accent and a 2 px accent bar under its label; it slides on a change.
   tabs(idPrefix: string, x: number, rowY: number, rowH: number, list: readonly string[], active: string, cell: number, icons: Record<string, string>, prev?: string, isIconsOnly = false) {
     const p = this.p
     const h = 35
@@ -829,7 +707,6 @@ export class Scene {
       const on = i === at
       const ic = icons[t]
       if (isIconsOnly && ic) {
-        // Narrow: the icon alone, the accent bar under it; the page title names the tab.
         const ix = cx + (cell - 16) / 2
         this.icon(ic, ix, y + 8, 16, on ? p.acc : p.t2)
         if (on) this.parts.push(`<rect x="${ix}" y="${y + h - 8}" width="16" height="2" rx="1" fill="${p.accF}"></rect>`)
@@ -847,7 +724,6 @@ export class Scene {
     return list.length * cell
   }
 
-  // An on/off switch: accent when on; the knob slides on a change.
   toggle(id: string, x: number, rowY: number, rowH: number, isOn: boolean, isDisabled = false, prevOn?: boolean) {
     const p = this.p
     const w = 42
@@ -861,7 +737,6 @@ export class Scene {
     return w
   }
 
-  // A panel: the raised group surface.
   panel(x: number, y: number, w: number, h: number) {
     this.parts.push(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="10" fill="${this.p.pan}" stroke="${this.p.panE}"></rect>`)
   }
@@ -870,9 +745,6 @@ export class Scene {
     this.parts.push(`<rect x="${x}" y="${y}" width="${w}" height="1" fill="${this.p.div}"></rect>`)
   }
 
-  // A text link in the accent with an icon, anchored at its right end.
-  // isQuiet: the hint colour, for links that are not real choices (GitHub,
-  // Report a bug, Hide band); the accent stays for selected, on and primary.
   link(id: string, xEnd: number, rowY: number, rowH: number, label: string, icon?: string, isQuiet = false) {
     const p = { ...this.p, acc: isQuiet ? this.p.t2 : this.p.acc }
     const tw = textW(label, 12, true)
@@ -884,8 +756,6 @@ export class Scene {
     return w
   }
 
-  // The author credit: "by" in the hint colour, the name the only press
-  // target, quiet (hint colour, dotted underline). Returns its width.
   credit(x: number, rowY: number, rowH: number, size = 11.5, id = 'madeby') {
     const p = this.p
     const by = 'by '
@@ -900,7 +770,6 @@ export class Scene {
     return bw + nw
   }
 
-  // A doorway card: tinted tile, title, one-line summary, chevron.
   card(id: string, x: number, y: number, w: number, h: number, title: string, summary: string, tint: 'b' | 'g' | 'a' | 'r', icon: string) {
     const p = this.p
     this.panel(x, y, w, h)
@@ -911,8 +780,6 @@ export class Scene {
     this.hit(id, x, y, w, h, { x, y, w, h, r: 10 })
   }
 
-  // A drawn text field: wrapped text, placeholder, a blinking caret while it
-  // is typed into. The click layer types (svg-hit.tsx).
   field(id: string, x: number, y: number, w: number, h: number, text: string, placeholder: string, isEditing: boolean) {
     const p = this.p
     this.parts.push(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="8" fill="${p.fld}" stroke="${isEditing ? p.acc : p.ctlE}" stroke-width="${isEditing ? 1.5 : 1}"></rect>`)
@@ -935,8 +802,6 @@ export class Scene {
     this.hit(id, x, y, w, h, { x, y, w, h, r: 8 })
   }
 
-  // The note writer: a field-like button. Pressed, the prompt box below
-  // takes the note (keys never reach a mod's picture on the desktop).
   writeBox(id: string, x: number, y: number, w: number, h: number, isWriting: boolean) {
     const p = this.p
     this.parts.push(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="8" fill="${p.fld}" stroke="${isWriting ? p.acc : p.ctlE}" stroke-width="${isWriting ? 1.5 : 1}"${isWriting ? '' : ' stroke-dasharray="4 3"'}></rect>`)
@@ -949,8 +814,6 @@ export class Scene {
     this.hit(id, x, y, w, h, { x, y, w, h, r: 8 })
   }
 
-  // A toast (in the header): accent tint, a check that draws itself, the
-  // words, and Undo when offered; it rises in once.
   toast(xEnd: number, rowY: number, rowH: number, label: string, undoId: string | null, isNew: boolean, maxW = 360) {
     const p = this.p
     const undoW = undoId ? textW('Undo', 12, true) + 16 : 0
@@ -980,13 +843,8 @@ export class Scene {
   }
 }
 
-// The marks a view's picture carries for pointer and keyboard: pressed wash,
-// hover tint, focus ring, the drawer's hover line, then the tooltip last.
-// They are drawn into the view's own picture (withMarks), never a second Svg:
-// the desktop does not repaint a separate hover picture when it is removed.
 export type Marks = { hover: string | null; focus: string | null; pressed?: string | null; tip?: string; line?: { x: number; y: number; h: number; text: string; maxW: number }; regions?: readonly Region[]; cards?: readonly Box[]; texts?: readonly Box[] }
 
-// Pure: the box a text run covers, from its baseline and anchor.
 export function textRun(x: number, base: number, w: number, size: number, anchor: 'start' | 'middle' | 'end' = 'start'): Box {
   const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x
   return { x: x0, y: base - size * 0.8, w, h: size * 1.05 }
@@ -994,10 +852,6 @@ export function textRun(x: number, base: number, w: number, size: number, anchor
 
 const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 
-// Pure: where a tooltip goes. Above the control, else below, right, left;
-// never over its own control's drawn box (3 px clear), never over a native control's
-// box (a vis box with no click region), another control or any drawn text,
-// and inside the card that holds the control when any spot there is free.
 export function tipBox(w: number, h: number, vis: Record<string, VisBox>, hover: string, tw: number, regions: readonly Region[] = [], cards: readonly Box[] = [], texts: readonly Box[] = []) {
   const hv = vis[hover]!
   const th = 24
@@ -1023,13 +877,11 @@ export function tipBox(w: number, h: number, vis: Record<string, VisBox>, hover:
   const ok = cands.filter(c => c.x >= 2 && c.y >= 0 && c.x + c.w <= w - 2 && c.y + c.h <= h && !own.some(o => hits(c, o)) && !natives.some(n => hits(c, n)) && !others.some(o => hits(c, o)) && !texts.some(t => hits(c, t)))
   const card = cards.find(k => hv.x >= k.x && hv.y >= k.y && hv.x + hv.w <= k.x + k.w && hv.y + hv.h <= k.y + k.h)
   const inside = (c: Box) => !!card && c.x >= card.x && c.y >= card.y && c.x + c.w <= card.x + card.w && c.y + c.h <= card.y + card.h
-  // No free spot (a dense chip grid): no tooltip; the control's own label stands.
   return ok.find(inside) ?? ok[0] ?? null
 }
 
 export function marksParts(w: number, h: number, p: Palette, vis: Record<string, VisBox>, m: Marks) {
   const parts: string[] = []
-  // A pressed control: a brief accent wash and ring, so every press is seen.
   const pv = m.pressed ? vis[m.pressed] : undefined
   if (pv) parts.push(`<rect x="${pv.x}" y="${pv.y}" width="${pv.w}" height="${pv.h}" rx="${pv.r}" fill="${p.acc}" fill-opacity="0.22" stroke="${p.acc}" stroke-width="1.5"></rect>`)
   const hv = m.hover ? vis[m.hover] : undefined
@@ -1045,33 +897,24 @@ export function marksParts(w: number, h: number, p: Palette, vis: Record<string,
   return parts.join('')
 }
 
-// Pure: the picture with its marks drawn on top, inside the same Svg.
 export function withMarks(svg: string, marks: string) {
   return marks === '' ? svg : svg.replace(/<\/svg>\s*$/, `${marks}</svg>`)
 }
 
-// Pure: the picture without its one-shot entry motion, used once it has
-// played, so a hover redraw does not play it again.
 export function stillOf(svg: string) {
   return svg.replace(/ style="animation:sp-enter[^"]*"/, '')
 }
 
-// The marks alone as a picture (tests compare its boxes with the view's).
 export function overlaySvg(w: number, h: number, p: Palette, vis: Record<string, VisBox>, hover: string | null, focus: string | null, line?: Marks['line'], tip?: string, pressed?: string | null) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><style>:root,svg{color-scheme:${p.scheme};background:transparent}</style>${marksParts(w, h, p, vis, { hover, focus, line, tip, pressed })}</svg>`
 }
 
-// Pure: the click layer's regions, cut around native controls. A native
-// control's box is a vis box with no region of its own (Frame.place); no
-// region may lie over it, so the click layer never takes its pointer.
 export function clickRegions(regions: readonly Region[], vis: Record<string, VisBox>): Region[] {
   const ids = new Set(regions.map(r => r.id))
   const natives = Object.entries(vis).filter(([id]) => !ids.has(id)).map(([, v]) => v)
   return regions.filter(r => !natives.some(n => hits(r, n)))
 }
 
-// Pure: the region under a px point, or null. The topmost (last drawn)
-// region wins where two overlap, as in svg-hit.tsx.
 export function regionAt(regions: readonly Region[], px: number, py: number) {
   for (let i = regions.length - 1; i >= 0; i--) {
     const r = regions[i]!
@@ -1080,17 +923,12 @@ export function regionAt(regions: readonly Region[], px: number, py: number) {
   return null
 }
 
-// Pure: keep regions inside a rectangle and shift them to its origin.
 export function regionsIn(regions: readonly Region[], x: number, y: number, w: number, h: number): Region[] {
   return regions
     .filter(r => r.x + r.w > x && r.x < x + w && r.y + r.h > y && r.y < y + h)
     .map(r => ({ id: r.id, x: r.x - x, y: r.y - y, w: r.w, h: r.h }))
 }
 
-// A brand file (assets/brand) nested at (x, y) in a w x h box, keeping its
-// view box. fill paints a one-colour icon; recolor swaps the marks' own
-// near-white or near-black fill for a colour (the rail and row icons).
-// '' when the file is missing or has no view box.
 export function nestSvg(svg: string | undefined, x: number, y: number, w: number, h: number, fill?: string, recolor?: string) {
   if (!svg) return ''
   let body = svg.replace(/<\?xml[^>]*>/g, '').replace(/<!DOCTYPE[^>]*>/gi, '').trim()

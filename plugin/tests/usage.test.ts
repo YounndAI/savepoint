@@ -48,7 +48,6 @@ test('thresholds: under 80 nothing, 80 to 94 the indigo row, 95 and up the amber
   expect(promptOf(at(80), NOW, true)?.level).toBe(80)
   expect(promptOf(at(94), NOW, true)?.level).toBe(80)
   expect(promptOf(at(95), NOW, true)?.level).toBe(95)
-  // The higher of the two kinds wins.
   const both = merge(empty, [{ kind: 'five_hour', pct: 85, resetsAt: NOW + H }, { kind: 'seven_day', pct: 96, resetsAt: NOW + 50 * H }], NOW)
   expect(promptOf(both, NOW, true)).toEqual({ kind: 'seven_day', level: 95, resetsAt: NOW + 50 * H })
 })
@@ -66,9 +65,7 @@ test('once per window: 95 stays hidden after the 80 prompt was dismissed in the 
   const d = dismiss(at(85), promptOf(at(85), NOW, true)!)
   const up = merge(d, [{ kind: 'five_hour', pct: 96, resetsAt: NOW + 2 * H }], NOW)
   expect(promptOf(up, NOW, true)).toBe(null)
-  // Undismissed, a climb to 95 raises the same row's level.
   expect(promptOf(merge(at(85), [{ kind: 'five_hour', pct: 96, resetsAt: NOW + 2 * H }], NOW), NOW, true)?.level).toBe(95)
-  // The next window offers again.
   const next = merge(up, [{ kind: 'five_hour', pct: 96, resetsAt: NOW + 7 * H }], NOW + 3 * H)
   expect(promptOf(next, NOW + 3 * H, true)?.level).toBe(95)
 })
@@ -109,7 +106,6 @@ test('row geometry 360 to 900 px: inside its picture, no control overlaps anothe
     for (const [, v] of vis) expect(v.x >= 0 && v.x + v.w <= w && v.y >= 0 && v.y + v.h <= 40).toBe(true)
     for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) expect(overlaps(vis[i]![1], vis[j]![1])).toBe(false)
     expect(r.textEnd).toBeLessThanOrEqual(r.btnStart)
-    // Close sits where the band's last button does: 2 px in from the right.
     expect(r.vis['usage-close']!.x + 28).toBe(w - 2)
     expect(!!r.vis['usage-save']).toBe(!isOpen)
     expect(!!r.vis['usage-pause']).toBe(level === 80)
@@ -126,7 +122,6 @@ test('row copy: no percentages or money; the second sentence drops whole', () =>
   const narrow = usageScene(360, 'dark', 80, false, true)
   expect(narrow.isRest).toBe(false)
   expect(narrow.svg.includes('Save while')).toBe(false)
-  // The bold part is cut only as a last resort, at the narrowest width.
   expect(usageScene(480, 'dark', 80, false, true).svg).not.toContain('…')
   expect(usageScene(900, 'dark', 95, false, true).svg).toContain('Your usage limit is near.')
   expect(usageScene(900, 'dark', 80, false, false).vis['usage-pause']).toBe(undefined)

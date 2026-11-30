@@ -15,10 +15,6 @@
  * limitations under the License.
  */
 
-// Writes the pseudo languages built from the English catalog into
-// plugin/tests/fixtures/pseudo/, for looking at and for the width harness
-// (plugin/tests/fixtures/l10n-fit.ts builds the same files in memory). Never into
-// plugin/hooks/i18n/locales: pseudo languages do not ship. Needs Node 22.18 or later.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

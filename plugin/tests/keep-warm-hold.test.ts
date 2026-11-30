@@ -22,10 +22,6 @@ import { bandWordsOf } from '../hooks/model'
 import { derive, type Snapshot, view } from '../hooks/state'
 import { keptWarmOf, pauseWarmUntil, resetWarmPause } from '../hooks/warm'
 
-// Keep warm holds the chat between pings, not only while a ping runs:
-// the band says Warming (unless something more urgent wins), the warm rim
-// shows under any word, and line 2 says "Kept warm up to 3 h".
-
 const M = 60_000
 const H = 60 * M
 const AT = Date.UTC(2026, 10, 26, 9, 0)
@@ -40,7 +36,6 @@ function lines(s: Snapshot, cols = 100, isDrawerOpen = false) {
   const opts = { bandVerdict: 'needed', bandDetail: 'always', bandUncommitted: 'needed' }
   const { verdict0, verdict: vw, cache } = bandWordsOf(state, v0, s, opts, false)
   const textCols = Math.max(24, cols - 4 - 9)
-  // As band.tsx: the narrow forms first; the span only on the full form, drawer closed.
   const nw = narrowWords(state, v0, verdict0, vw, textCols, 'always')
   const verdict = nw.verdict
   const v = isDrawerOpen ? { ...nw.v, facts: drawerFacts(nw.v.facts) } : nw.v
@@ -82,7 +77,6 @@ test('no hold: keep warm off, paused, or idle past its hours gives Saved', () =>
   expect(keptWarmOf('3h', idle2h, 30 * M, AT)).toBe(null)
   expect(derive({ ...base, keptWarm: keptWarmOf('3h', idle2h, 30 * M, AT) })).toBe('saved')
   resetWarmPause()
-  // A turn running, or the cache already cold: no hold either.
   expect(keptWarmOf('3h', { ...idle2h, turnStartedAt: AT - M }, 30 * M, AT)).toBe(null)
   expect(keptWarmOf('3h', idle2h, 0, AT)).toBe(null)
   expect(lines({ ...base, keptWarm: null }).facts).not.toContain('Kept warm')
@@ -97,7 +91,6 @@ test('a narrow band drops the kept-warm fact first', () => {
   resetWarmPause()
   const wide = lines(held({ uncommitted: 3, edits: 3 }), 100)
   expect(wide.facts).toContain('Kept warm up to 3 h')
-  // At 40 columns the line has no room: the share and files stay, the span goes.
   const narrow = lines(held({ uncommitted: 3, edits: 3 }), 40)
   expect(narrow.facts).not.toContain('Kept warm')
   expect(narrow.facts.length).toBeGreaterThan(0)

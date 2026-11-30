@@ -14,18 +14,10 @@
  * limitations under the License.
  */
 
-// Deadlines without trusting that the mod runtime has setTimeout: the types
-// do not promise it (types/globals.d.ts only declares it). When it is
-// missing, $.clock.after (a host timer that can be cancelled) is used; when
-// that fails too, there is no deadline and the wait is the host's own.
-
 export const HAS_TIMERS = typeof setTimeout === 'function' && typeof clearTimeout === 'function'
 
-// One line for the diag file, so a desktop run shows which path ran.
 export const TIMERS_LINE = HAS_TIMERS ? 'timers: setTimeout present' : 'timers: setTimeout missing, $.clock.after used'
 
-// Calls fn once after ms; the returned function stops it. Looks for
-// setTimeout on each call, so a test can take it away.
 export function after($: any, ms: number, fn: () => void): () => void {
   if (typeof setTimeout === 'function' && typeof clearTimeout === 'function') {
     const handle = setTimeout(fn, ms)
@@ -43,7 +35,6 @@ export function after($: any, ms: number, fn: () => void): () => void {
   }
 }
 
-// Waits for p at most ms, then goes on; never rejects, and stops its timer.
 export async function waitAtMost($: any, p: Promise<unknown>, ms: number): Promise<void> {
   let stop: () => void = () => undefined
   try {

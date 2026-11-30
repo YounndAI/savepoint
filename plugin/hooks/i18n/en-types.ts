@@ -14,9 +14,5 @@
  * limitations under the License.
  */
 
-// The shape of an English catalog entry: a string, { full, short? }, or a
-// plural { plural: '<arg>', cap?, zero?, one?, two?, few?, many?, other, over? },
-// where `over` (with {max}) is used past `cap`. Placeholders are {name}.
-
 type EnText = string | { readonly full: string; readonly short?: string }
 export type EnEntry = EnText | { readonly plural: string; readonly cap?: number; readonly zero?: EnText; readonly one?: EnText; readonly two?: EnText; readonly few?: EnText; readonly many?: EnText; readonly other: EnText; readonly over?: EnText }

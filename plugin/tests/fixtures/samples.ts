@@ -14,21 +14,10 @@
  * limitations under the License.
  */
 
-// Band sample snapshots, shared by the boards (design/render/band.ts) and the
-// width harness (plugin/tests/fixtures/l10n-fit.ts), so both draw the same states.
-// Pure data: every snapshot is built from the clock passed in.
-//
-// bandRows: one snapshot per wording row of hooks/state.ts COPY, the set the
-// band sheet draws. bandVariants: more snapshots for the harness, each
-// reaching text the rows never show (a blocker, a fact, an age form, a menu
-// state). A row with no sample is reported by both.
-
 import type { Options } from '../../hooks/core'
 import { FAIL_KEYS, type Snapshot } from '../../hooks/state'
 import type { StateKey } from '../../hooks/theme'
 
-// The guide's numbers: 480k, Chat 50% full, 16 changes, 3 files not
-// committed, saved 14m ago, save point 75%.
 export function bandBase(now: number): Snapshot {
   return {
     ctx: 50, ctxTokens: 480_000, cacheLeft: 40 * 60_000, cacheTtl: 3_600_000, isWarming: false, edits: 16, agentEdits: 0, uncommitted: 3,
@@ -40,7 +29,6 @@ export function bandBase(now: number): Snapshot {
 const calm = { edits: 0, agentEdits: 0 }
 const step = (s: Snapshot['step'], i: number) => ({ step: s, stepIndex: i, stepCount: 5 })
 
-// Row id to [state, snapshot changes from bandBase].
 export function bandRows(now: number): Record<string, [StateKey, Partial<Snapshot>]> {
   const rows: Record<string, [StateKey, Partial<Snapshot>]> = {
     ready: ['saved', { ...calm, savedAt: null }],
@@ -81,58 +69,48 @@ export function bandRows(now: number): Record<string, [StateKey, Partial<Snapsho
   return rows
 }
 
-// A variant: the row it must pick (row), its state and snapshot changes,
-// and what else the band takes from outside the snapshot.
 export type BandVariant = {
   id: string
   row: string
   state: StateKey
   snap: Partial<Snapshot>
   opts?: Partial<Options>
-  isWorking?: boolean // a turn is running (adds the working blocker)
-  isPaused?: boolean // automatic saves paused (the facts line prefix)
-  pick?: { isRouted?: boolean; effort?: string | null } // the last prompt's model pick
-  isMenuOpen?: boolean // the drawer is open (more icon buttons)
-  isQueued?: boolean // the action waits for the turn
+  isWorking?: boolean
+  isPaused?: boolean
+  pick?: { isRouted?: boolean; effort?: string | null }
+  isMenuOpen?: boolean
+  isQueued?: boolean
 }
 
 export function bandVariants(now: number): BandVariant[] {
-  const past = { ctx: 80 } // past the save point: the verdict is due
+  const past = { ctx: 80 }
   return [
-    // Line 3: each blocker and the ready verdict.
     { id: 'verdict-ready', row: 'saved', state: 'saved', snap: { ...calm, ...past, uncommitted: 0 } },
     { id: 'verdict-working', row: 'saved', state: 'saved', snap: { ...calm, ...past }, isWorking: true },
     { id: 'verdict-agents', row: 'asleep', state: 'asleep', snap: { ...past, edits: 0, agentEdits: 4, cacheLeft: 0 }, isWorking: true },
     { id: 'verdict-hidden-count', row: 'unsaved', state: 'unsaved', snap: past, opts: { bandUncommitted: 'hidden' } },
     { id: 'verdict-unchecked', row: 'saved', state: 'saved', snap: { ...calm, ...past, unchecked: 2 } },
     { id: 'verdict-always', row: 'saved', state: 'saved', snap: { ...calm, uncommitted: 0 }, opts: { bandVerdict: 'always' } },
-    // Line 2: the cache in its last half, cold, keep warm paused, the pick, the paused prefix.
     { id: 'cache-slow-in', row: 'saved', state: 'saved', snap: { ...calm, cacheLeft: 20 * 60_000 } },
     { id: 'cache-cold', row: 'saved', state: 'saved', snap: { ...calm, ctx: 20, cacheLeft: 0 } },
     { id: 'warm-off', row: 'cooling', state: 'cooling', snap: { ...calm, cacheLeft: 4 * 60_000, warmPausedUntil: now + 40 * 60_000 } },
     { id: 'pick-effort', row: 'saved', state: 'saved', snap: calm, pick: { effort: 'high' } },
     { id: 'paused-prefix', row: 'unsaved', state: 'unsaved', snap: {}, isPaused: true },
-    // Ages: just now, hours, days.
     { id: 'age-now', row: 'saved', state: 'saved', snap: { ...calm, savedAt: now - 10_000 } },
     { id: 'age-hours', row: 'saved', state: 'saved', snap: { ...calm, savedAt: now - 3 * 3_600_000 } },
     { id: 'age-days', row: 'saved', state: 'saved', snap: { ...calm, savedAt: now - 2 * 86_400_000 } },
-    // The same ages in the rows that word them their own way.
     ...([['now', 10_000], ['hours', 3 * 3_600_000], ['days', 2 * 86_400_000]] as const).flatMap(([name, ago]): BandVariant[] => [
       { id: `restored-age-${name}`, row: 'restored', state: 'restored', snap: { ...calm, restoredAt: now - 2000, restoredFile: 'save.md', sourceSavedAt: now - ago } },
       { id: `ready-restored-age-${name}`, row: 'ready-restored', state: 'saved', snap: { ...calm, savedAt: null, carriedFrom: 'prev', sourceSavedAt: now - ago } },
       { id: `last-good-age-${name}`, row: 'failed-could-not-finish', state: 'failed', snap: { failed: { reason: 'could-not-finish' }, savedAt: now - ago } },
       { id: `saved-fact-age-${name}`, row: 'cooling', state: 'cooling', snap: { ...calm, cacheLeft: 4 * 60_000, savedAt: now - ago } },
-      // The age alone, inside the Unsaved lines (state.ts age()).
       { id: `unsaved-age-${name}`, row: 'unsaved', state: 'unsaved', snap: { savedAt: now - ago } },
     ]),
     { id: 'pick-effort-low', row: 'saved', state: 'saved', snap: calm, pick: { effort: 'low' } },
     { id: 'pick-effort-medium', row: 'saved', state: 'saved', snap: calm, pick: { effort: 'medium' } },
-    // Line 1 forms the rows never pick.
     { id: 'warming-time', row: 'warming', state: 'warming', snap: { ...calm, isWarming: true, cacheLeft: 20 * 60_000 } },
-    // Keep warm holding between pings: the kept-warm fact under Unsaved and Warming.
     { id: 'kept-warm-unsaved', row: 'unsaved', state: 'unsaved', snap: { edits: 3, uncommitted: 0, keptWarm: '3h' } },
     { id: 'kept-warm-between', row: 'warming', state: 'warming', snap: { ...calm, cacheLeft: 30 * 60_000, keptWarm: '3h' } },
-    // Working: the live cooling fact; the work as a fact under Unsaved.
     { id: 'working-cooling', row: 'working', state: 'working', snap: { ...calm, background: { n: 2, finished: 0 }, cacheLeft: 4 * 60_000 } },
     { id: 'unsaved-with-work', row: 'unsaved', state: 'unsaved', snap: { edits: 3, uncommitted: 0, background: { n: 2, finished: 0 } } },
     { id: 'ready-off', row: 'ready', state: 'saved', snap: { ...calm, savedAt: null, isSaveOff: true } },
@@ -142,7 +120,6 @@ export function bandVariants(now: number): BandVariant[] {
     { id: 'save-due-remind-at', row: 'save-due-remind', state: 'save-due', snap: { ctx: 75, isAutoSave: false } },
     { id: 'save-due-chat-first', row: 'save-due-chat', state: 'save-due', snap: { ...calm, ctx: 80, chatGrew: true, savedAt: null } },
     { id: 'suggest-fresh-no-size', row: 'suggest-fresh', state: 'suggest-fresh', snap: { ...calm, suggest: true, ctxTokens: null } },
-    // Buttons: the drawer open, a queued action.
     { id: 'menu-open', row: 'unsaved', state: 'unsaved', snap: {}, isMenuOpen: true },
     { id: 'queued', row: 'unsaved', state: 'unsaved', snap: {}, isQueued: true },
   ]

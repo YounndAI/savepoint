@@ -50,7 +50,6 @@ test('effort changes only on Opus and Sonnet, and only where the step carries on
   expect(isCacheSafe('claude-sonnet-5-5')).toBe(true)
   expect(isCacheSafe('claude-haiku-5-5')).toBe(false)
   expect(isCacheSafe('claude-fable-5-2')).toBe(false)
-  // Only the measured versions.
   expect(isCacheSafe('claude-opus-4-1')).toBe(false)
   const pick = { effort: 'low' as const, isSimple: false }
   expect(stepPlan(step(), pick, EFFORT_ONLY, false, false).effort).toBe('low')
@@ -62,29 +61,22 @@ test('effort changes only on Opus and Sonnet, and only where the step carries on
 
 test('a simple message goes to Haiku only while the chat is under the limit, warm cache or cold; the turn keeps it', () => {
   const simple = { effort: 'low' as const, isSimple: true }
-  // Size unknown mid-chat: not routed, warm or cold.
   expect(stepPlan(step(), simple, ON, false, false).model).toBe(undefined)
   expect(stepPlan(step(), simple, ON, true, false).model).toBe(undefined)
-  // A fresh session already reads about 115k tokens: still early, so routed.
   expect(ROUTE_MAX_CTX).toBe(150_000)
   expect(stepPlan(step({ messageCount: 2 }), simple, ON, false, false, 115_000).model).toBe('haiku')
   expect(stepPlan(step(), simple, ON, false, false, ROUTE_MAX_CTX).model).toBe('haiku')
   expect(stepPlan(step(), simple, ON, false, false, ROUTE_MAX_CTX + 1).model).toBe(undefined)
-  // A warm Haiku cache never lifts the 150k limit.
   expect(stepPlan(step(), simple, ON, true, false, ROUTE_MAX_CTX).model).toBe('haiku')
   expect(stepPlan(step(), simple, ON, true, false, ROUTE_MAX_CTX + 1).model).toBe(undefined)
   expect(stepPlan(step(), simple, ON, true, false, 220_000).model).toBe(undefined)
-  // The first message of a fresh chat, before the meter has a size: routed, warm or cold.
   expect(stepPlan(step({ messageCount: 1 }), simple, ON, false, false, null).model).toBe('haiku')
   expect(stepPlan(step({ messageCount: 1 }), simple, ON, false, false, 0).model).toBe('haiku')
   expect(stepPlan(step({ messageCount: 3 }), simple, ON, true, false, 0).model).toBe(undefined)
-  // Route turned off between tool steps: back on the chat's model.
   expect(stepPlan(step({ index: 2 }), simple, { effortMode: 'auto', routeMode: 'off' }, false, true).model).toBe(undefined)
   expect(stepPlan(step(), { effort: 'low', isSimple: false }, ON, true, false, 1_000).model).toBe(undefined)
-  // Tool steps keep the turn's decision, both ways.
   expect(stepPlan(step({ index: 3 }), simple, ON, false, true).model).toBe('haiku')
   expect(stepPlan(step({ index: 3 }), simple, ON, true, false, 1_000).model).toBe(undefined)
-  // A chat already on Haiku is not routed.
   expect(stepPlan(step({ model: 'claude-haiku-5-5' }), simple, ON, true, false, 1_000).model).toBe(undefined)
 })
 
@@ -120,7 +112,6 @@ test('judge tally: a step adds only its route; the effort sent is no pick; pause
   expect(diag.judge).toEqual({ turns: 0, low: 0, medium: 0, high: 0, routed: 0 })
   expect(runLogCounts(diag.turns).routed).toBe(0)
   S.isPaused = false
-  // Effort per message off: the step sends no effort; still nothing counted as a pick.
   for (let i = 0; i < 100; i++) logStep({ turnId: `t${i}`, index: 0, effort: 'medium' }, {}, {})
   logStep({ turnId: 'r', index: 0 }, { model: 'haiku' }, {})
   logStep({ turnId: 'r', index: 1 }, { model: 'haiku' }, {})
@@ -148,7 +139,6 @@ test('judge picks are counted from the judge rows: code, Jev, the Haiku fallback
     { kind: 'judge', test: true, ms: 300, model: 'haiku', pick: 'none' },
     { kind: 'step', turn: 'e', index: 0, paused: true, effort: 'low', routed: true },
   ]
-  // Four messages judged (a, b, c, d); d got no pick; the effort sent (medium) is never a pick.
   expect(runLogCounts(log)).toEqual({ turns: 4, low: 2, medium: 0, high: 1, routed: 1 })
 })
 
@@ -162,7 +152,6 @@ test('one judge row read: what it decided, or nothing when Haiku follows it', ()
   expect(judgeOutcome({ kind: 'step', index: 0, effort: 'high' })).toBe(null)
 })
 
-// A judge whose Haiku answer the test releases.
 function heldJudge() {
   const held: ((v: any) => void)[] = []
   const $: any = { model: { complete: () => new Promise(done => held.push(done)), classify: () => Promise.resolve(undefined) }, clock: { sleep: () => new Promise(() => {}) } }
@@ -178,7 +167,6 @@ test('a judge answer still in flight after /clear counts in no chat', async () =
   diag.turns = []
   const h = heldJudge()
   startJudge(h.$, 'please redesign the drawer so the cards line up')
-  // /clear: the register handler resets the pick, the log and the tally.
   resetEffort()
   diag.turns = []
   resetJudge()
@@ -186,7 +174,6 @@ test('a judge answer still in flight after /clear counts in no chat', async () =
   await tick()
   expect(diag.judge).toEqual({ turns: 0, low: 0, medium: 0, high: 0, routed: 0 })
   expect(diag.turns.length).toBe(0)
-  // A judge started after the clear still counts.
   startJudge(h.$, 'please redesign the drawer so the cards line up')
   h.release('medium')
   await tick()
@@ -237,7 +224,6 @@ test('an old run log file adds its tally only when it is the judge-pick tally (O
   const file = (body: unknown) => ({ fs: { exists: () => Promise.resolve(true), read: () => Promise.resolve(JSON.stringify(body)) } })
   resetJudge()
   diag.turns = []
-  // Written before the tally counted picks: effort sent under the same key.
   await loadDiag(file({ turns: [], judge: { turns: 0, low: 0, medium: 16, high: 0, routed: 0 } }), 'old-tally.json')
   expect(diag.judge.medium).toBe(0)
   await loadDiag(file({ turns: [], judgeV: JUDGE_TALLY_V, judge: { turns: 3, low: 1, medium: 2, high: 0, routed: 1 } }), 'new-tally.json')

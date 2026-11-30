@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Save format v2.1: one test or more per @CHECK rid of protocol.yon, through
-// the real save path (commitSave: finalizeSave, guard, writeFinished) and the
-// real restore builder (restoreText), against fixed fixtures.
-
 import { expect, test } from 'claude-code/testing'
 import { bankPrompt, draftPathOf } from '../hooks/save'
 import { factsLines, guard, hashOf, itemKey, itemsOf, parseLedger, restoreText, rulesOf, serializeRows, type Row } from '../hooks/ledger'
@@ -71,7 +67,6 @@ function row(id: string, text: string, status: Row['status'] = 'active', extra: 
   return { id, kind: id[0] as Row['kind'], text, date: '2026-11-24', status, location: status === 'active' ? 'save' : 'archive', by: 'person', session: 'a1b2c3d4', updated: '2026-11-24T04:00:00+02:00', hash: hashOf(itemKey(text)), save: 'seed', ...extra }
 }
 
-// A v2 save on disk with its ledger.
 function v2(rows: Row[], ids = '', extraMeta = '') {
   const fm = ['---', 'title: "T"', 'created: 2026-11-23T14:50:13+02:00', 'modified: 2026-11-24T03:00:00+02:00', 'tags: ["a"]', 'purpose: "p"', 'topic: "savepoint session"', 'mesh-visibility: local', 'weight: 3', `meta: {map: "[[project-savepoints-map]]", session: "a1b2c3d4"${extraMeta}, session_note: "[[session-a1b2c3d4]]", lineage: "a1b2c3d4", ids: "${ids}"}`, 'format: 2', 'save: 3', '---', '# T', ''].join(NL)
   return { [PATH]: fm, [LEDGER]: serializeRows(rows) }
@@ -109,7 +104,6 @@ test('check:id-monotonic: counters take the max of ledger and frontmatter and ne
   const r = await save(f, doc('## Rulings', '- [new] "twenty-one" (2026-11-24)', '- [R20] "twenty" (2026-11-24) (done)'))
   expect(r.text).toContain('- [R21] "twenty-one" (2026-11-24)')
   expect(r.text).toContain('ids: "R21"')
-  // R20 is archived; the next new ruling is still R22, never a freed number.
   const r2 = await save(f, doc('## Rulings', '- [R21]', '- [new] "twenty-two" (2026-11-24)'), AT + 60_000)
   expect(r2.text).toContain('- [R22] "twenty-two"')
 })
@@ -155,7 +149,6 @@ test('check:id-expand: an id-only bullet is written from the ledger and stays ac
 
 test('check:mark-valid: unknown, self, cyclic and wrong-kind targets are not applied, and each is logged', async () => {
   const rows = [row('R4', '"four"'), row('R5', '"five"'), row('R6', '"six"'), row('R7', '"seven"'), row('R7', '"seven"', 'superseded', { target: 'R6' }), row('D1', 'one dropped'), row('D2', 'two dropped')]
-  // R6 superseded-by chain: R7 -> R6. Now R6 (superseded by [R7]) would be a cycle.
   const f = fake(v2(rows, 'R7 D2'))
   const r = await save(f, doc('## Rulings', '- [R4] "four" (superseded by [R99])', '- [R5] "five" (superseded by [R5])', '- [R6] "six" (superseded by [R7])', '## Dropped', '- [D1] one dropped (lifted by [D2])', '- [D2]'))
   expect(r.text).toContain('- [R4] "four"')
@@ -181,7 +174,6 @@ test('check:revival-once: an answered revival flag never comes back for the same
   const r = await save(f, doc('## Next', `1. ${bullet}`))
   expect(rowsOf(f).filter(x => x.kind === 'Q').length).toBe(1)
   expect(r.text).not.toContain('[conflict]')
-  // Without the answer, the same bullet raises one flag and keeps the bullet.
   const g = fake(v2([row('D1', 'Plan a second city stop in Porto')], 'D1'))
   const r2 = await save(g, doc('## Next', `1. ${bullet}`))
   expect(r2.text).toContain(`1. ${bullet}`)
@@ -239,13 +231,11 @@ test('check:crash-order: a crash after each step leaves the living save readable
     const r = await save(f, draft).catch(e => String(e))
     crashAt.step = null
     expect(typeof r === 'string' && r.includes(`crash after ${step}`)).toBe(true)
-    // Readable: either the old save or (after the staged write) the full new one.
     expect(f.files[PATH] === before || f.files[PATH]!.includes('- [R3] "three"')).toBe(true)
     const st = itemsOf(rowsOf(f))
     expect(st.get('R3')?.text).toBe('"three"')
     expect(st.get('R1')?.status).toBe('done')
     if (step !== 'ledger') expect(JSON.stringify(f.store)).toContain('[R1] \\"one\\" (done)')
-    // The retry mints nothing new and lands the save.
     const again = await save(f, draft, AT + 1000)
     expect(again.ok).toBe(true)
     expect(itemsOf(rowsOf(f)).size).toBe(3)
@@ -322,17 +312,14 @@ test('check:overlap-asked: an overlap opens one question; the restore shows both
   expect(sent).toContain('- Older [R1] (2026-11-24, person): "No car, we walk and take trams" (2026-11-24)')
   expect(sent).toContain('1. newer wins on this point; 2. older wins; 3. both hold')
   expect(sent).toContain('Recommend one')
-  // A later save that only keeps the ids does not open a second question.
   const again = await save(f, doc('## Rulings', '- [R3]', '- [R1]'), AT + 30_000)
   expect(again.text.split(NL).filter(l => l.includes('[conflict]')).length).toBe(1)
   const done = await save(f, doc('## Open questions', '- [Q1] [conflict] R3 and R1 overlap (answered: newer wins)'), AT + 60_000)
   expect(done.text).toContain('- Q1 answered: newer wins')
-  // Newer wins on the overlapping point; the older holds elsewhere, with its scope.
   expect(done.text).toContain('- R3 wins over R1 on the overlap; R1 holds elsewhere')
   expect(done.text).toContain('- [R1] "No car, we walk and take trams" (2026-11-24) (scope: holds except where [R3] overlaps; [R3] wins there)')
   expect(done.text).not.toContain('(overlaps [R1])')
   expect(restoreText(done.text, rowsOf(f))).not.toContain('Overlap to ask about')
-  // A passed-over question is not asked again.
   const g = fake(v2(rows, 'R3'))
   await save(g, doc('## Rulings', '- [R3] "Hire a car for the Sintra day" (2026-11-24) (overlaps [R1])', '- [R1]'))
   const pass = await save(g, doc('## Open questions', '- [Q1] [conflict] R3 and R1 overlap (passed over)'), AT + 60_000)
@@ -371,9 +358,6 @@ test('the map sorts by Date.parse, newest first, in local time, and names untitl
   expect(map).toContain('| (untitled) |')
 })
 
-// Section-level restore in v2: a draft that drops whole sections. Learned
-// items carry ids and come back from the ledger; Rules is free text the guard
-// takes only from the draft, so a dropped Rules section is not restored.
 test('v2: a draft that drops Learned gets its items back; a dropped Rules section is carried forward', () => {
   const rows = [row('R1', 'Ask before committing.'), row('L1', 'Probes must write results before any UI call.')]
   rows[1] = { ...rows[1]!, kind: 'L' }
@@ -383,10 +367,8 @@ test('v2: a draft that drops Learned gets its items back; a dropped Rules sectio
   expect(g.sections.find(s => s.head === 'Learned')!.lines.join('\n')).toContain('[L1] Probes must write results before any UI call.')
   expect(g.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Mock first, because building without it drifted.'])
   expect(g.log).toContain('Rules carried forward from the previous save')
-  // A draft with its own Rules keeps them, even with fewer lines.
   const own = guard({ draft: `${draft}\n## Rules\n- Merged rule.\n`, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's3', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40, prevRules })
   expect(own.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Merged rule.'])
-  // Short work keeps carried Rules.
   const short = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's4', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 3, prevRules: rulesOf('## Rules\n- Old rule.\n') })
   expect(short.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Old rule.'])
   const none = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's5', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40 })
@@ -423,7 +405,6 @@ test('a save without format: 2 is read as a plain v2 save: no migration, no snap
   expect(/^created: (.+)$/m.exec(r.text)![1]).toBe('2026-11-20T10:00:00+02:00')
   expect(Object.keys(f.files).some(k => /\/history\//.test(k))).toBe(false)
   expect(Object.keys(f.files).some(k => /\.notes\.md$/.test(k))).toBe(false)
-  // Old headings are not aliases any more: nothing in them becomes an id.
   expect(rowsOf(f).length).toBe(0)
   expect(r.text).not.toContain('- [R1]')
 })

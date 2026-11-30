@@ -14,15 +14,10 @@
  * limitations under the License.
  */
 
-// The save protocol as a typed table: a mirror of protocol.yon (canonical for
-// the mechanics). tests/protocol.test.ts compares the two.
-
 export type Kind = 'R' | 'D' | 'L' | 'Q'
 
 export const IDS = { rulings: 'R', dropped: 'D', learned: 'L', questions: 'Q', new_token: '[new]', max_digits: 4 } as const
 
-// An id at the start of a top-level bullet: uppercase kind, no leading zero,
-// at most 4 digits, then one space.
 export const ID_FORM = '^- \\[(R|D|L|Q)([1-9][0-9]{0,3})\\] '
 
 export const LEDGER = {
@@ -36,7 +31,6 @@ export type Status = (typeof STATUSES)[number]
 export const LOCATIONS = ['save', 'stub', 'archive'] as const
 export type Location = (typeof LOCATIONS)[number]
 
-// Mark tokens, English in every language.
 export const MARKS: [string, string][] = [
   ['(done)', 'ruling carried out; status done; to Archive'],
   ['(superseded by [R#])', 'status superseded; to Archive'],
@@ -74,8 +68,6 @@ export const FRONTMATTER = {
   new_top_keys_after_meta: 'format save',
 } as const
 
-// Body sections in the order a v2 save writes them. Facts, Changed since
-// last save and Notes are code-owned.
 export const SECTION_ORDER = ['Facts', 'Intent', 'State', 'Next', 'Rulings', 'Dropped', 'Rules', 'Learned', 'Open questions', 'Where', 'Changed since last save', 'Notes'] as const
 export const ID_SECTIONS: Record<string, Kind> = { Rulings: 'R', Dropped: 'D', Learned: 'L', 'Open questions': 'Q' }
 
@@ -83,7 +75,6 @@ export const SHORT_WORK_MESSAGES = 12
 
 export const READING_LINE = 'Reading: ids are stable; marks decide status; Dropped stays dropped; Archive is history.'
 
-// What the model reads to draft a save (protocol.md section 5).
 export const DRAFT_SPEC = [
   'A fresh agent, or the person, resumes this work from this file alone. Write only what changes what they do next. Write the whole body.',
   '',
@@ -128,8 +119,6 @@ export const DRAFT_SPEC = [
   'Short work (fewer than 12 messages from the person): write Now, Intent, State, Next and Where, plus any section you were given items for.',
 ].join('\n')
 
-// The restore wrapper lines (protocol.md section 10); each conditional line
-// is sent only when its section exists in the save.
 export const RESTORE_LINES = {
   head: 'You are resuming from a savepoint save. Read it as the current truth.',
   ids: '- Ids like [R12] are stable. A marked item\'s status is final until a newer mark changes it.',
@@ -140,7 +129,6 @@ export const RESTORE_LINES = {
   notes: "- Notes are the person's own words. Follow them as written.",
 } as const
 
-// The @CHECK rids of protocol.yon, each covered by a test in tests/format-v2.test.ts.
 export const CHECKS = [
   'check:id-format',
   'check:id-unique',

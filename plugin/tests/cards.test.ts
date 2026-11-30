@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// The Settle conflicts and Export cards, and the thread art.
-
 import { expect, test } from 'claude-code/testing'
 import { ART_W, threadArt, threadGlyph, type ThreadKind } from '../hooks/art'
 import { buildExport, defaultExportPath, exportSummary, hidePrivate, PARTS, startChoice } from '../hooks/export'
@@ -81,8 +79,6 @@ const save = (f: ReturnType<typeof fake>, draft: string, at = AT) => {
   return commitSave(f.$, PATH, draft, f.files[PATH] ?? '', [], { at, saveId: `s${at}`, facts: {}, notes: '' })
 }
 
-// ---------- Settle
-
 test('settle: an open overlap question lists both rulings word for word, newer and older', () => {
   const rows = [
     row('R1', '"Write everything in a formal tone." (2026-11-12)', { date: '2026-11-12' }),
@@ -96,14 +92,12 @@ test('settle: an open overlap question lists both rulings word for word, newer a
   expect(list[0]!.newer?.text).toBe('Use a friendly tone for the welcome email.')
   expect(list[0]!.older?.id).toBe('R1')
   expect(list[0]!.older?.date).toBe('2026-11-12')
-  // An answered question is no longer open.
   expect(openConflicts([...rows, { ...rows[2]!, status: 'answered', location: 'archive', mark: 'answered: older wins' }]).length).toBe(0)
 })
 
 test('settle: the answer lands on the bullet, or under Open questions when the bullet is missing', () => {
   const t = doc('## Open questions', '- [Q1] [conflict] R3 and R1 overlap', '- [Q2] [decide] x')
   expect(markAnswer(t, 'Q1', 'newer wins on this point')).toContain('- [Q1] [conflict] R3 and R1 overlap (answered: newer wins on this point)')
-  // A second answer replaces the first; brackets in the words never close the mark early.
   const twice = markAnswer(markAnswer(t, 'Q1', 'older wins'), 'Q1', 'new wording: one (short) rule')
   expect(twice).toContain('(answered: new wording: one short rule)')
   expect(twice).not.toContain('older wins')
@@ -137,8 +131,6 @@ test('settle: the four choices, the chat question and the prompt-box words', () 
   expect('why' in parseSettleArgs('Q2 whatever')).toBe(true)
 })
 
-// ---------- Export
-
 const SAVE = ['---', 'title: "Trip"', '---', '# Trip to Lisbon in March', '> **Now:** hotel picked, flights still open.', '', '## Facts', '- Folder: C:\\Users\\Sam\\trips', '', '## Intent', '- A week in Lisbon.', '', '## Next', '1. Book the 14 March flight', '2. Ask alex@example.com about the tram pass', '', '## Rulings', '- [R1] "Book the Baixa hotel" (2026-11-24)', '', '## Where', '| Path | What |', '|---|---|', '| D:/trips/plan.md | plan |', '', '## Notes', 'Pack light.', ''].join(NL)
 
 test('export: Facts and Where start off; private paths, names and emails are hidden; nothing outside the save', () => {
@@ -157,13 +149,11 @@ test('export: Facts and Where start off; private paths, names and emails are hid
   expect(b.hidden).toEqual(['facts', 'where'])
   expect(b.privateHidden).toBeGreaterThan(0)
   expect(exportSummary(b, c)).toBe('4 parts, about 1 page. Nothing private included.')
-  // Facts on, hiding on: the path becomes [hidden].
   const on = { ...c, on: { ...c.on, facts: true } }
   const f = buildExport(SAVE, on, ['Sam'])
   expect(f.text).toContain('## Facts')
   expect(f.text).toContain('[hidden]')
   expect(f.text).not.toContain('C:\\Users')
-  // Hiding off: words stay.
   expect(buildExport(SAVE, { ...on, isHiding: false }).text).toContain('C:\\Users\\Sam\\trips')
 })
 
@@ -171,15 +161,12 @@ test('export: hidePrivate counts what it hides; the default file sits beside the
   const h = hidePrivate('see C:/a/b.md and /Users/me/x and me@x.io; Ana said', ['Ana'])
   expect(h.text).toBe('see [hidden] and [hidden] and [hidden]; [hidden name] said')
   expect(h.count).toBe(4)
-  // Folders with spaces and recognised secrets are hidden too.
   const s = hidePrivate('open C:\\Users\\Ana Maria\\My Docs\\plan.md now and /home/ana maria/notes/x.md and \\\\srv\\Team Share\\a.md\nPASSWORD=hunter2xyz')
   expect(s.text).toBe('open [hidden] now and [hidden] and [hidden]\nPASSWORD=[key not kept]')
   expect(s.count).toBe(4)
   expect(defaultExportPath('D:/x/.claude/savepoints/2026-11-24-ab.md')).toBe('D:/x/.claude/savepoints/2026-11-24-ab-share.md')
   expect(PARTS.filter(p => p.isPrivate).map(p => p.id)).toEqual(['facts', 'where'])
 })
-
-// ---------- Scenes
 
 const settleView = (n: number): SettleView => ({
   list: Array.from({ length: n }, (_, i) => ({ qid: `Q${i + 1}`, question: 'R3 and R1 overlap', newer: { id: 'R3', text: 'Use a friendly tone for the welcome email, and keep it short enough to read on a phone.', date: '2026-11-24', by: 'person' }, older: { id: 'R1', text: 'Write everything in a formal tone.', date: '2026-11-12', by: 'person' } })),
@@ -249,8 +236,6 @@ test('the drawer: Share always, Settle only while a conflict waits; still 160 px
   expect(menuScene(data('home', 723, 'dark', { conflicts: 2 }))!.svg()).toContain('>Settle 2')
 })
 
-// ---------- thread art
-
 test('thread art: every kind draws its thread and its tile glyph, in both schemes', () => {
   const kinds: ThreadKind[] = ['welcome', 'language', 'nosaves', 'noconflicts', 'healthy', 'doctor', 'export', 'settle']
   for (const k of kinds) {
@@ -262,7 +247,6 @@ test('thread art: every kind draws its thread and its tile glyph, in both scheme
       expect(svg).toContain(`color-scheme:${scheme}`)
     }
   }
-  // Amber only where a conflict waits; green only for agreement and health.
   expect(threadArt('settle', 'dark', 300, 120)).toContain('#fcd34d')
   expect(threadArt('export', 'dark', 300, 120)).not.toContain('#fcd34d')
   expect(threadArt('healthy', 'dark', 300, 120)).toContain('#74e8a6')

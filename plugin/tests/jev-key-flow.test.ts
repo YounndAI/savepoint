@@ -60,7 +60,6 @@ test('an old ~/.config/jev/.env gets a one-time note and is never read, changed 
   await clock.settle()
   expect(seen.writes.get(PANE_ENV)).toBe(OLD)
   expect(JSON.stringify([seen.toasts, seen.fills, seen.sets, seen.runs])).not.toContain('ts_live_1234567890abcd')
-  // Seen once: a new session does not show it again.
   await $.session.start({ cwd: PANE_ROOT, surface: 'desktop', isInteractive: true } as any)
   await clock.settle()
   expect(seen.toasts.filter(t => t.includes('no longer reads')).length).toBe(1)

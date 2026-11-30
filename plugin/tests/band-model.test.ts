@@ -35,25 +35,20 @@ const AT = Date.UTC(2026, 10, 23, 9, 0)
 
 const clock = (o: any) => ({ lastMainAt: null, ttlMs: null, firstRead: 0, firstWrite: 0, lastSpawnWrite: null, lastGapMs: null, ttlFromEngine: false, ...o })
 
-// A seeded clock is unconfirmed until a real reply or the engine's TTL.
 test('seeded cache clock: cold for saving and keep warm, unknown on the band until 1 h has passed', () => {
   const seeded = clock({ lastMainAt: AT - 20 * M, seededAt: AT - 20 * M })
   expect(isSeededClock(seeded)).toBe(true)
-  // Acting on it: cold, so a save never takes the cache path and keep warm never pings.
   expect(cacheLeft(seeded, AT)).toBe(0)
   expect((cacheLeft(seeded, AT) ?? 0) < SAVE_FORK_MIN_MS).toBe(true)
-  // Showing it: unknown (no TTL invented), so no "cache 40m left".
   expect(cacheShownLeft(seeded, AT)).toBe(null)
   const s = { ctx: 40, cacheLeft: cacheShownLeft(seeded, AT), cacheTtl: null, isWarming: false, edits: 0, uncommitted: 0, savedAt: AT - 6 * M, step: null, stepIndex: null, stepCount: null, isCold: false, heldEdits: null, paused: null, failed: null, restoredAt: null, restoredFile: null, suggest: false, savePoint: 70, at: AT } as Snapshot
   const cv = cacheViewOf(derive(s), s)
   expect(cv.temp).toBe(null)
   expect(cv.fact).toBe(null)
   expect(cv.isForkable).toBe(false)
-  // Past even a 1 h TTL: cold everywhere.
   const old = clock({ lastMainAt: AT - 70 * M, seededAt: AT - 70 * M })
   expect(cacheShownLeft(old, AT)! <= 0).toBe(true)
   expect(cacheViewOf('saved', { ...s, cacheLeft: cacheShownLeft(old, AT) }).temp).toBe('cold')
-  // Confirmed by a real reply (the clock moved) or by the engine's TTL.
   const replied = { ...seeded, lastMainAt: AT - 1 * M }
   expect(isSeededClock(replied)).toBe(false)
   expect(cacheLeft(replied, AT)).toBe(ONE_HOUR - M)
@@ -62,7 +57,6 @@ test('seeded cache clock: cold for saving and keep warm, unknown on the band unt
   expect(cacheShownLeft(told, AT)).toBe(5 * M - 20 * M)
 })
 
-// A hover never changes the band's rows.
 test('a hover tip longer than the resting lines is cut to their rows', () => {
   const s = { ctx: 40, cacheLeft: 41 * M, cacheTtl: 60 * M, isWarming: false, edits: 0, uncommitted: 0, savedAt: AT - 6 * M, step: null, stepIndex: null, stepCount: null, isCold: false, heldEdits: null, paused: null, failed: null, restoredAt: null, restoredFile: null, suggest: false, savePoint: 70, at: AT } as Snapshot
   const state = derive(s)
@@ -116,7 +110,6 @@ test('pickCacheLines: same counts but another line changed keeps the lines witho
   expect(pickCacheLines(without, L('12 edits · effort high · cache 21m left', 'session history line'))[0]!.text).toContain('cache')
   expect(pickCacheLines(without, L('12 edits · cache 21m left · effort…', 'session history line'))).toBe(without)
   expect(pickCacheLines(without, L('12 edits · effort high · cache 21m', 'left · session…'))).toBe(without)
-  // Equal cut counts, but a later line lost more of its text: keep the lines without the fact.
   const cut = L('12 edits', 'session history and more…')
   expect(pickCacheLines(cut, L('12 edits · cache 21m left', 'session history…'))).toBe(cut)
   expect(fadeW('cache 10m left')).toBe(fadeW('cache 9m left'))
@@ -183,15 +176,12 @@ test('hover tips wrap without spaces: a long tip in a language written without t
   expect(b).not.toBe(null)
   expect(a.length).toBeGreaterThan(0)
   expect(tip.startsWith(a)).toBe(true)
-  // English is wrapped between words, as before.
   expect(tipLines('Save now', 'Ready', 120)).toEqual(['Save now', null])
 })
 
 test('the aura fade measures text width, a minute count as two digits', () => {
   expect(fadeW('cache 10m left')).toBe(fadeW('cache 9m left'))
-  // An emoji measures as one wide character, not two UTF-16 units.
   expect(fadeW('😀')).toBe(fadeW('日'))
-  // CJK and Devanagari fade by width: two ideographs are wider than two Latin letters.
   expect(fadeW('日本')).toBeGreaterThan(fadeW('ab'))
   expect(fadeW('कि')).toBeLessThan(fadeW('कक'))
   expect(auraTextPx('保存', '済み', [])).toBeGreaterThan(auraTextPx('Sa', 'ok', []))

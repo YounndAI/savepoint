@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// The Session tab's data, built by code from the session notes: this
-// session's Timeline, then the sessions it came from and continued in,
-// newest first. Read-only.
-
 import { baseName, parentDir } from './core'
 import { reprimeTarget } from './save'
 import { getBank, S } from './shared'
@@ -32,19 +28,16 @@ export type SessionView = { id8: string; title: string; now: string; folder: str
 const MAX_SESSIONS = 12
 let rev = 0
 
-// A field worded when read (a language switch reaches a loaded view).
 function shown<T extends object>(o: T, field: string, words: () => string): T {
   return Object.defineProperty(o, field, { get: words, enumerable: true, configurable: true })
 }
 
-// Pure: a Timeline bullet as a row: its time, plain text and the file it links.
 export function rowOf(line: string, folder: string, session: string, isHere: boolean): SessionRow | null {
   const m = /^-\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s+·\s+(.*)$/.exec(line.trim())
   if (!m) return null
   const when = m[1]!
   const raw = m[2]!
   const target = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/.exec(raw)?.[1] ?? ''
-  // Only a file in this saves folder or its history/ (never "..", a drive or a share).
   const isSafe = target !== '' && !/(^|[\\/])\.\.([\\/]|$)/.test(target) && !/^([A-Za-z]:|[\\/])/.test(target) && !target.includes(':')
   const path = isSafe ? `${folder}/${target}.md` : null
   const text = raw
@@ -57,8 +50,6 @@ export function rowOf(line: string, folder: string, session: string, isHere: boo
   return { when, at: Date.parse(when.replace(' ', 'T')) || 0, text, path, session, isHere }
 }
 
-// Pure: the session ids a note links under one section ("[[session-<id8>]]").
-// Only a plain id becomes a file name: never "..", a slash or a drive.
 export const SESSION_ID = /^[A-Za-z0-9_-]{1,40}$/
 export function isSessionId(id: string) {
   return SESSION_ID.test(id) && id !== '..'
@@ -69,8 +60,6 @@ export function linkedSessions(noteBody: string, section: string) {
     .filter(isSessionId)
 }
 
-// Pure: a hop line of a session note ("Came from" or "Continued in") as an
-// event: who it came from, where it went, how, and when.
 export function hopOf(line: string, sid: string, section: 'Came from' | 'Continued in'): TimeEvent | null {
   const other = /\[\[session-([^\]|]+)/.exec(line)?.[1] ?? ''
   if (!isSessionId(other) || !isSessionId(sid)) return null
@@ -79,7 +68,6 @@ export function hopOf(line: string, sid: string, section: 'Came from' | 'Continu
   const at = Date.parse(m[1]!.replace(' ', 'T')) || 0
   const parts = line.replace(/^\s*[-*]\s+/, '').split(' · ').map(x => x.trim())
   const word = parts.length >= 3 ? parts[parts.length - 2]! : ''
-  // The note stores English words (the file format); the event holds the id.
   const hop = hopId(word) ?? word
   const from = section === 'Came from' ? other : sid
   const to = section === 'Came from' ? sid : other
@@ -92,8 +80,6 @@ export async function loadSessionView($: any): Promise<SessionView | null> {
   if (!savePath || id8 === '') return null
   const folder = parentDir(savePath) ?? ''
   let saveText = String(await $.fs.read(savePath).catch(() => ''))
-  // A chat continued by a hop has no save of its own until its first save:
-  // show the session it continues, so the history is never lost from view.
   let continues: string | null = null
   let shownSave = savePath
   let start = id8
@@ -136,7 +122,6 @@ export async function loadSessionView($: any): Promise<SessionView | null> {
       const r = rowOf(l, noteFolder, sid, sid === start)
       if (!r) continue
       rows.push(r)
-      // Hops come from the Came from and Continued in sections, once each.
       if (/^(came from|continued in)\b/i.test(r.text)) continue
       const sp = snapParts(r.text)
       mine.push({ at: r.at, kind: 'snap', session: sid, reason: sp.reason, text: sp.now, path: r.path })
@@ -170,10 +155,8 @@ export async function loadSessionView($: any): Promise<SessionView | null> {
     })
     queue.push(...linkedSessions(nb, 'Came from'), ...linkedSessions(nb, 'Continued in'))
   }
-  // This chat, continued by a hop and not saved yet: its own row and the hop in.
   if (continues) {
     const began = beganAs(S.hopKind)
-    // Shown words are getters, so a language switch repaints a loaded view.
     infos.push(shown({ id8, start: now, end: now, kind: 'here', began, snaps: 0, isHere: true, lane: 0 } as SessionInfo, 'title', () => t('cmd.session.unsaved')))
     if (!hops.has(`${continues}>${id8}`)) hops.set(`${continues}>${id8}`, { at: now, kind: 'hop', session: id8, reason: '', text: '', path: null, from: continues, to: id8, hop: S.hopKind ?? began })
     const hopKind = S.hopKind
@@ -182,7 +165,6 @@ export async function loadSessionView($: any): Promise<SessionView | null> {
   }
   events.push(...hops.values())
   events.sort((a, b) => b.at - a.at)
-  // Lanes: the newest session takes the first colour, so this one is always the accent.
   orderSessions(infos, 'newest').forEach((s, i) => (s.lane = i))
   const dropped = bulletsOf(body, 'Dropped').map(droppedItemOf).filter((x): x is DroppedItem => x !== null)
   rev += 1
@@ -202,11 +184,9 @@ export async function loadSessionView($: any): Promise<SessionView | null> {
     rev,
     continues,
   }
-  // With no save the title is shown words: a getter, so a switch repaints it.
   return saveText ? view : shown(view, 'title', () => t('cmd.session.noSave'))
 }
 
-// The timeline row for a chat continued here: one whole sentence per hop id.
 export function continuedHereText(kind: string | null | undefined, from: string) {
   const id = hopId(kind)
   if (id === 'clear') return t('cmd.session.continuedHere.clear', { from })
@@ -216,15 +196,12 @@ export function continuedHereText(kind: string | null | undefined, from: string)
   return t('cmd.session.continuedHere.unknown', { from })
 }
 
-// Load the Session tab's data and the band's long-run line together.
 export async function refreshSessionView($: any) {
   const v = await loadSessionView($).catch(() => null)
   S.longRun = v ? longRunLine(v.id8, v.infos, v.events, Date.now()) : null
   return v
 }
 
-// Pure: the dated timeline as a Markdown table, oldest first, built in code
-// from the session note's Timeline and hops (never by the model).
 export function timelineTable(events: readonly TimeEvent[]) {
   const two = (n: number) => String(n).padStart(2, '0')
   const when = (at: number) => {
@@ -238,12 +215,8 @@ export function timelineTable(events: readonly TimeEvent[]) {
   return ['| When | Session | What changed |', '|---|---|---|', ...rows.map(e => `| ${when(e.at)} | ${cell(e.session)} | ${cell(what(e))} |`)].join('\n')
 }
 
-// The prompt behind Review this session (also /savepoint review): code puts
-// the dated timeline in; Claude only judges whether the save matches it.
 export function reviewPrompt(v: { id8: string; savePath: string | null; notePath: string | null; folder: string; events?: readonly TimeEvent[] }) {
   const note = v.notePath ?? `${v.folder}/session-${v.id8}.md`
-  // A continued chat before its first save shows the source session: its
-  // snapshots are under the source id, not this chat's.
   const hid = /session-([A-Za-z0-9_-]+)\.md$/.exec(note)?.[1] ?? v.id8
   return [
     `Review this savepoint session (${v.id8}).`,

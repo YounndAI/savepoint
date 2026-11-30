@@ -18,10 +18,6 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { PANE_ROOT, PANE_SID, paneFresh, panePressIn, paneSvgByAlt, mountPane } from './fixtures/pane-host'
 
-// Through the real dock: after a language switch the Undo banner is in the
-// new language, and the dock's toasts come from the catalog
-//, with one language file in the locales folder.
-
 const RO = JSON.stringify({
   tag: 'ro', endonym: 'Rom\u00e2n\u0103', aliases: ['romanian'], messages: {
     'lang.auto': 'Auto', 'settings.lang.label': 'Limba', 'settings.toast.applied': 'Aplicat \u00b7 {what}',
@@ -73,7 +69,6 @@ test('a language switch shows its Undo banner in the new language, field and val
   const svg = await paneSvgByAlt(pane, 'savepoint settings')
   expect(svg).toContain('Aplicat \u00b7 Limba: Rom\u00e2n\u0103')
   expect(svg).not.toContain('Language: Rom\u00e2n\u0103')
-  // A dock toast in the language shown (it was an English literal in pane.tsx).
   await panePressIn(pane, 'tab:History', clock)
   await panePressIn(pane, 'history:saves', clock)
   await panePressIn(pane, 'project-folder:set', clock)

@@ -14,18 +14,11 @@
  * limitations under the License.
  */
 
-// The Saves and All saves views' data: saves newest by file time (this
-// project) or from the save index (every project), five at a time; the
-// .notes.md and .tail.md sidecars folded into their save; the title read from
-// each save's H1. Read on demand; nothing is deleted (the engine has no delete
-// call).
-
 import { baseName, parentDir } from './core'
 import { reprimeTarget, SAVE_INDEX_KEY, SAVE_INDEX_MAX, TITLE_MAX } from './save'
 import { S } from './shared'
 import { fmTags, splitFrontmatter } from './vault'
 import type { SavesScope } from './views'
-// The list's pure helpers (sort, filter, tag counts, saves per day, paging).
 export { filterSaves, pageList, perDay, savesListView, sortSaves, tagCounts } from './views'
 
 export const PER_PAGE = 5
@@ -35,21 +28,17 @@ export type SavesView = { folder: string; rows: SaveRow[]; count: number; bytes:
 
 const SAVE_NAME = /^\d{4}-\d{2}-\d{2}-[^.]+\.md$/i
 
-// Pure: which list entries are saves (not sidecars), newest first.
 export function pickSaves(entries: readonly any[]) {
   return entries
     .filter(x => x?.kind === 'file' && SAVE_NAME.test(String(x.name)))
     .sort((a, b) => (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0))
 }
 
-// The whole title: the layout wraps or ellipsizes it.
 export function titleOf(text: string, fallback: string) {
   const m = /^#\s+(.+)$/m.exec(text)
   return m?.[1] ? m[1].trim().slice(0, TITLE_MAX) : fallback
 }
 
-// Pure: a save's tags, most important first, from its "Tags:" line.
-// Older saves have none. Markdown marks, backticks and a leading # are dropped.
 export function tagsOf(text: string): string[] {
   const fm = fmTags(splitFrontmatter(text).yaml)
   if (fm.length > 0) return fm.slice(0, 8)
@@ -62,15 +51,12 @@ export function tagsOf(text: string): string[] {
     .slice(0, 8)
 }
 
-// Pure: the page window, clamped.
 export function pageOf(count: number, page: number, per = PER_PAGE) {
   const pages = Math.max(1, Math.ceil(count / per))
   const p = Math.min(Math.max(0, page), pages - 1)
   return { page: p, pages, from: p * per, to: Math.min(count, p * per + per) }
 }
 
-// A save's head (title and tags), read once per file version: the pane's
-// lists filter and sort every save of a scope, not one page.
 const heads = new Map<string, { mtimeMs: number; size: number; title: string; tags: string[] }>()
 const HEADS_MAX = 2_000
 
@@ -84,16 +70,12 @@ async function headOf($: any, path: string, name: string, mtimeMs: number, size:
   return h
 }
 
-// Pure: the session a save belongs to, from its name (<date>-<id8>.md).
 export function sessionOfName(name: string) {
   return /^\d{4}-\d{2}-\d{2}-([^.]+)\.md$/i.exec(name)?.[1] ?? ''
 }
 
 export type ScopeList = { scope: SavesScope; folder: string; rows: SaveRow[]; count: number; bytes: number; isUnreadable: boolean; counts: Partial<Record<SavesScope, number>>; folders: Partial<Record<SavesScope, string>> }
 
-// Pure: which scopes the Saves tab offers, and the folder of each. This
-// session reads the folder in use; Custom is the folder in use when it is
-// neither the project's nor the global one (a session or settings folder).
 export function scopeFolders(inUse: string, project: string | null, global: string | null): Partial<Record<SavesScope, string>> {
   const n = (x: string) => x.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
   const out: Partial<Record<SavesScope, string>> = { session: inUse }
@@ -103,8 +85,6 @@ export function scopeFolders(inUse: string, project: string | null, global: stri
   return out
 }
 
-// Every save of one scope, with heads, plus a count for
-// each scope. `chain` is this session and the sessions linked to it.
 export async function loadScope($: any, scope: SavesScope, chain: readonly string[], project: string | null, global: string | null): Promise<ScopeList> {
   const own = await reprimeTarget($)
   const inUse = (parentDir(own) ?? '.').replace(/[\\/]+$/, '')
@@ -159,17 +139,13 @@ export async function loadSaves($: any, scope: 'project' | 'all' = 'project', pa
   const project = baseName(S.sessionRoot ?? '') || 'outside a project'
   if (scope === 'all') {
     const idx: any = await $.store.get(SAVE_INDEX_KEY).catch(() => null)
-    // The index is stored data: keep well-formed rows only, at most the writer's cap.
     const all: any[] = (Array.isArray(idx) ? idx : []).filter((r: any) => r !== null && typeof r === 'object' && typeof r.path === 'string' && r.path !== '').slice(0, SAVE_INDEX_MAX)
     const w = pageOf(all.length, page, per)
     const bytes = all.reduce((n, r) => n + (Number(r.bytes) || 0), 0)
     const rows: SaveRow[] = all.slice(w.from, w.to).map(r => ({ path: String(r.path), name: baseName(String(r.path)), title: String(r.title ?? baseName(String(r.path))), mtimeMs: Number(r.at) || 0, bytes: Number(r.bytes) || 0, project: String(r.project ?? ''), tags: Array.isArray(r.tags) ? r.tags.map(String).slice(0, 8) : [] }))
     return { folder, rows, count: all.length, bytes, page: w.page, pages: w.pages, scope, at: Date.now() }
   }
-  // A folder that cannot be listed is not an empty one.
-  // A missing folder is normal before the first save; the store says which.
   let isUnreadable = false
-  // A failed existence check is unknown, not "missing".
   const isThere = await $.fs.exists(folder).catch(() => true)
   const entries: any[] = await $.fs.list(folder).catch(() => {
     isUnreadable = isThere

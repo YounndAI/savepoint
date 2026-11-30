@@ -27,7 +27,6 @@ import { pseudoLocale } from './fixtures/l10n-fit'
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 
-// The newest pick in the store's language slots (what every window reads).
 function storedPick(store: Map<string, unknown>) {
   let best: any = null
   for (const [k, v] of store) if (k.startsWith(LANGUAGE_SLOT) && v && typeof v === 'object' && (!best || (v as any).at > best.at)) best = v
@@ -108,10 +107,8 @@ test('a plural without "other" is dropped and English shows, no throw', async ()
 
 test('each plural branch is checked on its own: placeholders and blanks', () => {
   const v = (m: Record<string, unknown>) => validateLocale({ tag: 'ro', endonym: 'x', messages: m }, EN as any).problems.filter(p => p.drop).map(p => p.reason)
-  // {moved} left out of the few branch only.
   expect(v({ 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: 'la {moved} {kept}', few: 'Salvat {kept}', other: 'la {moved} {kept}' } })[0]).toBe('branch "few" leaves out {moved}')
   expect(v({ 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: 'la {moved} un rând', few: '  ', other: 'la {moved} {kept}' } })[0]).toBe('branch "few" is empty')
-  // A branch may leave out the count itself.
   expect(v({ 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: 'Salvat la {moved} · un rând', few: 'la {moved} {kept}', other: 'la {moved} {kept}' } })).toEqual([])
 })
 
@@ -119,16 +116,11 @@ test('"many" is required only where a count can reach it; an exact zero is allow
   const kept = (tag: string, m: Record<string, unknown>) => validateLocale({ tag, endonym: 'x', messages: m }, EN as any).problems.filter(p => !p.drop && p.reason !== 'missing').map(p => `${p.key}: ${p.reason}`)
   expect(pluralCategories('fr')).toContain('many')
   expect(reachableCategories('fr', 99)).toEqual(['one', 'other'])
-  // Capped at 99: no many needed in French, Spanish, Italian, Portuguese.
   for (const tag of ['fr', 'es', 'it', 'pt-BR']) expect(kept(tag, { 'band.fact.changes': { plural: 'n', one: '{n} x', other: '{n} x', over: '{max}+ x' } })).toEqual([])
-  // Uncapped: many (a million and up in French) is optional; other shows.
   expect(kept('fr', { 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: '{moved} {kept}', other: '{moved} {kept}' } })).toEqual([])
   expect(kept('fr', { 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: '{moved} {kept}', many: '{moved} {kept}', other: '{moved} {kept}' } })).toEqual([])
-  // Where small counts choose many (Polish 5), it stays required.
   expect(kept('pl', { 'doctor.fixed.partly.oneMoved': { plural: 'kept', one: '{moved} {kept}', few: '{moved} {kept}', other: '{moved} {kept}' } })).toEqual(['doctor.fixed.partly.oneMoved: missing plural category "many"'])
-  // A capped count that includes a category it never reaches is reported.
   expect(kept('fr', { 'band.fact.changes': { plural: 'n', one: '{n} x', many: '{n} x', other: '{n} x', over: '{max}+ x' } })).toEqual(['band.fact.changes: plural category "many" is never chosen for counts up to 99 in fr'])
-  // zero is never "never chosen".
   expect(kept('pt-BR', { 'band.fact.changes': { plural: 'n', zero: 'Nenhuma alteração', one: '{n} alteração', other: '{n} alterações', over: '{max}+ alterações' } })).toEqual([])
 })
 
@@ -148,7 +140,6 @@ test('Traditional Chinese never reaches Simplified: legacy, extlang and names', 
   await loadLocales(host({ 'zh-Hans.json': ZH }).$)
   for (const s of ['zh-CHT', 'zh-yue', 'zh-yue-HK', 'yue', 'yue-HK', 'zh-cmn-TW', 'cmn-TW', 'zh-cmn-HK', 'zh-nan-TW', 'zh-TW', '中文（臺灣）', '中文(臺灣)', '中文（正體）', '中文(正体)', '中文（澳門）', 'Chinese (Macao)', 'chinois traditionnel', 'chino tradicional', 'traditionelles Chinesisch']) expect([s, resolveLang(s)]).toEqual([s, null])
   for (const s of ['zh', 'zh-CHS', 'zh-cmn-CN', 'cmn', 'zh-CN', '中文', 'chinese', 'chinois']) expect([s, resolveLang(s)]).toEqual([s, 'zh-Hans'])
-  // With a Traditional file, Traditional goes there.
   resetI18nForTest()
   const HANT = file('zh-Hant', '繁體中文', ['traditional chinese'], { 'lang.auto': '自動' })
   await loadLocales(host({ 'zh-Hans.json': ZH, 'zh-Hant.json': HANT }).$)
@@ -164,12 +155,10 @@ test('codes resolve before names; names collide across tags, endonyms and aliase
   expect(resolveLang('fr')).toBe('fr')
   expect(resolveLang('french')).toBe('fr')
   expect(resolveLang('français')).toBe('fr')
-  // Files load in name order: mo.json claims the shared endonym first.
   expect(resolveLang('română')).toBe('mo')
   expect(resolveLang('romanian')).toBe('ro')
   expect(resolveLang('jpn')).toBe(null)
   expect(resolveLang('fra')).toBe('fr')
-  // Name problems count toward the file's MAX_PROBLEMS: past it, only the count grows.
   const total = (n: string) => {
     const f = languageReport().files.find(f => f.name === n)!
     expect(f.problems.length <= MAX_PROBLEMS).toBe(true)
@@ -178,7 +167,6 @@ test('codes resolve before names; names collide across tags, endonyms and aliase
   const withNames = total('ro.json')
   resetI18nForTest()
   await loadLocales(host({ 'fr.json': FR, 'ro.json': file('ro', 'Rumână', ['romanian'], {}) }).$)
-  // Three aliases and the endonym were taken.
   expect(withNames - total('ro.json')).toBe(4)
 })
 
@@ -212,7 +200,6 @@ test('tokens: English is the band formatter exactly; others compact, never 480.0
   const h = host(files)
   await loadLocales(h.$)
   const at = (tag: string, n: number) => setLanguage(h.$, tag).then(() => tokens(n).replace(/[\u00a0\u202f]/g, ' '))
-  // German and Italian have no short thousands in some ICU builds: never the 7-character 480.000.
   for (const tag of ['de', 'it']) {
     const out = await at(tag, 480_000)
     expect(out).not.toBe('480.000')
@@ -235,7 +222,6 @@ test('clock: zero-padded 24-hour where the language uses it', async () => {
   expect(clock(new Date(2026, 10, 25, 0, 5).getTime())).toBe('00:05')
   await setLanguage(h.$, 'ko')
   expect(clock(nine)).toContain('9:05')
-  // Numbers group only outside English.
   await setLanguage(h.$, 'de')
   expect(count(1234)).toBe('1.234')
 })
@@ -306,7 +292,6 @@ test('problems are bounded per file; log lines carry no paths', async () => {
   const f = languageReport().files[0]!
   expect(f.problems.length).toBe(MAX_PROBLEMS)
   expect(f.more).toBeGreaterThan(100)
-  // An unreadable folder: the reason has no path.
   resetI18nForTest()
   const broken = { ...h.$, fs: { list: async () => { throw new Error('fs.list C:/Users/someone/x/hooks/i18n/locales failed: EACCES') }, read: h.$.fs.read } }
   await loadLocales(broken, { log: l => lines.push(l) })
@@ -347,7 +332,6 @@ test('after a module reload the shown language comes back before the files are r
   expect(await primeLanguage(h.$)).toBe(true)
   expect(t('action.saveNow')).toBe('Enregistrer maintenant')
   expect(snapshot().pick).toBe('fr')
-  // Then the real load takes over.
   const s = await loadLocales(h.$)
   expect(s.tag).toBe('fr')
 })
@@ -392,7 +376,6 @@ test('guard: split on rendered text, a kept rendered string, a table keyed by it
   const english = englishTexts(EN as any)
   expect(english.has('Save now')).toBe(true)
   expect(findParsedText(src, english).map(s => s.split(':')[0])).toEqual(['line 1', 'line 3', 'line 4', 'line 5', 'line 6'])
-  // Without the catalog, literals are not looked at.
   expect(findParsedText(src).map(s => s.split(':')[0])).toEqual(['line 1', 'line 3', 'line 4'])
 })
 
@@ -452,7 +435,6 @@ test('guard: a nested template does not blind the rest of the file; JSX attribut
     'line 6: savepoint could not move that save.',
     'line 7: Removed',
   ])
-  // The run-log line (English by rule) and the compared id are not reported.
   expect(findHardcoded(src).some(h => h.startsWith('line 2:'))).toBe(false)
 })
 
@@ -468,8 +450,6 @@ test('language lines have their own run-log ring', () => {
   expect(diag.lang[19]!.line).toBe('line 29')
 })
 
-// ---- fix round 4: guards, input limits, plural scan ----
-
 test('guard: a search for a catalog fragment, a Map or object keyed by shown text (probe8)', () => {
   const english = englishTexts(EN as any)
   expect(english.has('not committed')).toBe(true)
@@ -481,14 +461,12 @@ test('guard: a search for a catalog fragment, a Map or object keyed by shown tex
   expect(hit("const v = O[t('band.word.saved')]")).toBe(true)
   expect(hit("const w = t('band.word.saved')\nconst v = O[w]")).toBe(true)
   expect(hit("const w = t('band.word.saved')\nif (s.includes(w)) go()")).toBe(true)
-  // Shown text drawn in a list is no parse.
   expect(hit("const parts = [t('band.word.saved'), t('sep.facts')]")).toBe(false)
 })
 
 test('price words: "free of charge" words in every language that has them; Traditional Chinese has its own list', () => {
   for (const tag of ['de', 'ro', 'it', 'es', 'pt-BR']) expect([tag, bannedHits(tag, { a: 'Gratis' }).map(h => h.key)]).toEqual([tag, ['a']])
   expect(bannedHits('pt-BR', { a: 'Grátis' }).map(h => h.key)).toEqual(['a'])
-  // English bans "free of charge", not "free" ("free up room" is not a price).
   expect(PRICE_WORDS.en!.includes('free')).toBe(false)
   expect(bannedHits('en', { a: 'Free of charge', b: 'Free up room' }).map(h => h.key)).toEqual(['a'])
   for (const tag of ['zh-Hant', 'zh-TW', 'zh-Hant-HK', 'zh-HK']) expect([tag, priceWordsFor(tag)]).toEqual([tag, PRICE_WORDS['zh-Hant']!])
@@ -510,7 +488,6 @@ test('input limits: line breaks, tabs, line and paragraph separators, bidi contr
   expect(v({ messages: { 'action.saveNow': 'y'.repeat(MAX_TEXT) } }).file!.messages['action.saveNow']).toBe('y'.repeat(MAX_TEXT))
   expect(v({ endonym: 'F'.repeat(MAX_NAME + 1) }).file).toBe(null)
   expect(v({ aliases: ['f'.repeat(MAX_NAME + 1), 'french'] }).file!.aliases).toEqual(['french'])
-  // A plural branch too.
   expect(v({ messages: { 'band.fact.changes': { plural: 'n', one: `{n} x${String.fromCharCode(0x202e)}`, many: '{n} x', other: '{n} x', over: '{max}+ x' } } }).file!.messages['band.fact.changes']).toBe(undefined)
 })
 
@@ -524,14 +501,10 @@ test('plural scan: 0..199 chooses every category 0..9999 does, for the launch la
 })
 
 test('the kept catalog cap is sized from the real catalog: Devanagari-length text keeps across a reload', () => {
-  // qps-Deva stands in for long Devanagari text (a fifth more in filler).
   const deva = pseudoLocale('qps-Deva')
   const bytes = utf8Bytes(JSON.stringify(deva.messages))
   const keys = Object.keys(EN).length
-  // Today's catalog with twice the room, and 1,700 keys (the projection
-  // with every slice) at today's bytes a key with half again in headroom.
   expect(bytes * 2).toBeLessThanOrEqual(MAX_KEPT_BYTES)
   expect(Math.ceil((bytes / keys) * 1700 * 1.5)).toBeLessThanOrEqual(MAX_KEPT_BYTES)
-  // Never above the largest file the loader reads (1 MiB).
   expect(MAX_KEPT_BYTES).toBeLessThanOrEqual(1024 * 1024)
 })

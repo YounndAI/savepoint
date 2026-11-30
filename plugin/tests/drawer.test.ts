@@ -52,7 +52,6 @@ test('height target: the open band is 224 px at maxRows 12 (target 227); compact
   expect(full).toBe(224)
   expect(full).toBeLessThanOrEqual(227)
   expect(pickCompact(12, 40, sceneRows(DRAWER_H) * 20)).toEqual({ isCompact: false, totalPx: 224, capPx: 244 })
-  // maxRows 10: cap 204 px; the full drawer would be 224, the compact one is 204.
   expect(pickCompact(10, 40, sceneRows(DRAWER_H) * 20).isCompact).toBe(true)
   expect(BAND_CHROME_PX + 40 + sceneRows(DRAWER_H_COMPACT) * 20).toBeLessThanOrEqual(10 * 20 + BAND_CHROME_PX - 20)
   expect(pickCompact(null, 40, 999).isCompact).toBe(false)
@@ -83,8 +82,6 @@ test('drawer cards carry the card opacity tokens in both themes; nothing else do
   expect(palette('dark').cardEA).toBe(0.75)
   expect(palette('light').cardA).toBe(0.9)
   expect(palette('light').cardEA).toBe(0.8)
-  // wide: actions card, Settings, Automatic saving, Saves; narrow: three
-  // outline action tiles, Saves, Settings, Automatic saving.
   for (const [width, cards] of [[723, 4], [420, 6]] as const) for (const scheme of ['dark', 'light'] as const) {
     const p = palette(scheme)
     const glass = ` fill-opacity="${p.cardA}" stroke-opacity="${p.cardEA}"`
@@ -97,7 +94,6 @@ test('drawer cards carry the card opacity tokens in both themes; nothing else do
       expect(t).toContain(glass)
       expect(t.includes(`fill="${p.pan}"`) || t.includes(`fill="${p.ctl}"`)).toBe(true)
     }
-    // Text, icons, the toggle and the filled Save now button stay opaque.
     for (const t of all) {
       if (/^<(text|path|circle|tspan)\b/.test(t)) expect(t).not.toContain(`stroke-opacity="${p.cardEA}"`)
       if (t.includes(`fill="${p.accF}"`)) expect(t).not.toContain('fill-opacity')

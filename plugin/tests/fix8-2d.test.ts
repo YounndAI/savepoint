@@ -28,8 +28,6 @@ import { jevFailureText } from '../hooks/effort'
 import { cutName } from '../hooks/hop'
 import { EN } from '../hooks/i18n/en'
 
-// Fix round 8 on slice 2d: one regression test per fix.
-
 const ROOT = 'C:/plug/savepoint'
 const DIR = `${ROOT}/${LOCALES_DIR}`
 
@@ -124,7 +122,6 @@ test('3. the settle tool answers Claude in English while the person sees their l
   expect(r).toMatchObject({ isRecorded: false, text: '\u00cencepe cu o alegere.', code: 'badStart' })
   expect(SETTLE_TOOL_DENY[r.code!]).toBe(EN['msg.settle.badStart'])
   resetI18nForTest()
-  // Each model-facing failure equals the English the person would read.
   expect(SETTLE_TOOL_DENY.usage).toBe(t('msg.settle.usage'))
   expect(SETTLE_TOOL_DENY.needWords).toBe(t('msg.settle.needWords'))
   expect(SETTLE_TOOL_DENY.noSave).toBe(t('native.settle.noSave'))
@@ -142,7 +139,6 @@ test('4. tabs with two identical translated labels stay apart: by id', () => {
   expect(f.posted.length).toBe(1)
   expect(activeIndex(props)).toBe(0)
   expect(activeIndex({ ...props, active: 'look' })).toBe(1)
-  // A label passed as active never matches when ids exist.
   expect(activeIndex({ ...props, active: 'Same' })).toBe(-1)
   expect(JSON.stringify(tree)).toContain('t-saving')
   expect(JSON.stringify(tree)).toContain('t-look')

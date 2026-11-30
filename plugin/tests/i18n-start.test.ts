@@ -18,8 +18,6 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { PANE_ROOT, PANE_SID } from './fixtures/pane-host'
 
-// session.start never waits on the language files for more than the
-// 1.5 s race: a locales listing that never answers leaves it to go on.
 const IN_LOCALES = /hooks[\/]i18n[\/]locales$/
 
 function engine(on: any) {

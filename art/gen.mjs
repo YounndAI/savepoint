@@ -14,21 +14,12 @@
  * limitations under the License.
  */
 
-// savepoint aura round 6: every state's effect fills the band top to bottom.
-// Layout A: 360 x 30 viewBox (12:1), right-anchored,
-// left fade kept. Drawn 768 x 64 on desktop (band measured 64 px).
-// Rules: every animation is a class rule (desktop drops inline styles);
-// an entrance (class -e, staggered) then infinite loops; the still variant
-// drops the entrance and pauses each loop at a mid-cycle frame. Light theme
-// uses deeper inks of the same hue (docs/tokens.md), never just dimmer.
-// usage: node art/gen.mjs plugin/art/final [state ...]
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const out = process.argv[2]
 const only = process.argv.slice(3)
 mkdirSync(out, { recursive: true })
 
-// ------------------------------------------------------------------ helpers
 function rng(seed) {
   let a = seed >>> 0
   return () => {
@@ -44,15 +35,12 @@ const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const hex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')
 const mix = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t))
 
-// Hues from docs/tokens.md.
 const HUE = {
   unsaved: '#cfc4b4', 'save-due': '#a7c98f', saving: '#c3b8ff', checking: '#b9c4ff', compacting: '#9fd0d6',
   'handing-off': '#d3b3ff', held: '#a7c98f', paused: '#a9adb8', restored: '#9fe0b8', 'suggest-fresh': '#b3a6ff',
   warming: '#f08a3c', cooling: '#a9c3d6', asleep: '#7cc4ff', failed: '#e89a92', saved: '#e6e8ee',
 }
 
-// main: the effect; hi: bright detail; top: brightest point; deep: body ink;
-// k: opacity scale for washes and glows.
 function pal(hue, scheme) {
   return scheme === 'dark'
     ? { main: hue, hi: mix(hue, '#ffffff', 0.45), top: mix(hue, '#ffffff', 0.82), deep: mix(hue, '#000000', 0.45), k: 1, dark: true }
@@ -86,7 +74,6 @@ function art(P, build, p, still, seed) {
 const L = (P, i, inner) => `<g class="${P}-e ${P}-d${i}">${inner}</g>`
 const EASE = 'cubic-bezier(.45,0,.55,1)'
 
-// A full-height wash, `from` the edge it is strongest at.
 function wash(c, id, color, a, b, from = 'bottom') {
   const [y1, y2] = from === 'bottom' ? [1, 0] : from === 'top' ? [0, 1] : [0, 1]
   if (from === 'edges') {
@@ -97,18 +84,15 @@ function wash(c, id, color, a, b, from = 'bottom') {
   return `<rect class="${c.P}-${id}" width="360" height="30" fill="url(#${c.P}-${id})"/>`
 }
 
-// Breathing opacity on a class.
 function breathe(c, cls, dur, lo = 0.7, hi = 1, delay = 0) {
   c.add(`@keyframes ${c.P}-br${cls}{0%,100%{opacity:${lo}}50%{opacity:${hi}}}.${c.P}-${cls}{animation:${c.P}-br${cls} ${dur}s ${EASE} ${delay}s infinite}`)
 }
 
-// A soft radial glow, taller than the band so it reaches both edges.
 function glow(c, id, cx, cy, rx, ry, color, a) {
   c.def(`<radialGradient id="${c.P}-${id}"><stop offset="0" stop-color="${color}" stop-opacity="${f(a * c.p.k)}"/><stop offset=".55" stop-color="${color}" stop-opacity="${f(a * 0.35 * c.p.k)}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`)
   return `<ellipse class="${c.P}-${id}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#${c.P}-${id})"/>`
 }
 
-// A wave body rising from the bottom edge; slides by whole periods.
 function wave(y, amp, per, from = 0, to = 460) {
   let d = `M${from} 31 L${from} ${y}`
   for (let x = from; x < to; x += per) d += ` q${per / 4} ${-amp} ${per / 2} 0 t${per / 2} 0`
@@ -121,8 +105,6 @@ function body(c, id, y, amp, fill, dur, dir, op, bob) {
   return `<g class="${P}-${id}b"><path class="${P}-${id}s" d="${wave(y, amp, 40)}" fill="${fill}" opacity="${op}"/></g>`
 }
 
-// n particles, each its own keyframes: moves by (dx, dy), fades in and out,
-// scales s0 -> s1. `shape(x, y, size, cls)` draws one.
 function drift(c, id, n, o) {
   const { P, add, R } = c
   let s = ''
@@ -150,11 +132,8 @@ const star4 = color => (x, y, s, cls) => `<path class="${cls}" fill="${color}" d
 const plus = color => (x, y, s, cls) => `<path class="${cls}" d="M${x} ${f(y - s)}V${f(y + s)}M${f(x - s)} ${y}H${f(x + s)}" stroke="${color}" stroke-width="${f(s * 0.42)}" stroke-linecap="round"/>`
 const flake = color => (x, y, s, cls) => `<path class="${cls}" d="M${x} ${f(y - s)}V${f(y + s)}M${f(x - s * 0.87)} ${f(y - s / 2)}L${f(x + s * 0.87)} ${f(y + s / 2)}M${f(x - s * 0.87)} ${f(y + s / 2)}L${f(x + s * 0.87)} ${f(y - s / 2)}" stroke="${color}" stroke-width="${f(Math.max(0.2, s * 0.2))}" stroke-linecap="round"/>`
 
-// ------------------------------------------------------------------ states
 const S = {}
 
-// Embers (picked 2026-11-21, over the brighter lava): a low dark glow along
-// the bottom edge, embers rising slowly through the height.
 S.warming = c => {
   const { P, def, p } = c
   const D = p.dark
@@ -166,7 +145,6 @@ S.warming = c => {
   return s
 }
 
-// Mana channel (approved pilot).
 S.saving = c => {
   const { P, add, def, p, r, R } = c
   const D = p.dark
@@ -206,7 +184,6 @@ S.saving = c => {
   return s
 }
 
-// Dream drift plus frost (approved pilot).
 S.asleep = c => {
   const { P, add, def, p, r, R } = c
   const D = p.dark
@@ -253,8 +230,6 @@ S.asleep = c => {
   return s
 }
 
-// Settling dust (picked 2026-11-21): specks fall slowly and gather in a
-// faint layer along the bottom edge, unsaved work piling up.
 S.unsaved = c => {
   const { P, def, p } = c
   def(`<linearGradient id="${P}-sed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}" stop-opacity=".35"/><stop offset="1" stop-color="${p.main}" stop-opacity=".55"/></linearGradient>`)
@@ -266,8 +241,6 @@ S.unsaved = c => {
   return s
 }
 
-// Bog rising: a murky green body swells from the bottom, slow bubbles climb
-// to the top edge, the glow breathes (attention, but calm).
 S['save-due'] = c => {
   const { P, def, p } = c
   def(`<linearGradient id="${P}-bog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}" stop-opacity=".6"/><stop offset="1" stop-color="${p.deep}" stop-opacity=".9"/></linearGradient>`)
@@ -280,8 +253,6 @@ S['save-due'] = c => {
   return s
 }
 
-// Lens pass: a lens sweeps right to left across the full height, the scan
-// lines it crosses light up, glints twinkle behind it.
 S.checking = c => {
   const { P, add, def, p } = c
   def(`<linearGradient id="${P}-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${p.hi}" stop-opacity="0"/><stop offset=".5" stop-color="${p.hi}" stop-opacity="${f(0.7 * p.k)}"/><stop offset="1" stop-color="${p.hi}" stop-opacity="0"/></linearGradient>`)
@@ -296,8 +267,6 @@ S.checking = c => {
   return s
 }
 
-// Squeeze: chevrons from the top and bottom edges press toward the middle,
-// particles are pulled into one line.
 S.compacting = c => {
   const { P, add, p, R } = c
   breathe(c, 'kw', 3, 0.7, 1)
@@ -328,8 +297,6 @@ S.compacting = c => {
   return s
 }
 
-// Buff carried out: streaks at every height flow right past a soft bar and
-// leave the band.
 S['handing-off'] = c => {
   const { P, p } = c
   breathe(c, 'hw', 3.2, 0.7, 1)
@@ -341,8 +308,6 @@ S['handing-off'] = c => {
   return s
 }
 
-// The bog holds its breath: the body and its bubbles are frozen mid-rise,
-// only a slow breath of light moves (no mark on the bog).
 S.held = c => {
   const { P, def, p, R } = c
   def(`<linearGradient id="${P}-bog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}" stop-opacity=".6"/><stop offset="1" stop-color="${p.deep}" stop-opacity=".9"/></linearGradient>`)
@@ -356,7 +321,6 @@ S.held = c => {
   return s
 }
 
-// Paused: a desaturated haze, two fog banks crossing slowly, motes hanging.
 S.paused = c => {
   const { P, def, p } = c
   def(`<radialGradient id="${P}-fog"><stop offset="0" stop-color="${p.main}" stop-opacity="1"/><stop offset="1" stop-color="${p.main}" stop-opacity="0"/></radialGradient>`)
@@ -367,7 +331,6 @@ S.paused = c => {
   return s
 }
 
-// Rain of arrows, big and small, falling the full height into a tray glow.
 S.restored = c => {
   const { P, p } = c
   breathe(c, 'tray', 1.8, 0.45, 1)
@@ -378,7 +341,6 @@ S.restored = c => {
   return s
 }
 
-// Buff: sparkles rise through the full height around a breathing column.
 S['suggest-fresh'] = c => {
   const { P, p } = c
   breathe(c, 'col', 3.4, 0.6, 1)
@@ -388,8 +350,6 @@ S['suggest-fresh'] = c => {
   return s
 }
 
-// Drain with snowflakes: a cold body sinks and refills slowly, snowflakes
-// fall through the whole height turning.
 S.cooling = c => {
   const { P, add, def, p } = c
   def(`<linearGradient id="${P}-cold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.hi}" stop-opacity=".55"/><stop offset="1" stop-color="${p.deep}" stop-opacity=".85"/></linearGradient>`)
@@ -402,8 +362,6 @@ S.cooling = c => {
   return s
 }
 
-// Stun, staggered: dizzy stars orbit through the full height, jolts flash
-// at random, a red haze pulses.
 S.failed = c => {
   const { P, add, p, R } = c
   breathe(c, 'fw', 1.6, 0.6, 1)
@@ -435,8 +393,6 @@ S.failed = c => {
   return s
 }
 
-// Heal sparkle with anticipation: crosses gather, swell, then rise and fade
-// through the full height; a soft glow breathes.
 S.saved = c => {
   const { P, p } = c
   breathe(c, 'hg', 4.4, 0.55, 1)
@@ -446,7 +402,6 @@ S.saved = c => {
   return s
 }
 
-// ------------------------------------------------------------------ write
 let seed = 101
 for (const [k, build] of Object.entries(S)) {
   seed += 17
@@ -462,15 +417,6 @@ for (const [k, build] of Object.entries(S)) {
   }
 }
 
-// ------------------------------------------------------------------ working (Shimmer C)
-// Shimmer: one art for every Working case, a long random-feeling loop: a
-// faint 33 x 7 dot matrix on the right, a fine shimmer over about 35% of the
-// dots and 9 rare bright sparks with a halo. No task count, no finished look.
-// Loops: twinkle 7.3, 11.9, 17.1, 23.7 s; sparks 13.1, 19.7, 29.3, 37.1,
-// 43.7 s; wash 13.7 s; glow drift 29.3 s. No period is a whole multiple of
-// another, so the combined cycle runs for minutes. Per-dot phases come from a
-// fixed seed and are quantised to 8 phase classes per period (no inline style).
-// usage: node art/gen.mjs plugin/art/final working
 const WPAL = {
   dark: { wash: '#5563ee', glow: '#7d86f5', dot: '#a2a9f6', hi: '#e4e6ff', base: 0.16, washA: 0.24, washB: 0.04, glowA: 0.3 },
   light: { wash: '#4352e0', glow: '#4352e0', dot: '#3743b8', hi: '#2a338b', base: 0.14, washA: 0.2, washB: 0.03, glowA: 0.26 },
@@ -486,7 +432,6 @@ function shimmer(c, w) {
   const { P, add, def } = c
   let sd = 303
   const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647
-  // A class per period and phase: `${P}-${id}${i}q${q}`.
   const phased = (id, kf, durs) => durs.forEach((d, i) => {
     for (let q = 0; q < PH; q++) add(`.${P}-${id}${i}q${q}{animation:${P}-${kf} ${d}s ${EASE} ${f(-d * q / PH)}s infinite}`)
   })
@@ -520,7 +465,6 @@ if (only.length === 0 || only.includes('working')) {
     for (const still of [false, true]) {
       const name = `working${still ? '-still' : ''}-${scheme}`
       let svg = art(name, c => shimmer(c, WPAL[scheme]), pal('#5563ee', scheme), still, 701)
-      // Short, partial entrance: the grid is on screen from the first frame.
       svg = svg.replace('0%{opacity:0;transform:translateY(2px)}', '0%{opacity:.5;transform:translateY(0)}').replace(' .7s cubic-bezier', ' .3s cubic-bezier')
       if (/\sstyle="/.test(svg)) throw new Error(`${name}: inline style`)
       svg = svg.replace(/}}/g, '} }').replace(/{{/g, '{ {')

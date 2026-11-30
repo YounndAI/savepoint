@@ -16,10 +16,6 @@
 
 import { REFRESH_STEPS, type RefreshStep, SAVE_FORK_MIN_MS, TAIL_N } from './state'
 import { redactKeys } from './transcript'
-// Refresh session: save, double-check, keep the last 10 messages word for
-// word, compact, re-prime (the save file and the 10 messages ride the next
-// prompt). One at a time; needs a warm cache because steps 1-2 fork it.
-
 
 import { commitSave, saveContext, saveWriteRefusal, splitFrontmatter, updateSessionNote } from './vault'
 import { BANK_MARK, cacheLeft, cleanText, fileBody, winPath } from './core'
@@ -33,17 +29,12 @@ import { t } from './i18n/index'
 export { TAIL_N }
 const TAIL_MSG_MAX = 8_000
 
-// The running step, by id (state.ts REFRESH_STEPS): the band reads its place
-// and count from there.
 async function setRefresh($: any, step: Exclude<RefreshStep, 'done'> | null) {
   S.refreshStep = step
   await stateChanged($)
 }
-// Step i of n, for the toasts.
 const stepOf = (step: RefreshStep) => ({ i: REFRESH_STEPS.indexOf(step) + 1, n: REFRESH_STEPS.length })
 
-// The second pass of a refresh: same save id and time as the first, so the
-// guard reuses the ids it minted there and mints nothing twice.
 export async function doubleCheckReprime($: any, path: string, at: number) {
   const prevFile = String(await $.fs.read(path).catch(() => ''))
   const text = cleanText(splitFrontmatter(prevFile).body)
@@ -63,9 +54,7 @@ export async function doubleCheckReprime($: any, path: string, at: number) {
   const body = fileBody(r)
   noteFork({ ok: body.length > 200, read: Number(r?.usage?.cache_read_input_tokens ?? 0), write: Number(r?.usage?.cache_creation_input_tokens ?? 0), note: `refresh-check ${body.length} chars` })
   if (body.length < 200) return false
-  // The checked text passes the same guard as every save.
   const done0 = await commitSave($, path, body, prevFile, [], { at, saveId: `s${at}` }).catch(() => null)
-  // A write that failed is a failure, not "no change".
   if (!done0 || !done0.ok) return 'failed' as const
   await updateSessionNote($, path).catch(() => undefined)
   const done = Date.now()
@@ -80,12 +69,10 @@ export async function saveTail($: any, path: string) {
   if (last.length === 0) return null
   const parts = last.map((m: any, i: number) => {
     const text = redactKeys(String(m.text))
-    // The person's words stay whole; only long replies are cut, and say so.
     const body = m.role === 'assistant' && text.length > TAIL_MSG_MAX ? `${text.slice(0, TAIL_MSG_MAX)}\n[... ${text.length - TAIL_MSG_MAX} more characters not kept]` : text
     return `### ${i + 1}. ${m.role === 'user' ? 'You' : 'Assistant'}\n\n${body}`
   })
   const tail = path.replace(/\.md$/i, '.tail.md')
-  // The save's own folder guard, and the file itself: never through a link.
   const refusal = (await saveWriteRefusal($, path)) ?? ((await $.fs.stat(tail).catch(() => null))?.isLink ? `${tail} is a link` : null)
   if (refusal !== null) throw new Error(`${refusal}; last messages not written`)
   await $.fs.write(tail, `# Last ${last.length} messages before the refresh (yours word for word; replies over ${TAIL_MSG_MAX} characters cut and marked)\n\n${parts.join('\n\n')}\n`)
@@ -116,7 +103,6 @@ export async function refreshSession($: any) {
     await setBank($, b => ({ ...b, bankPendingAt: at }))
     const saved = await forkBank($, path, at, true).catch(() => false as const)
     S.isForking = false
-    // Only a written save goes on: a refusal already showed Save failed.
     if (saved === 'refused') return
     if (saved !== true) {
       await setBank($, b => ({ ...b, bankPendingAt: null }))
@@ -156,7 +142,6 @@ export async function refreshSession($: any) {
     )
     if (r?.via === 'slash') {
       $.ui.toast(t('refresh.toast.compactingSlash', stepOf('compacting')))
-      // The desktop compacts through the /compact slash command (see compactOrSlash).
       return
     }
     if (r && r.skip !== undefined) {

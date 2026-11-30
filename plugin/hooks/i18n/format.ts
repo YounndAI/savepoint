@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Plain number shapes with no language state, so state.ts can use them
-// without importing the language module (and the two never import each other).
-
-// Short token count for the band: 950, 12k, 345k, 1.2M.
 export function shortTokens(n: number) {
   if (n < 1000) return String(Math.round(n))
   if (n < 999_500) return `${Math.round(n / 1000)}k`

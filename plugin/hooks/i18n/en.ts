@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// The English catalog: the reference every language file is checked against,
-// compiled into the mod. Keys go by surface and meaning, never by text. Each
-// surface keeps its strings in its own file under en/; a key lives in one
-// file only (a test checks no two files share a key).
-
 import { BAND } from './en/band'
 import { COMMANDS } from './en/commands'
 import { DRAWER } from './en/drawer'
@@ -37,9 +32,5 @@ export const EN = { ...BAND, ...SETTINGS, ...ONBOARD, ...DRAWER, ...COMMANDS, ..
 
 export type Key = keyof typeof EN
 
-// English keys added after the last native writer round. A language file
-// without one is still complete: the key shows in English until the native
-// panel translates it. scripts/i18n-check.mjs notes them, and --release
-// fails until every launch language has them. Empty the list as they land.
 export const PENDING_KEYS: ReadonlySet<Key> = new Set<Key>([
 ])

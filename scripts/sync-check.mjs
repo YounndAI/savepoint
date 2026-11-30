@@ -15,9 +15,6 @@
  * limitations under the License.
  */
 
-// Runs the plugin tests, then compares the shipped files with an installed
-// copy by hash. --sync copies files that differ or are missing; it never
-// deletes, and lists extra files for a person to remove.
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -35,7 +32,6 @@ const HELP = `Usage: node scripts/sync-check.mjs [--to <dir>] [--sync] [--no-tes
 
 Exit 0 when tests pass and the copies match (or were synced), 1 otherwise.`
 
-// Paths inside plugin/, the folder the marketplace installs.
 export const SHIPPED = ['.claude-plugin/plugin.json', '.claude-plugin/icon.png', 'art', 'assets', 'hooks', 'types', 'README.md', 'LICENSE', 'NOTICE']
 
 const args = process.argv.slice(2)
@@ -45,7 +41,6 @@ if (args.includes('--help') || args.includes('-h')) {
 }
 const at = args.indexOf('--to')
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-// The marketplace installs into a folder named after the plugin version.
 const version = JSON.parse(readFileSync(join(repo, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')).version
 const installed = join(homedir(), '.claude', 'plugins', 'cache', 'savepoint', 'savepoint', version)
 const target = resolve(at >= 0 && args[at + 1] ? args[at + 1].replace(/^~(?=$|[\\/])/, homedir()) : installed)

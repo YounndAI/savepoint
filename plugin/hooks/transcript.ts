@@ -14,12 +14,8 @@
  * limitations under the License.
  */
 
-// The conversation as plain text for a model that did not see it: the
-// person's messages whole, Claude's replies capped, newest kept first when
-// the whole does not fit. Pure, so the tests read it without an engine.
-
 export const ASSISTANT_MAX = 4_000
-export const TRANSCRIPT_MAX = 240_000 // about 60k tokens
+export const TRANSCRIPT_MAX = 240_000
 
 type Msg = { role?: string; text?: unknown; toolUses?: readonly { name?: unknown }[] }
 
@@ -27,10 +23,6 @@ function cut(t: string, max: number) {
   return t.length > max ? `${t.slice(0, max)}\n[... ${t.length - max} more characters not kept]` : t
 }
 
-// Best effort: secrets in chat text are replaced before any model prompt,
-// restore or last-messages file. Covers a key typed after /savepoint jev-key,
-// NAME_KEY / TOKEN / SECRET / PASSWORD = value lines, sk- style keys and
-// Bearer tokens.
 const HIDDEN = '[key not kept]'
 export function redactKeys(t: string) {
   return t
@@ -50,8 +42,6 @@ export function messageBlock(m: Msg, assistantMax = ASSISTANT_MAX) {
   return `## Claude\n\n${[text === '' ? '' : cut(text, assistantMax), toolLine].filter(Boolean).join('\n')}`
 }
 
-// Newest first until the budget is spent; the person's messages are never cut,
-// and an older one that no longer fits ends the walk (no gaps in the middle).
 export function transcriptText(msgs: readonly Msg[], max = TRANSCRIPT_MAX, assistantMax = ASSISTANT_MAX) {
   const out: string[] = []
   let used = 0
@@ -71,16 +61,10 @@ export function transcriptText(msgs: readonly Msg[], max = TRANSCRIPT_MAX, assis
   return out.join('\n\n')
 }
 
-// The last n messages with text, whole, for handing back after a compaction.
 export function lastWithText<T extends Msg>(msgs: readonly T[], n: number): T[] {
   return msgs.filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim() !== '').slice(-n)
 }
 
-// When the cache clock has no last reply at session start (a resumed or old
-// chat), the transcript's last main-thread assistant row gives its time, so a
-// stale chat shows cold.
-// Pure over the file's text (or its tail: a cut first line is skipped).
-// Never invents a time: no such row, or no readable timestamp, is null.
 export function lastAssistantAt(jsonl: string): number | null {
   const lines = jsonl.split('\n')
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -100,7 +84,5 @@ export function lastAssistantAt(jsonl: string): number | null {
   return null
 }
 
-// How much of the transcript's end is read for that row.
 export const TRANSCRIPT_TAIL = 512 * 1024
-// On a miss (one huge record after the last reply), one wider read, bounded.
 export const TRANSCRIPT_TAIL_WIDE = 4 * 1024 * 1024

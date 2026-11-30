@@ -23,20 +23,12 @@ import { flashKind } from '../hooks/model'
 import { S } from '../hooks/shared'
 import { PANE_ROOT, PANE_SID, paneFresh, panePressIn, mountPane } from './fixtures/pane-host'
 
-// A language press answers at once; the switch lands later, after the
-// press's hook has returned. On the desktop a redraw through that hook's $
-// paints nothing, so the landing also asks the 1 s session clock to redraw.
-// Two quick presses each keep their own Switching flash and Undo.
-
 const FILES: Record<string, string> = {
   'ro.json': JSON.stringify({ tag: 'ro', endonym: 'Rom\u00e2n\u0103', aliases: ['romanian'], messages: { 'lang.auto': 'Auto' } }),
   'fr.json': JSON.stringify({ tag: 'fr', endonym: 'Fran\u00e7ais', aliases: ['french'], messages: { 'lang.auto': 'Auto' } }),
 }
 const IN_LOCALES = /hooks[\\/]i18n[\\/]locales$/
 
-// The pane host's engine with two language files, a store whose writes of
-// the language slots wait until the test lets them land, and a count of the
-// band's redraws (writes of the tick value).
 function engine(on: any, seen: any) {
   const clock = mock.clock(on, { now: Date.UTC(2026, 10, 24, 9, 0) })
   const kept = new Map<string, unknown>()
@@ -81,7 +73,6 @@ function engine(on: any, seen: any) {
   return clock
 }
 
-// The selected cell is the one drawn bold.
 const chosen = (svg: string) => [...svg.matchAll(/font-size="12" font-weight="600" fill="[^"]+" text-anchor="start">([^<]+)</g)].map(m => m[1])
 const page = async (pane: any) => String((await pane.findAll({ type: 'Svg' })).find((x: any) => x?.props?.alt === 'savepoint settings')?.props?.source ?? '')
 
@@ -96,8 +87,6 @@ test('a switch that lands after its press returned is redrawn on the next 1 s be
   await panePressIn(pane, 'tab:Look', clock)
   seen.isHolding = true
   await panePressIn(pane, 'set:language:ro', clock)
-  // The press has returned; the write still waits while the press's own
-  // redraws (its pressed look) settle and the clock goes quiet.
   expect(seen.held.length).toBe(1)
   expect(chosen(await page(pane))).toContain('Auto')
   await clock.advance(2_000)
@@ -109,20 +98,15 @@ test('a switch that lands after its press returned is redrawn on the next 1 s be
   seen.held.shift()()
   await clock.settle()
   expect(chosen(await page(pane))).toContain('Rom\u00e2n\u0103')
-  // The landing's own redraw went through the press's $; the session clock
-  // redraws once more on its next beat, though the model has not moved since.
   const landed = seen.ticks
   await clock.advance(1_000)
   await clock.settle()
   expect(seen.ticks).toBe(landed + 1)
-  // Taken once: the next beat redraws nothing.
   await clock.advance(1_000)
   await clock.settle()
   expect(seen.ticks).toBe(landed + 1)
   await pane.unmount()
 })
-
-// ---- the press itself, with a host whose language writes wait ----------
 
 const DIR = '/r/hooks/i18n/locales'
 function host() {
@@ -154,7 +138,6 @@ function host() {
 const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0))
 }
-// Lets the oldest waiting language write land.
 async function landNext(h: ReturnType<typeof host>) {
   await flush()
   expect(h.held.length).toBeGreaterThan(0)
@@ -194,13 +177,11 @@ test("two quick presses: the first landing keeps the second press's Switching fl
   expect(flashKind(second)).toBe('pending')
   await landNext(h)
   expect(snapshot().pick).toBe('ro')
-  // Still the second press's flash: its switch has not landed yet.
   expect(S.flash).toBe(second)
   expect(S.undo?.old).toBe('auto')
   await landNext(h)
   expect(snapshot().pick).toBe('fr')
   expect(S.flash).toBe(null)
-  // Undo goes back to the language shown just before French: Romanian.
   expect(S.undo?.field).toBe('language')
   expect(S.undo?.old).toBe('ro')
   await undoLast(h.$)
@@ -227,12 +208,10 @@ test('a second press of the language still switching is answered, not swallowed;
   const first = S.flash
   S.flash = null
   await applySetting(h.$, LANG, 'ro')
-  // The press shows the Switching flash again.
   expect(flashKind(S.flash)).toBe('pending')
   expect(S.flash).not.toBe(first)
   await landNext(h)
   expect(snapshot().pick).toBe('ro')
-  // One switch landed, and its outcome cleared the shown flash.
   expect(S.flash).toBe(null)
   expect(h.held.length).toBe(0)
   resetI18nForTest()
