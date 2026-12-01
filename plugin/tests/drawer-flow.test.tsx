@@ -113,7 +113,7 @@ test('a hover draws its mark into the drawer picture; the tip goes to the band t
   expect(await pic(ui)).not.toBe(before)
   expect((await pic(ui)).match(/<svg /g)!.length).toBe(1)
   expect(await svgByAlt(ui, 'savepoint menu hover')).toBe('')
-  expect(await over(ui)).not.toContain('Write a save file of this chat now.') // the tip goes to the band text line
+  expect(await over(ui)).not.toContain('Write a save file of this chat now.')
   expect(await tipLine(ui, 'Write a save file of this chat now.')).toBeDefined()
   await ui.unmount()
 })
@@ -188,14 +188,12 @@ test('Clear and continue checks the save on the first press; the Settings line o
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const ui = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  // The credit lives in Settings › About, not in the drawer;
-  // Hide band and GitHub are icons beside × in the band row.
   expect(await pic(ui)).not.toContain('>Alexandru Mares<')
   const hitIds = ((await ui.find({ key: 'band-hit' }))?.props?.props?.regions ?? []).map((r: any) => r.id)
   expect(hitIds).toEqual(['hide-band', 'github', 'menu'])
   await click(ui, 10, 5) // Clear and continue (y 92 to 120)
   await clock.settle()
-  expect(await pic(ui)).toContain('Save first') // no save yet: refused on the first press, nothing armed
+  expect(await pic(ui)).toContain('Save first')
   expect(await pic(ui)).toContain('Save now')
   await click(ui, 50, 1) // the Settings tile (x 331 to 523, y 0 to 80)
   await clock.settle()

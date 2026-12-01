@@ -14,14 +14,6 @@
  * limitations under the License.
  */
 
-// Pill tabs. The mods API has no tab element, so this Client draws one with
-// fixed-width cells: desktop text is proportional, so nothing is aligned to
-// text width.
-// A press posts { id, tab } to the hooks module; tab is ids[i] when ids is
-// given (the label otherwise), so no shown words travel back. With ids,
-// `active` is an id too: the highlight, the press check and the element keys
-// all go by id, so two tabs with the same translated label stay apart. Inside a Client
-// position="relative" is ignored: every absolute child names its top.
 
 type TabsProps = { id: string; tabs: string[]; ids?: string[]; active: string; text: string; dim: string; fill: string; cell?: number }
 
@@ -29,13 +21,11 @@ export const TAB_CELL = 12.5
 
 const current: Record<string, TabsProps> = {}
 
-// Pure: which tab a column falls in.
 export function tabAt(tabs: readonly string[], x: number, cell = TAB_CELL) {
   const i = Math.floor(x / cell)
   return i >= 0 && i < tabs.length ? (tabs[i] ?? null) : null
 }
 
-// Pure: the highlighted tab's index; by id when ids are given, never by label.
 export function activeIndex(p: Pick<TabsProps, 'tabs' | 'ids' | 'active'>) {
   return p.ids ? p.ids.indexOf(p.active) : p.tabs.indexOf(p.active)
 }

@@ -38,8 +38,6 @@ import { currentExport, defaultExportPath, exporting, exportWhich, exportSummary
 import { commitSave, ledgerRowsFor, splitFrontmatter, updateSessionNote } from './vault'
 import { DRAWER_H, DRAWER_H_COMPACT, menuScene, NOTES_PER_PAGE, sceneRows, segOf, warmWord, type ExportView, type MenuCache, type MenuData } from './menu-scenes'
 
-// The native settings tabs and the All saves scope tabs: ids (posted back by
-// tabs.tsx and kept in the view 'setup:<id>'), worded from the catalog.
 export const SETUP_CARDS = ['saving', 'newchat', 'warm', 'judge', 'models', 'look', 'about'] as const
 export type SetupCard = (typeof SETUP_CARDS)[number]
 const SCOPES = ['project', 'all'] as const
@@ -57,15 +55,11 @@ export function tabLabel(id: string) {
     default: return id
   }
 }
-// The id behind a posted tab. tabs.tsx posts the id itself (props.ids);
-// anything that is not a known id is ignored, never matched by its words.
 export function tabIdOf(group: string, posted: string) {
   const ids: readonly string[] = group === 'scope' ? SCOPES : SETUP_CARDS
   return ids.includes(posted) ? posted : null
 }
 
-// The band's measured units: a cell is 7.5 px wide, a row 20 px tall, and
-// both accept fractions.
 const cells = (px: number) => px / CELL_PX
 const rows = (px: number) => px / ROW_PX
 const COL_LABEL = cells(160)
@@ -79,14 +73,10 @@ const ROW = rows(28)
 const ROW_GAP = rows(4)
 const BLOCK = rows(8)
 const CARD = rows(46)
-// The note field spans the drawer less the Done button (about 70 px) and the gap.
 const NOTE_W = cells(560)
 
 type Field = { field: string; label: string; hint: string; options: [string, string][]; isNumber?: boolean }
-// The native fallback's settings rows, by tab id. Words are getters, so each
-// draw reads the shown language; values stay ids. Model names stay as named.
 const pct = (n: number) => t('native.opt.full', { pct: percent(n) })
-// A save point may be fractional (74.5): shown with its own decimals, as English always showed it.
 function exactPercent(n: number) {
   if (Number.isInteger(n) || !Number.isFinite(n)) return percent(n)
   const digits = Math.min(2, (String(n).split('.')[1] ?? '').length)
@@ -133,29 +123,21 @@ export function isSection(view: string | null) {
   return view === 'saves' || view === 'all' || view === 'note' || view === 'settle' || view === 'export' || (view ?? '').startsWith('setup:') || view === 'welcome'
 }
 
-// Settings live in savepoint's own store: writing Claude Code's config
-// reloads the module and closes the menu. The config value is only the
-// starting default; the store wins (register.tsx).
+// Settings live in the plugin store: see docs/adr/0005-ui.md "Settings live in the plugin store".
 export { SETTINGS_KEY }
 
 export async function applySetting($: any, f: Field, value: string, isUndoing = false) {
   if (f.field === 'language') return applyLanguage($, f, value, isUndoing)
   const v: string | number = f.isNumber ? Number(value) : value
   if (String((S.opts as any)[f.field]) === String(v)) return
-  // A failed read must not become an empty object: writing that would erase
-  // every other saved setting.
+  // Never write settings after a failed read: see docs/adr/0005-ui.md "A failed read never writes settings".
   const READ_FAILED = Symbol('read failed')
   const kept: any = await $.store.get(SETTINGS_KEY).catch(() => READ_FAILED)
   let r: string | null = kept === READ_FAILED ? 'settings could not be read' : null
-  // The send choice gets a key of its own, written first: another window
-  // rewriting the whole settings object from an old copy cannot undo it,
-  // and a failed write changes nothing.
   if (!r && f.field === 'hopContinue') r = await $.store.set(SEND_CHOICE_KEY, v).then(() => null).catch((e: any) => `the send choice could not be saved: ${String(e?.message ?? e)}`)
   if (!r) {
     const next = { ...(kept && typeof kept === 'object' ? kept : {}), [f.field]: v }
     r = await $.store.set(SETTINGS_KEY, next).then(() => null).catch((e: any) => String(e?.message ?? e))
-    // The send choice's own key already holds it and is what every session
-    // reads first, so it counts as saved.
     if (r && f.field === 'hopContinue') {
       noteCompact('menu', `settings object not written for hopContinue: ${r.slice(0, 120)}`)
       r = null
@@ -164,7 +146,6 @@ export async function applySetting($: any, f: Field, value: string, isUndoing = 
   noteCompact('menu', `set ${f.field}=${v}${r ? ` failed: ${r.slice(0, 120)}` : ''}`)
   if (r) {
     setFlash(`set:${f.field}`, ref('flash.couldNotSave'), 'refused')
-    // The pane's rows do not show a flash; a toast reaches both surfaces.
     await $.ui.toast(t('native.toast.notSaved', { name: f.label })).catch(() => undefined)
     return stateChanged($)
   }
@@ -173,22 +154,12 @@ export async function applySetting($: any, f: Field, value: string, isUndoing = 
   S.applied = f.field
   const said = f.options.find(o => o[0] === String(v))?.[1] ?? String(v)
   S.undo = isUndoing ? null : { kind: 'setting', label: `${f.label}: ${said}`, at: Date.now(), field: f.field, old, value: String(v) }
-  // Back to Match: the stored theme went stale while Dark or Light (the poll
-  // runs only on Match), so read it now, before the redraw.
   if (f.field === 'appearance' && v === 'auto') await refreshTheme($, true).catch(() => false)
   await stateChanged($)
 }
 
-// The language has its own store key, written by hooks/i18n: the shown
-// language changes only once the pick is stored. The settings object is not
-// written, so another window's whole-settings write cannot undo the pick.
 async function applyLanguage($: any, f: Field, value: string, isUndoing: boolean) {
   const old = snapshot().pick
-  // A press while another switch waits compares with where that one goes,
-  // so a press back to the shown language is not lost.
-  // A second press of the language still switching is the same request: it
-  // is answered with that switch's Switching flash, shown again, so the
-  // press is never silent; that switch's outcome then answers both.
   if (pendingLanguage !== null && pendingLanguage.value === value) {
     const p = pendingLanguage
     p.flash = setFlash('set:language', ref('flash.switching'), 'pending', Date.now())
@@ -196,9 +167,6 @@ async function applyLanguage($: any, f: Field, value: string, isUndoing: boolean
     return stateChanged($)
   }
   if ((pendingLanguage?.value ?? old) === value) return
-  // A language with no file loaded (an Undo to a removed file, an old pick):
-  // nothing is tried, so the message says it is not available, not that a
-  // save failed. An Undo that cannot apply is dropped.
   if (value !== 'auto' && !hasLanguage(value)) {
     noteCompact('menu', `set language=${value} not available`)
     setFlash('set:language', ref('flash.notAvailable'), 'refused')
@@ -206,9 +174,6 @@ async function applyLanguage($: any, f: Field, value: string, isUndoing: boolean
     await $.ui.toast(t('native.toast.noLanguage', { tag: value })).catch(() => undefined)
     return stateChanged($)
   }
-  // The press answers at once: the switch runs in the language queue, which
-  // may wait on a load or a slow store write, and a hook has a time budget.
-  // The shown language changes when the write lands (languageDone).
   const press: LanguagePress = { value, flash: null, old, landedAt: landed.count }
   const r = requestLanguage($, value, isSet => void languageDone($, f, press, isUndoing, isSet).catch(() => undefined))
   if (r === 'refused') {
@@ -223,22 +188,13 @@ async function applyLanguage($: any, f: Field, value: string, isUndoing: boolean
   await stateChanged($)
 }
 
-// One language press: the pick asked for, its Switching flash, the pick
-// shown when it was pressed, and how many switches had landed by then.
 type LanguagePress = { value: string; flash: object | null; old: string; landedAt: number }
-// The newest press still waiting.
 let pendingLanguage: LanguagePress | null = null
-// Switches landed in this module and the last one's pick. When another
-// switch landed after a press was made, that press's Undo goes back to it:
-// the language shown just before this press's switch.
 let landed = { count: 0, value: '' }
 
-// Runs after the press's hook has returned: its redraw also goes to the
-// session clock (redrawLater), since through this $ the desktop may paint nothing.
 async function languageDone($: any, f: Field, press: LanguagePress, isUndoing: boolean, isSet: boolean) {
   const { value } = press
   noteCompact('menu', `set language=${value}${isSet ? '' : ' failed'}`)
-  // Only this press's own flash is replaced: a later press keeps its Switching flash.
   const isOurs = press.flash !== null && S.flash === press.flash
   if (pendingLanguage === press) pendingLanguage = null
   redrawLater()
@@ -257,8 +213,6 @@ async function languageDone($: any, f: Field, press: LanguagePress, isUndoing: b
   await stateChanged($)
 }
 
-// First run: no settings stored and the welcome never answered. A failed
-// read never counts as a first run.
 export const ONBOARD_KEY = 'onboarded'
 export async function maybeOnboard($: any) {
   if (S.menuView !== null) return
@@ -273,7 +227,6 @@ export async function openOnboard($: any) {
   return setView($, 'welcome')
 }
 
-// Once answered, the welcome never shows on its own again.
 export async function finishOnboard($: any) {
   await $.store.set(ONBOARD_KEY, true).catch(() => undefined)
   noteCompact('menu', 'first run answered')
@@ -281,7 +234,6 @@ export async function finishOnboard($: any) {
   return stateChanged($)
 }
 
-// After a settings reload, reopen the view the person was in (once, fresh only).
 export async function restoreMenu($: any) {
   if (S.isMenuRestored) return
   S.isMenuRestored = true
@@ -303,15 +255,11 @@ export async function toggleMenu($: any) {
   S.applied = null
   noteCompact('menu', S.menuView ? 'drawer open' : 'drawer closed')
   void writeDiag($).catch(() => undefined)
-  // The drawer lists this project's newest saves: a list left on another
-  // scope or page is not shown; the fresh one follows the first draw.
   if (S.menuView === 'home' && (S.saves?.scope !== 'project' || S.saves.page !== 0)) S.saves = null
   await stateChanged($)
   if (S.menuView === 'home') await refreshDrawerSaves($)
 }
 
-// This project's newest saves for the drawer's Saves tile; a failed read
-// keeps what is shown.
 async function refreshDrawerSaves($: any) {
   const sv = await loadSaves($, 'project', 0).catch(() => null)
   if (!sv || S.menuView !== 'home') return
@@ -321,10 +269,7 @@ async function refreshDrawerSaves($: any) {
   await stateChanged($)
 }
 
-// ---- Settle conflicts ----
 
-// The current save's open conflict questions. A save or ledger that cannot
-// be read shows nothing to settle rather than a guess.
 export async function refreshSettle($: any) {
   const path = await reprimeTarget($).catch(() => null)
   const text = path ? await $.fs.read(path).then((t: any) => String(t ?? '')).catch(() => null) : null
@@ -340,8 +285,6 @@ export async function refreshSettle($: any) {
   return list.length
 }
 
-// Record (answered: …) on the question through the one save path, so the
-// ledger guard applies it. The outcome is an id; words come from the catalog.
 export type RecordOutcome = { outcome: 'recorded' } | { outcome: 'refused'; reason: 'unreadable' | 'unwritten' }
 export async function recordAnswer($: any, savePath: string, qid: string, answer: string): Promise<RecordOutcome> {
   const text = await $.fs.read(savePath).then((s: any) => String(s ?? '')).catch(() => null)
@@ -352,28 +295,20 @@ export async function recordAnswer($: any, savePath: string, qid: string, answer
   noteCompact('menu', `settle ${qid} answered`)
   return { outcome: 'recorded' }
 }
-// The Settle footer after Record: a catalog message, the reason kept as an
-// id until drawn (each reason its own sentence key).
 export function settleFlash(r: RecordOutcome, qid: string): MessageRef {
   if (r.outcome === 'recorded') return ref('drawer.settle.flash.recorded', { qid })
   return r.reason === 'unreadable' ? ref('drawer.settle.flash.notRecordedUnreadable') : ref('drawer.settle.flash.notRecordedUnwritten')
 }
 
-// The handoff copy flash: a clipboard failure says so; "Save first" only
-// when the save is the reason.
 export function copyFlash(r: CopyResult): MessageRef {
   if (r.outcome === 'copied') return ref('flash.copied')
   return r.reason === 'copyFailed' ? ref('flash.couldNotCopy') : ref('flash.saveFirst')
 }
 
-// The reply for a refused answer, one whole sentence per reason.
 export function recordFailText(r: RecordOutcome) {
   return r.outcome === 'recorded' ? '' : r.reason === 'unreadable' ? t('native.settle.failedUnreadable') : t('native.settle.failedUnwritten')
 }
 
-// /save-settle <Q#> <answer>: the words for split scope or new wording.
-// isRecorded is the outcome; text is the reply in the shown language; code
-// names a failure so a model-facing caller can answer in English.
 export type SettleReplyCode = SettleFail | 'noSave' | 'unreadable' | 'unwritten'
 export async function settleReply($: any, args: string): Promise<{ isRecorded: boolean; text: string; code?: SettleReplyCode; qid?: string; answer?: string }> {
   const a = parseSettleArgs(args)
@@ -390,8 +325,6 @@ export async function settleCommand($: any, args: string): Promise<string> {
   return (await settleReply($, args)).text
 }
 
-// Model-facing failure words for the settle tool: English whatever the shown
-// language (tool replies go to Claude, like every model-facing text).
 export const SETTLE_TOOL_DENY: Record<SettleReplyCode, string> = {
   usage: 'Usage: /save-settle Q3 newer wins on this point (or: older wins; both hold, split scope: …; new wording: …)',
   needWords: 'Type your words after the colon, then press Enter.',
@@ -401,21 +334,16 @@ export const SETTLE_TOOL_DENY: Record<SettleReplyCode, string> = {
   unwritten: 'savepoint could not record the answer: the save could not be written. Nothing changed.',
 }
 
-// The settle tool, served: the same path as /save-settle and the card.
 export async function settleTool($: any, input: any): Promise<{ result: string } | { deny: string }> {
   const a = settleToolArgs(input)
   if ('why' in a) return { deny: a.why }
-  // Only an open conflict of the current save; never a made-up question.
   await refreshSettle($).catch(() => undefined)
   const qid = a.args.split(' ')[0]!
-  // Tool replies go to Claude: English, like every model-facing text.
   if (!settle.list.some(c => c.qid === qid)) return { deny: `${qid} is not an open conflict in the current save${settle.list.length > 0 ? `; open: ${settle.list.map(c => c.qid).join(', ')}` : ''}. Nothing changed.` }
   const r = await settleReply($, a.args)
-  // The result is model-facing, so English whatever the shown language.
   return r.isRecorded ? { result: `Recorded on ${r.qid}: ${r.answer}` } : { deny: SETTLE_TOOL_DENY[r.code ?? 'unwritten'] }
 }
 
-// /save-export <file>: the export as a file the person named.
 export async function exportCommand($: any, args: string): Promise<string> {
   if (exporting.text === null) await loadExport($, await reprimeTarget($).catch(() => null))
   const r = await writeExport($, args ?? '')
@@ -429,7 +357,6 @@ async function fillPrompt($: any, text: string) {
   return r?.isFilled !== false
 }
 
-// The dock's Settle and Export views: load their data, draw, press.
 export async function loadDockView($: any, view: 'settle' | 'export', savePath: string | null = null) {
   if (view === 'settle') {
     endExample()
@@ -479,7 +406,6 @@ async function settlePress($: any, id: string) {
     settle.flash = null
     return stateChanged($)
   }
-  // The example is shown only: nothing is asked, filled or recorded.
   if (settle.isExample && (id === 'settle-ask' || id === 'settle-record' || id === 'settle-record-words')) {
     settle.flash = ref('drawer.settle.flash.example')
     return stateChanged($)
@@ -562,7 +488,6 @@ async function openSaves($: any, view: 'saves' | 'all', scope: 'project' | 'all'
   S.savesScope = scope
   S.savesPage = page
   const sv = await loadSaves($, scope, page).catch(() => null)
-  // A page that could not be read keeps the list shown.
   if (S.saves && (!sv || sv.isUnreadable) && S.menuView === view) {
     await $.ui.toast(t('native.toast.savesUnread')).catch(() => undefined)
     return stateChanged($)
@@ -574,9 +499,6 @@ async function openSaves($: any, view: 'saves' | 'all', scope: 'project' | 'all'
 
 export async function menuPress($: any, id: string) {
   noteCompact('menu', `press ${id}`)
-  // Read the arm before the flash is cleared below. Armed exactly while
-  // "Press again" is drawn (HOP_ARM_MS); a "Save first" refusal never counts
-  // as the first press.
   const isHopArmed = id === 'hop' && S.flash?.id === 'hop' && flashKind(S.flash) === 'armed' && isFlashShown()
   if (!id.startsWith('remove:')) S.flash = null
   S.applied = null
@@ -584,8 +506,6 @@ export async function menuPress($: any, id: string) {
     S.undo = null
     S.isNoteWriting = false
     if (S.menuView !== 'all' && S.menuView !== 'note') lastDrawn = null
-    // From All saves, Saves shows this project's newest again, not the
-    // scope and page left behind.
     if (S.menuView === 'all') return openSaves($, 'saves', 'project', 0)
     return setView($, 'home')
   }
@@ -602,7 +522,6 @@ export async function menuPress($: any, id: string) {
     S.notes = await listNotes($).catch(() => [])
     return setView($, 'note')
   }
-  // Settle and Export live in the settings dock; the drawer opens them there.
   if (id === 'settle') return openDockView($, 'settle')
   if (id.startsWith('settle-')) return settlePress($, id)
   if (id === 'export') return openDockView($, 'export')
@@ -612,7 +531,6 @@ export async function menuPress($: any, id: string) {
   if (id === 'newer') return openSaves($, 'all', S.savesScope, S.savesPage - 1)
   if (id === 'older') return openSaves($, 'all', S.savesScope, S.savesPage + 1)
   if (id.startsWith('scope:')) {
-    // An unknown id changes nothing; it never falls back to Project.
     const scope = tabIdOf('scope', id.slice(6))
     if (scope === null) return
     return openSaves($, 'all', scope === 'all' ? 'all' : 'project', 0)
@@ -642,7 +560,6 @@ export async function menuPress($: any, id: string) {
   }
   if (id.startsWith('open:')) {
     const path = id.slice(5)
-    // Confirm after the open ran, not before.
     const isSave = isSavePath(path) && isListedSave(path)
     const r: any = isSave ? await openPath($, path) : null
     if (!isSave) await $.ui.toast(t('native.toast.onlyListed')).catch(() => undefined)
@@ -650,7 +567,6 @@ export async function menuPress($: any, id: string) {
     return stateChanged($)
   }
   if (id === 'folder' || id.startsWith('folder:')) {
-    // The pane passes its own folder (folder:<path>); the drawer uses its list's.
     const folder = id.startsWith('folder:') ? id.slice(7) : S.saves?.folder ?? (await loadSaves($, 'project', 0).catch(() => null))?.folder ?? ''
     const isLocal = isLocalFolder(folder)
     if (folder && !isLocal) await $.ui.toast(t('native.toast.onlyLocal')).catch(() => undefined)
@@ -673,10 +589,7 @@ export async function menuPress($: any, id: string) {
     }
     return stateChanged($)
   }
-  // Actions confirm in place; the drawer stays open.
   if (id === 'save') {
-    // "Saving…" never stays on screen for good: the save sets "Saved hh:mm",
-    // and a save that ended without one clears it.
     const at = Date.now()
     setFlash('save', ref('flash.saving'), 'pending', at)
     await stateChanged($)
@@ -689,7 +602,6 @@ export async function menuPress($: any, id: string) {
     return reloadIfStale($).catch(() => undefined)
   }
   if (id === 'copy') {
-    // A clipboard failure says so; "Save first" only when the save is the reason.
     const r = await handoffCopy($)
     S.flash = flashOf('copy', copyFlash(r), r.outcome === 'copied' ? 'done' : 'refused', Date.now())
     return stateChanged($)
@@ -697,33 +609,25 @@ export async function menuPress($: any, id: string) {
   if (id === 'newsession') {
     setFlash(id, ref('flash.opening'), 'pending', Date.now())
     await stateChanged($)
-    // The reason, not a guess: newSessionArm toasts why it could not open.
     const isOpened = await newSessionArm($)
     setFlash(id, isOpened ? ref('flash.openedSession') : ref('flash.notOpened'), isOpened ? 'done' : 'refused', Date.now())
     return stateChanged($)
   }
   if (id === 'hop') {
     if (!isHopArmed) {
-      // Check the save on the first press: a refusal now, not after two.
       const why = await hopCheck($)
       if (why) {
         $.ui.toast(why.why)
-        // A running agent is not a missing save: say "Agents working".
         setFlash('hop', isAgentRefusal(why) ? ref('flash.agents') : ref('flash.saveFirst'), 'refused', Date.now())
         return stateChanged($)
       }
-      // Remember which save the first press accepted: the second press acts
-      // only on that save, never on a newer or replaced one.
+      // Act only on the save path checked at first press: see docs/adr/0005-ui.md "Second hop press rechecks the save path".
       S.hopCheckedPath = (await verifiedSave($)).path
-      // The action the person saw when they pressed: a Continue setting
-      // changed before the second press never runs the other one.
       S.hopCheckedBy = S.opts.continueBy
       setFlash('hop', ref('drawer.armed'), 'armed', Date.now())
       return stateChanged($)
     }
-    // Re-check before the drawer closes, so a refusal stays visible.
     const v = await verifiedSave($)
-    // Agents may have started since the first press.
     const busy = v.path === null ? null : await clearGuard($)
     if (v.path === null || v.path !== S.hopCheckedPath || busy) {
       $.ui.toast(v.path === null ? v.why : busy?.why ?? t('cmd.hop.saveChanged'))
@@ -777,8 +681,6 @@ function size(n: number) {
 type Tone = { dim: string; text: string; edge: string; hue?: string }
 type Look = { accent: string; fill: string; card: string; ok: string; warn: string }
 
-// Spacing uses fixed spacer boxes: gap and padding units do not map to
-// pixels cleanly on desktop.
 function kit($: any, ui: any, tn: Tone, look: Look) {
   const { Box, Text, Button } = ui
   const press = (id: string) => () => void menuPress($, id).catch(caught('menu'))
@@ -788,7 +690,6 @@ function kit($: any, ui: any, tn: Tone, look: Look) {
     const f = S.flash?.id === id ? S.flash.label : null
     return <Button key={`mn-${id}`} variant={primary && !f ? 'primary' : 'secondary'} label={f ?? label} onPress={press(id)} />
   }
-  // One 28 px row; children are separated by the 12 px column gap.
   const line = (key: string, parts: any[]) => {
     const out: any[] = []
     parts.filter(Boolean).forEach((p, i) => {
@@ -837,7 +738,6 @@ function kit($: any, ui: any, tn: Tone, look: Look) {
   return { Box, Text, vsp, hsp, pill, line, fill, fixed, dim, txt, header, row, listRow, card }
 }
 
-// Tabs by id: tabs.tsx draws the labels; `ids` lets it post the id.
 function tabs(ui: any, id: string, list: readonly string[], active: string, tn: Tone, look: Look, cell?: number) {
   const { Client, Button } = ui
   const labels = list.map(tabLabel)
@@ -848,7 +748,6 @@ function tabs(ui: any, id: string, list: readonly string[], active: string, tn: 
   )
 }
 
-// Rows separated by a fixed gap (4 px inside lists, 8 px between blocks).
 function stack(k: any, key: string, items: any[], gap: number) {
   const out: any[] = []
   items.filter(Boolean).forEach((it, i) => {
@@ -858,7 +757,6 @@ function stack(k: any, key: string, items: any[], gap: number) {
   return out
 }
 
-// The drawer, under the band row: home or the note view.
 export function drawerBody($: any, ui: any, tn: Tone, look: Look) {
   const k = kit($, ui, tn, look)
   const { Box, Text } = k
@@ -901,14 +799,12 @@ export function drawerBody($: any, ui: any, tn: Tone, look: Look) {
   )
 }
 
-// A section view: it replaces the band's row while open.
 export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
   const k = kit($, ui, tn, look)
   const { Box } = k
   const { Select } = ui
   const view = S.menuView ?? ''
   const now = Date.now()
-  // Notes is a section in the drawn menu; the native fallback keeps its drawer form.
   if (view === 'note') return drawerBody($, ui, tn, look)
   if (view === 'saves' || view === 'all') {
     const sv = S.saves
@@ -981,8 +877,6 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
   )
 }
 
-// ---- The drawn Menu: one picture per view with a transparent click layer
-// over it. ----
 
 export const MENU_VERSION = '1.0.0'
 
@@ -1004,7 +898,6 @@ function menuData(width: number, scheme: 'dark' | 'light', stateTag: string, sta
     version: MENU_VERSION,
     now: Date.now(),
     isNoteWriting: S.isNoteWriting,
-    // Made when drawn, so a language switch shows the Undo in the new language.
     undo: u ? { kind: u.kind, label: undoWords(u, snapshot().pick), at: u.at } : null,
     isPaused: S.isPaused,
     armSecs: Math.round(HOP_ARM_MS / 1000),
@@ -1022,7 +915,6 @@ function exportViewOf(): ExportView {
   if (!b) return { on: { ...c.on }, isHiding: c.isHiding, summary: '', title: '', preview: [], hidden: [], foot: '', flash: null, isEmpty: true, which: null }
   const lines = b.text.split(String.fromCharCode(10))
   const title = /^#\s+(.+)$/.exec(lines[0] ?? '')?.[1] ?? ''
-  // The preview only: the copied or written text keeps its English heading.
   const nowLabel = `${t('drawer.export.now')} `
   const preview = lines.slice(title ? 1 : 0).filter(l => l.trim() !== '').map(l => l.replace(/^>\s*\*\*Now:\*\*\s*/, () => nowLabel).replace(/^- \[[RDLQ]\d+\]\s*/, '- '))
   const pages = t('drawer.export.pagesN', { n: b.pages })
@@ -1040,7 +932,6 @@ function exportViewOf(): ExportView {
   }
 }
 
-// The export's confirmation from its id (export.ts keeps the id, never words).
 function exportFlash(f: string | null) {
   if (f === 'copied') return flashOf('export-copy', ref('flash.copied'), 'done')
   if (f === 'copyFailed') return flashOf('export-copy', ref('flash.couldNotCopy'), 'refused')
@@ -1055,18 +946,10 @@ export function cacheOfModel(): MenuCache | null {
   return c ? { temp: c.temp, left: c.left, ttl: c.ttl, isWarming: c.isWarming, coolsAt: c.coolsAt, isForkable: c.isForkable, lastReplyAt: c.lastReplyAt, isShortChat: S.isShortChat === true } : null
 }
 
-// The band's inner width in px. Measured on desktop: the card is 6 px wider
-// than its cells, and its 1 px border and 8 px padding each side leave
-// columns x 7.5 - 12 inside.
 export function menuWidthPx(bodyColumns: number) {
-  // The drawer picture fills this width exactly (no extra inset), so its
-  // right inset equals the left: the band's own padding.
   return Math.max(60, Math.floor(bodyColumns)) * CELL - 12
 }
 
-// Kept so a redraw that changes nothing shown (a hover, a tick) hands the app
-// the same source and its one-shot motion plays once. A real change draws a
-// new picture with the old data as `prev`.
 type Drawn = { key: string; data: MenuData; svg: string; regions: Region[]; vis: Record<string, VisBox>; h: number }
 let lastDrawn: Drawn | null = null
 let lastTracedCols = -1
@@ -1075,11 +958,8 @@ function drawnKey(d: MenuData) {
   return JSON.stringify({ ...d, now: Math.floor(d.now / 60_000), lang: langKey() })
 }
 
-// The open band's border and padding in px.
 export const BAND_CHROME_PX = 24
 const CAP_SLACK_PX = 20
-// The compact drawer when the open band would pass the visible cap
-// (maxRows, half the window rows).
 export function pickCompact(maxRows: number | null, headerPx: number, drawerPx: number) {
   const totalPx = BAND_CHROME_PX + headerPx + drawerPx
   const capPx = maxRows === null ? Infinity : maxRows * 20 + BAND_CHROME_PX - CAP_SLACK_PX
@@ -1087,7 +967,6 @@ export function pickCompact(maxRows: number | null, headerPx: number, drawerPx: 
 }
 let lastCompactTrace = ''
 
-// Null when there is no scene or no Svg/Client: the caller draws native rows.
 export function drawnMenu(ui: any, bandCols: number, scheme: 'dark' | 'light', stateTag: string, stateKey = '', logo?: string, fit: { maxRows: number | null; headerPx: number } ={ maxRows: null, headerPx: 40 }) {
   const { Box, Svg, Client } = ui
   if (!Svg || !Client || S.isTabsFailed) return null
@@ -1099,7 +978,6 @@ export function drawnMenu(ui: any, bandCols: number, scheme: 'dark' | 'light', s
   const base = { ...menuData(width, scheme, stateTag, stateKey), logo }
   let data: MenuData = base
   if (base.view === 'home') {
-    // The full drawer's height is fixed (DRAWER_H): no scene is built to decide.
     const pick = pickCompact(fit.maxRows, fit.headerPx, sceneRows(DRAWER_H) * 20)
     if (pick.isCompact) data = { ...base, isCompact: true }
     const drawnPx = pick.isCompact ? BAND_CHROME_PX + fit.headerPx + sceneRows(DRAWER_H_COMPACT) * 20 : pick.totalPx
@@ -1114,7 +992,6 @@ export function drawnMenu(ui: any, bandCols: number, scheme: 'dark' | 'light', s
     const prev = lastDrawn?.data ?? null
     const sc = menuScene(data, prev)
     if (!sc) return null
-    // As tall as its box, or the picture is letterboxed under its hover layer.
     sc.h = sceneRows(sc.h) * 20
     lastDrawn = { key, data, svg: sc.svg(), regions: sc.regions, vis: sc.vis, h: sc.h }
   }
@@ -1123,8 +1000,6 @@ export function drawnMenu(ui: any, bandCols: number, scheme: 'dark' | 'light', s
   const hRows = sceneRows(dr.h)
   const isHome = S.menuView === 'home'
   const cols = Math.round(width / CELL)
-  // No drawn tooltip: the hovered control's tip shows in the band's text line.
-  // Hover and focus marks are drawn into the drawer's own picture.
   const source = withMarks(dr.svg, marksParts(width, hRows * 20, palette(scheme), dr.vis, { hover: S.menuHover, focus: S.menuFocus, regions: dr.regions }))
   dr.svg = stillOf(dr.svg)
   return (
@@ -1144,11 +1019,7 @@ export async function undoLast($: any) {
   const u = S.undo
   if (!u) return stateChanged($)
   if (u.kind === 'setting' && u.field && u.old !== undefined) {
-    // paneSeg knows the language too (its options come from the loaded
-    // files), so the drawer's Undo puts a language back like the dock's.
     const g = paneSeg(u.field)
-    // applySetting clears the offer only when the restore is stored; a failed
-    // write keeps it, so Undo can be pressed again.
     if (g) return applySetting($, { field: u.field, label: g.label, hint: g.hint, options: g.options, isNumber: g.isNumber }, u.old, true)
   }
   S.undo = null
@@ -1191,7 +1062,6 @@ export async function menuMessage($: any, data: any) {
       return applySetting($, { field: field!, label: g.label, hint: g.hint, options: g.options, isNumber: g.isNumber }, value)
     }
     if (id === 'settings') {
-      // The host may leave the pane undrawn; say so instead of a silent click.
       if (!(await openPane($))) await $.ui.toast(t('native.toast.noPane')).catch(() => undefined)
       return
     }
@@ -1201,7 +1071,6 @@ export async function menuMessage($: any, data: any) {
     const h2 = typeof data.hover === 'string' ? data.hover : null
     if (h2 === S.menuHover) return
     S.menuHover = h2
-    // The one shared hover: its tip shows in the band text, expires after TIP_MS.
     S.bandHover = h2
     S.bandHoverAt = Date.now()
     return stateChanged($)

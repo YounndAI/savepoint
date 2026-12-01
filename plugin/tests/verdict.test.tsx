@@ -16,15 +16,12 @@
 
 import { expect, mock, test } from 'claude-code/testing'
 
-// The compact-readiness verdict and the Band visibility settings.
-// Harness for mounting the band against a stubbed engine.
 
 const ROOT = 'C:/work/demo'
 const SID = 'abcdef12-0000-0000-0000-000000000000'
 
 function engine(on: any, settings: any, seen: { submits: any[]; writes: Map<string, string>; forks: any[]; toasts: string[]; messages?: any[] }) {
   const clock = mock.clock(on, { now: Date.UTC(2026, 10, 20, 9, 0) })
-  // A plain store with the Band settings already kept.
   const kept = new Map<string, unknown>([['settings', settings]])
   on('store.get', (_: any, e: any) => ({ value: kept.get(e.key) }))
   on('store.set', (_: any, e: any) => (kept.set(e.key, e.value), { value: undefined }))
@@ -117,7 +114,6 @@ test('by default the verdict waits for the save point', async ($, on) => {
 test('Second line Hidden removes the detail line from the band', async ($, on) => {
   const { ui } = await editedBand($, on, { bandDetail: 'hidden' })
   const all = await texts(ui)
-  // Line 2 of a first save always names the save point.
   expect(all.some((x: string) => x.includes('saves at'))).toBe(false)
   expect(all.some((x: string) => x === 'Unsaved')).toBe(true)
   await ui.unmount()

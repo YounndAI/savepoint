@@ -36,8 +36,6 @@ import { age as ageWords, RESTORED_MS } from './state'
 import { maybeKeepWarm } from './warm'
 import { lastAssistantAt, redactKeys, TRANSCRIPT_TAIL, TRANSCRIPT_TAIL_WIDE } from './transcript'
 
-// When the cache clock has no last reply (a resumed or old chat), take its
-// time from the transcript tail so a stale chat shows cold. Never guessed.
 async function seedLastReply($: any) {
   if ((await getCache($)).lastMainAt !== null) return
   const info: any = await $.session.info().catch(() => null)
@@ -73,26 +71,17 @@ import { hopDisk } from './views'
 
 const FOOTER_ON = false
 
-export const THEME_POLL_TICKS = 4 // of the 1 s ticker: at most every 4 s
+export const THEME_POLL_TICKS = 4
 let themeTicks = 0
-// Another window's language pick or a changed Claude Code language setting
-// is picked up every LANG_SYNC_TICKS ticks (30 s).
 const LANG_SYNC_TICKS = 2
 let langTicks = 0
-// session.start waits this long for the language files, then goes on; a
-// later load redraws when it lands.
 const LANG_WAIT_MS = 1_500
-// The language kept across a module reload is read with this deadline.
 const LANG_PRIME_MS = 300
 
-// The run-log writer for language lines (no paths, short).
 function langLine(line: string) {
   noteLang(safeReason(line, undefined, 200))
 }
 
-// While Working counts subagents, the live agent list corrects the count
-// once a tick. Bounded: a list that errors or stalls past AGENT_POLL_MS
-// leaves the count as the events made it.
 async function pollWorkAgents($: any) {
   const w = S.work
   const at = Date.now()
@@ -101,7 +90,7 @@ async function pollWorkAgents($: any) {
     $.agent.list().catch(() => null),
     new Promise(res => $.clock.after(AGENT_POLL_MS, () => res(null))),
   ]).catch(() => null)
-  if (S.work !== w) return // a Stop or a subagent event came first
+  if (S.work !== w) return
   const next = onPoll(w, Array.isArray(list) ? busyAgents(list).length : null, Date.now())
   if (next === w) return
   const before = backgroundOf(w, at)
@@ -110,7 +99,6 @@ async function pollWorkAgents($: any) {
   if (before?.n !== after?.n || before?.finished !== after?.finished) await stateChanged($)
 }
 
-// A subagent started or stopped: the Working count moves.
 function onSub($: any, isStart: boolean) {
   const before = S.work
   S.work = onSubagent(S.work, isStart, Date.now())
@@ -119,7 +107,6 @@ function onSub($: any, isStart: boolean) {
 
 async function onTick($: any) {
   rec('tick', 0)
-  // Keep warm has its own setting: pausing automatic saves does not stop it.
   void maybeKeepWarm($).catch(() => undefined)
   void writeDiag($).catch(() => undefined)
   langTicks = (langTicks + 1) % LANG_SYNC_TICKS
@@ -134,9 +121,6 @@ async function onTick($: any) {
   if (!S.isPaused) await maybeAutoBank($)
 }
 
-// The due save as context blocks, once; clears the due flags. prompt.submit
-// uses it for a New session's first message, where prompt.context does not
-// carry it on desktop; prompt.context handles every other re-prime.
 async function takeDueSave($: any): Promise<{ name: string; text: string }[] | null> {
   if (!S.isReprimeDue || S.reprimeFile === null) return null
   S.isReprimeDue = false
@@ -155,12 +139,10 @@ type SaveKind = 'hop' | 'compact' | 'reprime' | 'named'
 
 async function saveBlocks($: any, file: string, text: string, kind: SaveKind, how: string): Promise<{ name: string; text: string }[]> {
   const at = Date.now()
-  // The save's own time, for "from your save of 2h ago".
   const st: any = await $.fs.stat(file).catch(() => null)
   const savedAt = Number(st?.mtimeMs)
   const restoredSaveAt = Number.isFinite(savedAt) && savedAt > 0 ? savedAt : null
   enqueue(() => setBank($, b => ({ ...b, reprimedAt: at, restoredSaveAt, ...(kind === 'named' ? { carriedFrom: file } : {}) })))
-  // End the Restored state on time rather than at the next tick.
   $.clock.after(RESTORED_MS + 100, () => enqueue(() => stateChanged($)))
   noteCompact('restore', `save block attached (${how}, ${text.length} chars)`)
   $.ui.toast(t('cmd.restored', { name: baseName(file) }))
@@ -172,15 +154,10 @@ async function saveBlocks($: any, file: string, text: string, kind: SaveKind, ho
         : kind === 'compact'
           ? `Your save, put back after Compact and continue (${file}). Continue from it; the compaction summary above is Claude's, the save is yours.`
           : `Re-primer written before the last compaction (${file}). Resume from it.`
-  // The restore wrapper and every active Dropped item in full come from the
-  // ledger; frontmatter and any old callout are stripped in memory.
-  // A ledger that cannot be read is said in the restore, never sent as empty.
   const rows = await ledgerRowsFor($, file, text).catch(() => null)
   if (rows === null) noteCompact('restore', `ledger of ${baseName(file)} unreadable; restore says so`)
   const sent = restoreText(text, rows ?? [], { isLedgerUnread: rows === null })
   const whyAll = why
-  // A handoff carries the notes as they are now: a note added after the
-  // save is not in the save file yet.
   const notes = kind !== 'reprime' ? await readNotes($, file).catch(() => '') : ''
   const withNotes = notes ? `${sent}
 
@@ -227,7 +204,6 @@ function registerAgentTools(on: ToolRunOn) {
   on('tool.run', { tool: /^mcp__savepoint__settle$/ }, async ($, e, _next) => (e?.agentId ? { deny: 'Only the main conversation can settle a conflict.' } : settleTool($, e))).catch(unrunnable)
 }
 
-// Typed subcommand words stay English (/savepoint find <words>).
 const FIND = 'find'
 
 export const register: Register = (on, options) => {
@@ -237,25 +213,16 @@ export const register: Register = (on, options) => {
   on('session.start', async ($: any, e: any, next: any) => {
     const r = await next(e)
     await primeDiag($).catch(() => undefined)
-    // Whether this runtime has setTimeout (else the language deadlines use $.clock.after).
     noteLang(TIMERS_LINE)
     await restoreFooter($).catch(() => undefined)
-    // Settings changed in the menu live in the store and win over the config.
     const kept: any = await $.store.get(SETTINGS_KEY).catch(() => null)
     if (kept && typeof kept === 'object') S.opts = readOptions({ ...options, ...kept })
-    // The send choice has its own key (hop.ts isSendOnItsOwn), and the pane
-    // shows that key, so what it shows is what happens.
     const choice: any = await $.store.get(SEND_CHOICE_KEY).catch(() => null)
     if (choice === 'auto' || choice === 'wait') S.opts = { ...S.opts, hopContinue: choice }
     S.ticker?.cancel()
     S.ticker = $.clock.every(TICK_MS, () => enqueue(() => onTick($)))
-    // The band hover clears on the session clock: on desktop a timer started
-    // from a click-layer message redraws nothing.
     S.tipTicker?.cancel()
     S.tipTicker = $.clock.every(1_000, () => {
-      // Fallback for Appearance auto while no click layer has reported the
-      // app's mode (terminal, band hidden). Counted in session-clock ticks so
-      // a test clock drives it too.
       themeTicks = (themeTicks + 1) % THEME_POLL_TICKS
       if (S.opts.appearance === 'auto' && themeTicks === 0) {
         enqueue(async () => {
@@ -267,8 +234,6 @@ export const register: Register = (on, options) => {
         S.bandHover = null
         enqueue(() => stateChanged($))
       }
-      // A redraw asked for after its hook returned (a language switch landing):
-      // painted here with the session's $, even when the model already moved.
       if (takeRedrawDue()) {
         enqueue(async () => {
           await refreshModel($).catch(() => true)
@@ -276,11 +241,9 @@ export const register: Register = (on, options) => {
         })
       }
     })
-    // Repair a TTL wrongly inferred as 5 minutes (a cache miss read as expiry):
-    // only the engine may say the cache lives 5 minutes.
+    // Only the engine may set a 5 minute TTL: see docs/adr/0005-ui.md "Only the engine sets a 5 minute TTL".
     enqueue(() => setCache($, c => (c.ttlMs === FIVE_MIN && !c.ttlFromEngine ? { ...c, ttlMs: ONE_HOUR } : c)).then(() => stateChanged($)))
     enqueue(() => seedLastReply($).catch(() => undefined))
-    // Once: the key no longer comes from ~/.config/jev/.env (existence checked only).
     enqueue(() => noteOldJevEnv($).then(() => undefined).catch(() => undefined))
     enqueue(async () => void (await noteUsage($, S.opts.usagePrompt !== 'off').catch(() => false) && (await stateChanged($))))
     await $.command.register({ name: 'save', description: `Save this session into ${reprimeName()}` }).catch(() => undefined)
@@ -290,13 +253,8 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'can-compact', description: 'Checklist: is it safe to compact now?' }).catch(() => undefined)
     await $.command.register({ name: 'savepoint', description: 'Open the savepoint menu on the band' }).catch(() => undefined)
     await $.command.register({ name: 'savepoint-perf', description: 'savepoint hook call counts and timings since load' }).catch(() => undefined)
-    // Agent tools: the turn save hands its draft to code; a settle answer goes
-    // through the Settle card's path. A refused register keeps the fallbacks.
     setDraftToolReady(await $.tool.register(SAVE_DRAFT_SPEC).then(() => true, (err: any) => (noteCompact('save', `save_draft not registered: ${String(err?.message ?? err).slice(0, 120)}`), false)))
     await $.tool.register(SETTLE_SPEC).catch((err: any) => noteCompact('menu', `settle tool not registered: ${String(err?.message ?? err).slice(0, 120)}`))
-    // Languages after the commands and tools (which must register in this
-    // hook), each with a deadline: a slow read never holds the session start.
-    // First the language shown before a module reload, until the files are read.
     if (await primeLanguage($, { log: langLine, waitMs: LANG_PRIME_MS }).catch(() => false)) enqueue(() => stateChanged($))
     const langLoad = loadLocales($, { fallbackPick: S.opts.language, log: langLine })
     void langLoad.then(() => enqueue(() => stateChanged($)), () => undefined)
@@ -306,8 +264,6 @@ export const register: Register = (on, options) => {
       S.paneSession = await refreshSessionView($).catch(() => S.paneSession)
       await stateChanged($)
     })
-    // A settings change reloads the module and re-runs this: skip the
-    // breakdown when it ran under a minute ago.
     const lastMeter = await getMeter($).catch(() => null)
     const isFreshMeter = !!lastMeter && Date.now() - lastMeter.at < 60_000 && lastMeter.compactAt !== undefined
     enqueue(() => refreshMeter($, !isFreshMeter))
@@ -330,37 +286,21 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // New session: the first message the link filled in takes its ticket and
-  // arms the save before this prompt's context is built.
   on('prompt.submit', async ($: any, e: any, next: any) => {
-    // A message worded "Continue from my save: <path>" restores that save: the
-    // New session ticket's checked text if this is its session, otherwise the
-    // named file, if it is an existing local Markdown file.
     const text = String(e?.text ?? '')
-    // Safety: only the person's own message restores (composer, Remote Control
-    // bridge, or the desktop's SDK host). Another session, a channel, a
-    // scheduled task or a plugin never pulls a save into this chat.
+    // Only the person restores a save: see docs/adr/0005-ui.md "Only the person restores a save".
     const kind = e?.origin?.kind
     const isPerson = kind === undefined || kind === 'composer' || kind === 'bridge' || kind === 'sdk'
     const named = e?.agentId === undefined && isPerson ? savePathOf(text) : null
-    // The effort judge starts now and runs while the message goes out.
     if (e?.agentId === undefined && isPerson && named === null && !text.includes(BANK_MARK)) startJudge($, text)
     if (named !== null) {
-      // This message names its save: prompt.context must not add another due
-      // save to it. Kept 10 s, then forgotten.
       S.namedAt = Date.now()
       const landed = await newSessionLand($, text).catch(() => 'none' as const)
-      // The ticket's save changed since the press: the person was told; never
-      // read the replacement instead.
       if (landed === 'declined') return next(e)
-      // Attach to this message's own context, so it does not depend on when
-      // prompt.context runs.
       let blocks: { name: string; text: string }[] | null = null
       if (landed === 'landed' || (S.isReprimeDue && S.reprimeFile !== null && normPath(S.reprimeFile) === normPath(named))) {
         blocks = await takeDueSave($).catch(() => null)
       } else {
-        // Only the save the message names: one due for another file is
-        // dropped, since the person chose this one.
         if (S.isReprimeDue) {
           noteCompact('restore', `due save ${String(S.reprimeFile ?? '')} dropped: the message names another`)
           dropDueSave()
@@ -384,7 +324,6 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // Typing counts as activity: auto-save never fires into a draft.
   on('prompt.edit', ($: any, e: any, next: any) => {
     S.lastTypedAt = Date.now()
     return next(e)
@@ -404,8 +343,6 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($: any, e: any, next: any) {
     const servedAt = Date.now()
     rec('turn.step', 0)
-    // Effort per message and the cheaper-model route; nothing is read when
-    // both are off.
     const isJ = e?.agentId === undefined && (S.opts.effortMode !== 'off' || S.opts.routeMode !== 'off')
     const cache = isJ && S.opts.routeMode !== 'off' ? await getCache($).catch(() => null) : null
     const haikuAt = cache?.byModel ? Math.max(0, ...Object.entries(cache.byModel).filter(([m]) => /haiku/i.test(m)).map(([, t]) => Number(t) || 0)) || null : null
@@ -414,7 +351,6 @@ export const register: Register = (on, options) => {
     const sent: { effort?: string; model?: string } = {}
     let x = e
     if (plan?.model) {
-      // Haiku gets no effort carried over from the chat's model.
       const { effort: _drop, ...rest } = e
       x = { ...rest, model: plan.model }
       sent.model = plan.model
@@ -425,8 +361,6 @@ export const register: Register = (on, options) => {
     let r: any
     if (x === e) r = yield* next(e)
     else {
-      // Fall back to the original step only when nothing streamed yet and it
-      // was not stopped: a retry after output would show a second answer.
       const g = next(x)
       let isStreamed = false
       try {
@@ -477,18 +411,15 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // Facts: the background work still in flight when the main turn stops.
   on('classic.Stop', ($: any, e: any, next: any) => {
     if (!e?.agent_id) {
       S.background = backgroundList(e?.background_tasks)
-      // The Working state: the tasks still running after the turn.
       S.work = onStop(S.work, e?.background_tasks, Date.now())
       enqueue(() => stateChanged($))
     }
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // Subagents move the Working count between two Stops.
   on('classic.SubagentStart', ($: any, e: any, next: any) => {
     onSub($, true)
     return next(e)
@@ -498,7 +429,6 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // A pending permission prompt counts as busy: no auto-save or keep-warm.
   on('classic.PermissionRequest', ($: any, e: any, next: any) => {
     if (!e?.agent_id) {
       const at = Date.now()
@@ -525,13 +455,11 @@ export const register: Register = (on, options) => {
         S.queuedAction = null
         enqueue(async () => void runAction($, id).catch(() => undefined))
       }
-      // Not awaited: the queue keeps moving while git runs.
       enqueue(async () => void refreshUncommitted($).catch(() => undefined))
     }
     return r
   })
 
-  // Once per turn with the same shape as session.usage(); limits arrive with the first reply.
   on('session.measure', async ($: any, e: any, next: any) => {
     const r = await next(e)
     if (e?.agentId === undefined) enqueue(async () => void (await noteUsage($, S.opts.usagePrompt !== 'off', e?.rateLimits ? e : undefined).catch(() => false) && (await stateChanged($))))
@@ -561,7 +489,6 @@ export const register: Register = (on, options) => {
   on('classic.SessionStart', async ($: any, e: any, next: any) => {
     const r = await next(e)
     if (e?.source === 'clear') {
-      // Effort picks, the band hover and a queued press do not carry over.
       resetEffort()
       S.bandHover = null
       S.queuedAction = null
@@ -570,12 +497,9 @@ export const register: Register = (on, options) => {
       S.myReprime = null
       S.sessionId8 = null
       S.tailFile = null
-      // Facts from the cleared chat never reach the next save.
       S.lastCheck = null
       S.background = null
       S.work = emptyTrack()
-      // A new session: its own folder, views and arms start fresh; a
-      // continuation adopts its save's folder again when it lands.
       S.sessionFolder = null
       S.isSessionFolderRead = false
       S.folderMovedFrom = null
@@ -602,14 +526,9 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // Main-thread compaction: hold a manual one once while unsaved (remind and
-  // auto modes); always tell the summarizer about the save file and arm the
-  // re-inject. Awaited state here is fine: compactions run between turns.
   on('session.compact', async ($: any, e: any, next: any) => {
     if (e?.agentId !== undefined) return next(e)
     if (S.opts.bankMode === 'off') {
-      // Saving off still shows the compaction on the band; a summary
-      // computed ahead is background work, not shown.
       if (e?.trigger === 'precompute') return next(e)
       setCompacting($, true)
       try {
@@ -636,19 +555,11 @@ export const register: Register = (on, options) => {
       S.heldAtMem = null
       await setBank($, b => ({ ...b, heldAt: null, heldForEditAt: isRetry ? b.lastEditAt : b.heldForEditAt })).catch(() => undefined)
     }
-    // Copy the save to history before the compaction loses context. A failed
-    // copy is reported but does not block: compacting is the person's call.
     if (e?.trigger !== 'precompute' && (await snapshot($, await reprimeTarget($), 'a compaction').catch(() => false)) === false) $.ui.toast(t('cmd.compact.noHistory'))
-    // A summary computed ahead would be the chat model's, then not used.
     if (e?.trigger === 'precompute') return S.opts.compactModel === 'same' ? next(e) : { skip: `savepoint compacts with ${S.opts.compactModel} when it is time` }
-    // The chosen model writes the summary; on any failure Claude Code's own runs.
-    // Compacting is cleared in the finally below on every path, and shown for
-    // at most COMPACTING_MAX_MS if the host never settles the hook.
     setCompacting($, true)
     const compact = (x0: any) => compactRun(x0)
     const compactRun = async (x0: any) => {
-      // A direct $.session.compact call carries no messages; next() wants a
-      // list, so pass the session's own.
       const x = Array.isArray(x0?.messages) ? x0 : { ...x0, messages: await $.session.messages().catch(() => []) }
       if (S.opts.compactModel === 'same') return next(x)
       const msgs = Array.isArray(x?.messages) && x.messages.length > 0 ? x.messages : await $.session.messages().catch(() => [])
@@ -659,8 +570,7 @@ export const register: Register = (on, options) => {
     }
     let r: any
     try {
-    // Re-prime only from the exact file this session saved, unchanged since
-    // that save: never another session's file.
+    // Re-prime only from a save this session recorded: see docs/adr/0005-ui.md "Re-prime only from a save this session recorded".
     const path = await reprimeTarget($)
     const stat = await $.fs.stat(path).catch(() => null)
     const isRecorded = !!bank && typeof bank.lastReprimeAt === 'number' && typeof bank.lastReprimePath === 'string'
@@ -670,9 +580,6 @@ export const register: Register = (on, options) => {
         ? normPath(bank.lastReprimePath as string) === normPath(path) && Math.abs(stat.mtimeMs - (bank.lastReprimeAt as number)) <= 5_000
         : S.sessionId8 !== null && baseName(path).includes(S.sessionId8))
     if (isOurs) {
-      // Compact and continue already armed the checked save: keep its bytes.
-      // Otherwise this compaction puts back this session's save, read then,
-      // never bytes kept from an earlier press.
       if (!S.isCompactSeed || S.reprimeFile === null) {
         S.reprimeFile = path
         S.reprimeText = null
@@ -699,11 +606,8 @@ export const register: Register = (on, options) => {
     return r
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // Self re-prime: after a compaction the context blocks are re-read; carry
-  // the save file in them once.
   on('prompt.context', async ($: any, e: any, next: any) => {
     const r = await next(e)
-    // A message that named its own save carries only that one.
     if (S.namedAt !== null && Date.now() - S.namedAt < 10_000) {
       S.namedAt = null
       return r
@@ -730,7 +634,6 @@ export const register: Register = (on, options) => {
       return { text: notes ? `${t('cmd.note.yours')}\n${notesForSave(notes)}` : t('cmd.note.none') }
     }
     const file = await addNote($, text)
-    // An open Notes view shows it at once (the note was typed in the prompt).
     if (S.menuView === 'note' || S.menuView === 'home') {
       S.notes = await listNotes($).catch(() => S.notes)
       S.notesPage = 0
@@ -757,8 +660,6 @@ export const register: Register = (on, options) => {
       const isOpen = await openPane($)
       return { text: isOpen ? t('cmd.settings.open') : t('cmd.settings.noPane') }
     }
-    // The setup words drive the steps from the prompt box: the desktop gives
-    // the drawn dock no keys.
     if (arg === 'setup') {
       await showBand($)
       await openOnboard($)
@@ -780,8 +681,7 @@ export const register: Register = (on, options) => {
       if (bandIsText) return { text: t('cmd.menu.terminal', { status: await statusText($) }) }
       return { text: t('cmd.menu.open', { status: await statusText($) }) }
     }
-    // The Jev key is set only in savepoint's settings dialog (secure storage).
-    // A key is never taken as an argument (it would stay in the chat's history).
+    // Never take the Jev key as an argument: see docs/adr/0005-ui.md "Jev key stays in secure storage".
     if (arg === 'jev-key' || arg.startsWith('jev-key ')) {
       const rest = arg.slice('jev-key'.length).trim()
       const where = { command: `/${JEV_CONFIGURE}` }
@@ -790,12 +690,10 @@ export const register: Register = (on, options) => {
       const from = await peekJevKey($)
       return { text: (from === 'option' ? t('cmd.jev.statusSet', where) : t('cmd.jev.statusNone', where)) + old }
     }
-    // The Judge test: one call to the judge in use (Who judges, Requests tab).
     if (arg === 'judge' || arg === 'judge test') {
       const r = await testJudge($)
       return { text: r.text }
     }
-    // This project's own folder: every chat in the project saves there.
     if (arg === 'project-folder' || arg.startsWith('project-folder ')) {
       const raw = String(e?.args ?? '').trim().slice('project-folder'.length).trim().replace(/^["']|["']$/g, '')
       if (raw === '' || raw.toLowerCase() === 'check') {
@@ -818,7 +716,6 @@ export const register: Register = (on, options) => {
       await refreshSaveLists($).catch(() => undefined)
       return { text: why ?? (raw.toLowerCase() === 'reset' ? t('cmd.folder.sessionReset') : t('cmd.folder.sessionSet', { dir: String(S.sessionFolder) })) }
     }
-    // The Saves tab's Find fills "/savepoint find " in the prompt box.
     if (arg === FIND || arg.startsWith(`${FIND} `)) {
       const words = String(e?.args ?? '').trim().slice(4).trim().replace(/^["']|["']$/g, '')
       return { text: await findSaves($, words) }
@@ -849,19 +746,16 @@ export const register: Register = (on, options) => {
       await bandMessage($, e?.data).catch((err: any) => noteCompact('band', `message failed: ${String(err?.message ?? err).slice(0, 160)}`))
       return {}
     }
-    // Every other click layer is the drawn menu's.
     if (String(e?.module ?? '').includes('svg-hit')) {
       await menuMessage($, e?.data).catch((err: any) => noteCompact('menu', `message failed: ${String(err?.message ?? err).slice(0, 160)}`))
       return {}
     }
     const tab = e?.data?.tab
     if (typeof tab !== 'string' || !String(e?.module ?? '').includes('tabs')) return next(e)
-    // tabs.tsx posts the tab; menu.tsx turns it into an id (tabIdOf).
     await menuPress($, e?.data?.id === 'scope' ? `scope:${tab}` : `setup:${tab}`).catch(() => undefined)
     return {}
   })
 
-  // A refused Client: draw the native rows instead (drawnMenu checks this).
   on('ui.fault', async ($: any, e: any, next: any) => {
     S.isTabsFailed = true
     noteCompact('menu', `client fault ${String(e?.module ?? e?.element ?? '')} (${String(e?.phase ?? '')}): ${String(e?.reason ?? '').slice(0, 160)}`)
@@ -911,8 +805,6 @@ export const register: Register = (on, options) => {
   })
 }
 
-// A throwing view draws one plain line instead of the engine's empty view,
-// and the reason goes to diag.
 export function drawFailed($: any, e: any, next: any, where: string, err: unknown) {
   noteCompact(where, `draw failed: ${safeReason(err)}`)
   void writeDiag($).catch(() => undefined)
@@ -928,9 +820,6 @@ async function openMenuFromFooter($: any) {
   await toggleMenu($)
 }
 
-// The Lyt and YounndAI pages' marks (assets/brand), read once per scheme at
-// runtime like the logo; a missing file is left out and the page draws
-// without it.
 const paneBrands = new Map<string, Record<string, string>>()
 async function paneBrandOf($: any, scheme: string) {
   const kept = paneBrands.get(scheme)

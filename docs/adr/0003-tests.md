@@ -18,6 +18,12 @@ Decisions behind non-obvious code, grouped by the file they govern.
 
 - **Hover ring drawn into the strip.** Decision: The hover ring is part of the strip picture, not a separate picture. Why: The desktop app leaves a separate hover picture on screen after the pointer moves away.
 
+## `plugin/tests/band-flow.test.tsx`
+
+- **Test supplies aura art.** Decision: The test passes its own state art. Why: The test kit's file system has no art folder.
+
+- **Wide band so hover could move the fade.** Decision: The test uses 180 columns. Why: At narrower widths the fade is pinned at its cap and a hover could not move it, so the test would prove nothing.
+
 ## `plugin/tests/band-text.test.ts`
 
 - **Each band line says something new.** Decision: Line 1 holds the state word and a sentence that does not repeat it, line 2 holds facts only, and the last line shows only blockers not shown elsewhere, never in working states. Why: The band has very little room, so any repeated word or fact pushes out information the user needs.
@@ -140,6 +146,10 @@ Decisions behind non-obvious code, grouped by the file they govern.
 
 - **Width sweep split into three tests.** Decision: The 300 to 900 px sweep runs as three tests. Why: All 5,400 scenes in one test ran past the per-test time limit.
 
+## `plugin/tests/onboarding-flow.test.tsx`
+
+- **Fixture settings differ from defaults.** Decision: The fixture uses non-default settings. Why: Otherwise Use defaults would have nothing to store and the failure path would not run.
+
 ## `plugin/tests/protocol.test.ts`
 
 - **protocol.ts must equal protocol.yon.** Decision: A small reader for protocol.yon's single-line records checks it against hooks/protocol.ts, using a generated fixture. Why: Tests cannot read files, and a full YON parser is not needed for single-line records.
@@ -149,6 +159,14 @@ Decisions behind non-obvious code, grouped by the file they govern.
 ## `plugin/tests/review2-copy.test.ts`
 
 - **No money words or jargon.** Decision: Nothing the drawer, settings or onboarding shows uses money words or jargon; the tab named Cost is the only exception. Why: savepoint is for non-technical users too, and it counts requests, not money.
+
+## `plugin/tests/saves-session-tabs.test.tsx`
+
+- **Chart day count follows bar spacing.** Decision: The chart shows 21 days at 760 px and 14 on a narrow pane. Why: 21 days fit only while bars stay at least 28 px apart; otherwise the chart falls back to 14 days, which can sit closer on very narrow panes.
+
+## `plugin/tests/seeded-cache.test.tsx`
+
+- **Test both slash styles on Windows.** Decision: The test seeds the path with both forward and back slashes. Why: The engine may hand the path back with backslashes on Windows.
 
 ## `plugin/tests/settings.test.ts`
 
@@ -172,10 +190,10 @@ Decisions behind non-obvious code, grouped by the file they govern.
 
 - **Usage prompt through paneOpts.** Decision: The usage prompt option travels through paneOpts, the same path the pane and onboarding use. Why: A stored Off must reach the drawn switch and cards.
 
-## `plugin/tests/words-2d-a.test.ts`, `plugin/tests/words-2d-b.test.ts`
-
-- **Text from the catalog, decisions by id.** Decision: Doctor rows, command replies, toasts, refusals and the native drawer take text from the catalog, and callers decide by outcome ids; English stays byte-identical to the old literals. Why: Code that branches on English text breaks once translated, and English users should see no change.
-
 ## `plugin/tests/verdict.test.tsx`
 
 - **Change count lives on line 1.** Decision: The band's change count shows on line 1, so the verdict can omit "work not saved" even when the facts line is hidden. Why: Line 1 always shows, so repeating the unsaved-work warning in the verdict would state the same fact twice.
+
+## `plugin/tests/words-2d-a.test.ts`, `plugin/tests/words-2d-b.test.ts`
+
+- **Text from the catalog, decisions by id.** Decision: Doctor rows, command replies, toasts, refusals and the native drawer take text from the catalog, and callers decide by outcome ids; English stays byte-identical to the old literals. Why: Code that branches on English text breaks once translated, and English users should see no change.

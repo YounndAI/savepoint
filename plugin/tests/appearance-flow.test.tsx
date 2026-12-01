@@ -34,8 +34,8 @@ test('appearance auto follows a theme row change within one poll, and an unchang
   const before = lists
   await clock.advance(9_000)
   await clock.settle()
-  expect(lists).toBeGreaterThan(before) // it polled
-  expect(await pic(ui)).toBe(dark) // nothing changed, no new picture
+  expect(lists).toBeGreaterThan(before)
+  expect(await pic(ui)).toBe(dark)
   theme = 'light'
   await clock.advance(5_000)
   await clock.settle()
@@ -74,7 +74,6 @@ test('appearance back to Match after Dark reads the theme row fresh and draws li
   await pressIn(pane, 'pane-hit-all', 'tab:Look', clock)
   await pressIn(pane, 'pane-hit-all', 'set:appearance:dark', clock)
   expect(await pic(ui)).toContain('color-scheme:dark')
-  // Claude's theme moves while savepoint is Dark: dark, then back to light.
   theme = 'dark'
   await clock.advance(5_000)
   await clock.settle()

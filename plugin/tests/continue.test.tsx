@@ -41,9 +41,9 @@ async function hopTo($: any, on: any) {
 
 test('Clear and continue arms after a save, then sends the first line once, by default', async ($, on) => {
   const { seen, clock, ui } = await hopTo($, on)
-  await click(ui, 10, 5) // New chat: arms
+  await click(ui, 10, 5)
   await clock.settle()
-  await click(ui, 10, 5) // second press: saves, stores the ticket, clears
+  await click(ui, 10, 5)
   await clock.settle()
   await ui.unmount()
   await ($ as any).classic.SessionStart({ source: 'clear' })
@@ -51,7 +51,6 @@ test('Clear and continue arms after a save, then sends the first line once, by d
   const sent = seen.submits.filter(s => String(s.text) === 'Continue from my save.')
   expect(sent.length).toBe(1)
   expect(((seen as any).fills ?? []).filter((t: string) => t === 'Continue from my save.').length).toBe(0)
-  // A second SessionStart finds no ticket: nothing is sent again.
   await ($ as any).classic.SessionStart({ source: 'clear' })
   await clock.settle()
   expect(seen.submits.filter(s => String(s.text) === 'Continue from my save.').length).toBe(1)
@@ -72,7 +71,7 @@ test('with Wait for me set in the pane, Clear and continue leaves the line as a 
   await press('tab:Continue')
   await press('set:hopContinue:wait')
   await pane.unmount()
-  await click(ui, 10, 5) // Clear and continue: arms
+  await click(ui, 10, 5)
   await clock.settle()
   await click(ui, 10, 5)
   await clock.settle()
@@ -98,7 +97,6 @@ test('Compact and continue compacts this session, keeps the tail, then sends the
   await clock.settle()
   await ($ as any).command.run({ command: 'save', args: '' })
   await clock.settle()
-  // The last messages, read when Compact and continue keeps the tail.
   seen.messages = [
     { role: 'user', text: 'wire the drawer', toolUses: [] },
     { role: 'assistant', text: 'drawer wired', toolUses: [] },
@@ -119,10 +117,10 @@ test('Compact and continue compacts this session, keeps the tail, then sends the
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const ui = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await pic(ui)).not.toContain('Compacts, then restores') // now the row's hover tip
-  await click(ui, 10, 5) // arms
+  expect(await pic(ui)).not.toContain('Compacts, then restores')
+  await click(ui, 10, 5)
   await clock.settle()
-  await click(ui, 10, 5) // compacts
+  await click(ui, 10, 5)
   await clock.settle()
   await ui.unmount()
   expect(compacts.length).toBe(1)
@@ -139,7 +137,7 @@ test('after a "Save first" refusal, the next press only arms; it never clears', 
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const ui = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  await click(ui, 10, 5) // no save yet: refused
+  await click(ui, 10, 5)
   await clock.settle()
   expect(await pic(ui)).toContain('Save first')
   await warm($)
@@ -149,7 +147,7 @@ test('after a "Save first" refusal, the next press only arms; it never clears', 
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const ui2 = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  await click(ui2, 10, 5) // the save is good now: this press arms, nothing more
+  await click(ui2, 10, 5)
   await clock.settle()
   expect(await pic(ui2)).toContain('Press again to confirm')
   expect(seen.submits.filter(s => String(s.text) === 'Continue from my save.').length).toBe(0)
@@ -267,15 +265,14 @@ test('Compact and continue sends nothing when the compaction is skipped', async 
   await ($ as any).command.run({ command: 'savepoint', args: '' })
   await clock.settle()
   const ui = await ($ as any).ui.mount({ ...BAND, surface: 'desktop' })
-  await click(ui, 10, 5) // arms
+  await click(ui, 10, 5)
   await clock.settle()
-  await click(ui, 10, 5) // compaction refused
+  await click(ui, 10, 5)
   await clock.settle()
   await ui.unmount()
   expect(seen.submits.filter(s => String(s.text) === 'Continue from my save.').length).toBe(0)
   expect(((seen as any).fills ?? []).filter((t: string) => t === 'Continue from my save.').length).toBe(0)
   expect(seen.toasts.some(t => t.includes('Compaction did not run') && t.includes('Nothing was sent'))).toBe(true)
-  // A later message carries no save kept from the refused press.
   await ($ as any).prompt.submit({ text: 'next thing' })
   await clock.settle()
   const last = seen.submits[seen.submits.length - 1]
@@ -310,11 +307,11 @@ test('a Continue setting changed between the two presses disarms: the next press
     await clock.settle()
   }
   await press('tab:Continue')
-  await click(ui, 10, 5) // arms with Clearing
+  await click(ui, 10, 5)
   await clock.settle()
   expect(await pic(ui)).toContain('Press again to confirm')
   await press('set:continueBy:compact')
-  await click(ui, 10, 5) // arms again, now for Compact and continue
+  await click(ui, 10, 5)
   await clock.settle()
   expect(await pic(ui)).toContain('Press again to confirm')
   await pane.unmount()

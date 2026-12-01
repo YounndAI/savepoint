@@ -30,19 +30,17 @@ test('first run: the welcome takes the band once; Use defaults applies exactly S
   await clock.settle()
   const ui = await ($ as any).ui.mount({ ...BAND_WIDE, surface: 'desktop' })
   expect(await ui.find({ key: 'welcome-hit' })).toBeDefined()
-  // The halo is a loop inside the welcome picture; no separate frame.
   expect(await svgByAlt(ui, 'Welcome to savepoint: keep your chat through compaction')).toContain('class="sp-halo"')
   expect((await ui.findAll({ type: 'Svg' })).some((x: any) => x?.props?.isInteractive === true)).toBe(false)
   // 11 rows: under the band's 12-row cap with its border.
   const pic = (await ui.findAll({ type: 'Svg' })).find((x: any) => String(x?.props?.alt ?? '').startsWith('Welcome to savepoint'))
   expect(pic?.props?.height).toBe(200)
-  expect(pic?.props?.width).toBe(100 * 7.5 - 12) // fills the band's inner width, no extra inset
+  expect(pic?.props?.width).toBe(100 * 7.5 - 12)
   await pressIn(ui, 'welcome-hit', 'wl-defaults', clock)
   expect(await ui.find({ key: 'welcome-hit' })).toBeUndefined()
   expect(await ui.find({ key: 'band-hit' })).toBeDefined()
   expect((seen as any).kept.get('onboarded')).toBe(true)
   await ui.unmount()
-  // Answered: a new mount shows the normal band.
   const again = await ($ as any).ui.mount({ ...BAND_WIDE, surface: 'desktop' })
   expect(await again.find({ key: 'welcome-hit' })).toBeUndefined()
   await again.unmount()
@@ -90,7 +88,6 @@ test('Set it up opens the dock on step 1; Next, Back, a real setting, Finish and
   expect((seen as any).kept.get('settings')?.autoBankAt).toBe(80)
   await pressIn(pane, 'pane-hit-all', 'ob-back', clock)
   expect(await page()).toContain('>Where saves go<')
-  // The prompt box drives the same steps (the desktop gives the dock no keys).
   const nx: any = await ($ as any).command.run({ command: 'savepoint', args: 'setup next' })
   await clock.settle()
   expect(String(nx?.text ?? '')).toContain('step 3 of 7')
@@ -106,7 +103,6 @@ test('Set it up opens the dock on step 1; Next, Back, a real setting, Finish and
 })
 
 test('Use defaults that cannot be stored keeps the welcome and says so', async ($, on) => {
-  // Settings that differ from the defaults, so Use defaults has to store them.
   const seen = { ...fresh(), store: { settings: { bankMode: 'remind', autoBankAt: 60, keepWarm: '8h' } } as Record<string, unknown>, failWarm: true }
   const clock = engine(on, seen)
   await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true } as any)

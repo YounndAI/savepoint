@@ -165,7 +165,6 @@ test('a save carries frontmatter and writes its session note and the folder map'
   const keys = [...seen.writes.keys()].map(norm)
   expect(keys.some(p => p.endsWith(`/session-${id8}.md`))).toBe(true)
   expect(keys.some(p => p.endsWith('-savepoints-map.md'))).toBe(true)
-  // v2: a short reading line, never the old callout.
   expect(text).not.toContain('> [!info]- How to use this save')
   expect(text).toContain('Reading: ids are stable')
   expect(text).toContain('topic: "savepoint session"')
