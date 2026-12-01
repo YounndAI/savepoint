@@ -40,7 +40,6 @@ test('a seeded cache clock counts cold: the save is written from the conversatio
   const TP = 'C:/Users/test/.claude/projects/demo/abcdef12.jsonl'
   const last = new Date(Date.now() - 20 * 60_000).toISOString()
   const rows = [{ type: 'user', timestamp: last, message: { role: 'user' } }, { type: 'assistant', timestamp: last, message: { model: 'claude-opus-5-5' } }].map(r => JSON.stringify(r)).join('\n') + '\n'
-  // The engine may hand the path back with backslashes on Windows.
   for (const p of [TP, TP.split('/').join('\\')]) seen.writes.set(p, rows)
   on('session.info', () => ({ value: { transcriptPath: TP } }) as any)
   await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true } as any)

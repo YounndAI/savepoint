@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-// Claude Code's footer draws text and glyphs only, not pictures.
-// The engine's footer content is kept (next(e)): a footer hook that draws
-// its own tree without it hides every other mod's footer.
+// Keep next(e): see docs/adr/0005-ui.md "Keep the engine's footer content".
 
 import { stateChanged } from './model'
 import { noteCompact } from './diag'
@@ -34,7 +32,6 @@ export async function restoreFooter($: any) {
   }
 }
 
-// True when the choice was stored; false means it holds only until restart.
 async function persist($: any): Promise<boolean> {
   return $.store.set(FOOTER_KEY, { isPaused: S.isPaused, isBandHidden: S.isBandHidden }).then(() => true).catch(() => false)
 }
@@ -43,7 +40,6 @@ export async function togglePaused($: any) {
   S.isPaused = !S.isPaused
   noteCompact('footer', S.isPaused ? 'paused automatic work' : 'resumed automatic work')
   const isKept = await persist($)
-  // Whole sentences per case, so each language words them its own way.
   if (S.isPaused) $.ui.toast(isKept ? t('footer.toast.paused') : t('footer.toast.pausedNotKept'))
   else $.ui.toast(isKept ? t('footer.toast.on') : t('footer.toast.onNotKept'))
   await stateChanged($)
@@ -68,8 +64,6 @@ export async function showBand($: any) {
 export async function footerBody($: any, e: any, next: any, openMenu: () => void) {
   const engine = await next(e)
   const { Box, Button } = $.ui.resolve(e)
-  // One button, first in the row: the footer cuts what overflows at its end,
-  // and a power glyph here could be confused with another mod's.
   const label = ` ${S.isPaused ? t('footer.label.off') : S.isBandHidden ? t('footer.label.hidden') : t('footer.label.on')} `
   return (
     <Box key="sp-footer" flexDirection="row" alignItems="center" gap={1}>

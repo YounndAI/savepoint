@@ -96,7 +96,6 @@ test('the run log survives a restart: the kept file is merged and loaded, never 
   const after = JSON.parse(h.files[dp]!)
   expect(after.turns.length).toBe(2)
   expect(after.judgeV).toBe(JUDGE_TALLY_V)
-  // A file that cannot be parsed is never overwritten.
   const bad = 'C:/u/.claude/savepoint/diag/bad00000.json'
   const h2 = host({ [bad]: '{broken' })
   expect(await loadDiag(h2.$, bad)).toBe(false)

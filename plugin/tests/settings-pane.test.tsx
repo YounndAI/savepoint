@@ -37,11 +37,11 @@ test('pane clicks: a Band setting and its Undo, a tab, Uninstall asks twice', as
   const page = () => svgByAlt(pane, 'savepoint settings')
   await press('tab:Look')
   expect(await page()).toContain('Background art')
-  await press('set:bandArt:off') // On to Off
+  await press('set:bandArt:off')
   expect(await page()).toContain('Background art: Off')
   await press('undo')
-  expect(await page()).not.toContain('Background art: Off') // the toast is gone
-  await press('set:bandArt:off') // Undo restored On, so this turns it Off again
+  expect(await page()).not.toContain('Background art: Off')
+  await press('set:bandArt:off')
   expect(await page()).toContain('Background art: Off')
   await press('tab:About')
   await press('uninstall')

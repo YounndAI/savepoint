@@ -153,7 +153,6 @@ async function openTab($: any, on: any, tab: string) {
     await clock.settle()
   }
   const page = async () => String((await pane.findAll({ type: 'Svg' })).find((x: any) => x?.props?.alt === 'savepoint settings')?.props?.source ?? '')
-  // Saves and Session are the two views of History.
   if (tab === 'Saves' || tab === 'Session') {
     await press('tab:History')
     await press(tab === 'Saves' ? 'history:saves' : 'history:session')
@@ -181,10 +180,8 @@ test('Saves tab: fits and keeps every target apart at 340, 520 and 760 px, plain
   const ids = s.regions.map(r => r.id)
   for (const id of ['saves-scope:all', 'saves-day:2026-11-22', 'saves-day-x', 'saves-sort:largest', 'saves-find', 'saves-clear', 'set:savesPerPage:20', `open:${ROWS[0]!.path}`]) expect(ids).toContain(id)
   expect(s.svg()).toContain('2 of 24 match')
-  // The chart keeps bars at least 28 px apart: 21 days at 760 px, 14 on a narrow pane.
   expect(paneScene(paneData(760, 'Saves') as any).svg()).toContain('SAVES PER DAY · LAST 21 DAYS')
   expect(paneScene(paneData(380, 'Saves') as any).svg()).toContain('SAVES PER DAY · LAST 14 DAYS')
-  // Armed Delete says Confirm in words, in the same slot.
   const idle = paneScene(paneData(760, 'Saves') as any).regions.find(r => r.id === `del:${ROWS[1]!.path}`)!
   const armedScene = paneScene(paneData(760, 'Saves', { deleteArmed: ROWS[1]!.path }) as any)
   const armed = armedScene.regions.find(r => r.id === `del:${ROWS[1]!.path}`)!
@@ -210,11 +207,9 @@ test('Session tab: fits and keeps every target apart at 340, 520 and 760 px in e
   const t = paneScene(paneData(760, 'Session', { session: SESSION }) as any)
   const svg = t.svg()
   expect(svg).toContain('58852124 to 3ddd5926')
-  // The sub-views are count tiles: Timeline with its 18 events.
   expect(svg).toContain('>TIMELINE<')
   expect(svg).toContain('>18<')
   expect(svg).toContain('clear and continue')
-  // The whole snapshot row opens it, not only the icon.
   const row = t.regions.find(r => r.id === 'sess-row:D:/w/h/a.md')!
   expect(row.w).toBeGreaterThan(600)
   const d = paneScene(paneData(520, 'Session', { session: SESSION, sessQuery: { ...SESSION_QUERY, sub: 'dropped' } }) as any)
@@ -226,7 +221,7 @@ test('Saves clicks: scope, sort, a day bar, a tag chip, Find and its chip, per p
   const { pane, press, page, seen, clock } = await openTab($, on, 'Saves')
   expect(await page()).toContain('Older cache work')
   expect(await page()).toContain('This project 3')
-  await press('saves-scope:session') // this session and the one it came from
+  await press('saves-scope:session')
   expect(await page()).toContain('Cache and band')
   expect(await page()).not.toContain('Older cache work')
   await press('saves-scope:project')
@@ -239,7 +234,7 @@ test('Saves clicks: scope, sort, a day bar, a tag chip, Find and its chip, per p
   await press('saves-day-x')
   await press('saves-tag:cache')
   expect(await page()).toContain('2 of 3 match')
-  await press('saves-tag:cache') // pressed again: off
+  await press('saves-tag:cache')
   expect(await page()).not.toContain('match')
   await press('saves-find')
   expect(seen.fills).toContain('/savepoint find ')
@@ -271,7 +266,6 @@ test('Session clicks: a session row filters, sub-views switch, Copy all ids, Bri
   expect(await page()).toContain('use tabs')
   await press('sess-sub:dropped')
   expect(await page()).toContain('Sparkline of cost')
-  // Bring back runs in code: the first press only arms; nothing reaches the prompt box.
   await press('sess-bring:0')
   expect(await page()).toContain('Press again to bring back')
   await press('sess-bring:0')

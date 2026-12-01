@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// The settings pane. Drawn like the band's menu (svg-kit.ts): one picture with
-// its hover marks, a transparent click layer (svg-hit.tsx).
 
 import { caught, diag, noteCompact, writeDiag } from './diag'
 import { getModel, isArmFresh, isFlashShown, isUndoShown, refreshModel, stateChanged } from './model'
@@ -47,7 +45,6 @@ import { archiveView, droppedIdOf, idsText, liftDropped, orderSessions, savesLis
 const SCOPES: readonly SavesScope[] = ['session', 'project', 'global', 'custom', 'all']
 const SORT_KEYS: readonly SavesSort[] = ['newest', 'oldest', 'largest', 'az']
 
-// Confirm from isCopied, not from the promise resolving.
 async function copyWith($: any, id: string, text: string) {
   const ok = await $.ui.copy({ text }).then((r: any) => r?.isCopied === true).catch(() => false)
   S.flash = flashOf(id, ok ? ref('flash.copied') : ref('flash.notCopied'), ok ? 'done' : 'refused', Date.now())
@@ -63,7 +60,6 @@ function sessionPages(q: SessionQuery) {
   return 1
 }
 
-// Only what the tab shows acts: every id is checked against the view.
 async function sessionPress($: any, id: string) {
   const v = S.paneSession
   if (!v) return
@@ -117,8 +113,6 @@ async function sessionPress($: any, id: string) {
     if (!v.events.some(e => e.kind === 'hop' && e.from === from && e.to === to) || !to) return
     return copyWith($, id, to)
   }
-  // Bring back: the first press arms, a second within 20 s lifts it in code
-  // through the one save path. The model never edits ## Dropped.
   if (id.startsWith('sess-bring:')) {
     const it = v.dropped[Number(id.slice(11))]
     if (!it || !v.savePath) return
@@ -149,11 +143,7 @@ async function sessionPress($: any, id: string) {
 const BRING_CONFIRM_MS = 20_000
 let bringArmed: { id: string; at: number } | null = null
 
-// Lift a dropped item in code: mark it (lifted by [new]) with its ledger words
-// as a new ruling, then commit through commitSave so the guard writes the
-// ledger rows. Null on success, else why not, as an id.
 export type BringFail = 'unread' | 'missing' | 'unwritten'
-// One whole sentence per reason, so no language has to fit a stitched clause.
 const bringFailed = (why: BringFail) => (why === 'unread' ? t('settings.say.bringFailed.unread') : why === 'missing' ? t('settings.say.bringFailed.missing') : t('settings.say.bringFailed.unwritten'))
 export async function bringBack($: any, savePath: string, it: DroppedItem): Promise<BringFail | null> {
   const text = await $.fs.read(savePath).then((s: any) => String(s ?? '')).catch(() => null)
@@ -170,7 +160,6 @@ export async function bringBack($: any, savePath: string, it: DroppedItem): Prom
   return null
 }
 
-// Claude walks the session's history and checks the save.
 export async function reviewSession($: any) {
   const v = S.paneSession ?? (await refreshSessionView($).catch(() => null))
   if (!v || !v.savePath) {
@@ -187,16 +176,12 @@ export async function reviewSession($: any) {
 
 export const PANE_ID = 'savepoint-settings'
 
-// The one place S.paneSaves is built, so no field drops on the way. A load
-// that threw is an unreadable folder, never "no saves". Each build bumps rev,
-// which is in the redraw key, so a changed row at the same count still redraws.
 let paneRev = 0
 function toPaneSaves(sv: ScopeList | null): NonNullable<typeof S.paneSaves> {
   paneRev += 1
   if (!sv) return { rows: [], count: 0, folder: S.paneSaves?.folder ?? '', page: 0, pages: 1, latestMs: S.paneSaves?.latestMs ?? null, isUnreadable: true, rev: paneRev, scope: S.paneQuery.scope, counts: S.paneSaves?.counts, folders: S.paneSaves?.folders }
   const latest = sv.rows.reduce((m, r) => Math.max(m, r.mtimeMs), 0)
   const lv = savesListView(sv.rows, S.paneQuery, S.opts.savesPerPage)
-  // A delete of the last row on a page moves back a page.
   S.paneQuery = { ...S.paneQuery, scope: sv.scope, page: lv.page }
   return { rows: sv.rows, count: sv.count, folder: sv.folder, page: lv.page, pages: lv.pages, latestMs: latest > 0 ? latest : null, isUnreadable: sv.isUnreadable, rev: paneRev, scope: sv.scope, counts: sv.counts, folders: sv.folders }
 }
@@ -207,8 +192,6 @@ async function loadPaneSaves($: any) {
   return loadScope($, S.paneQuery.scope, chain, roots.project, roots.global).catch(() => null)
 }
 
-// Only the newest reload applies; the drawer's list reloads only while on
-// screen.
 let reloadSeq = 0
 export async function refreshSaveLists($: any) {
   const seq = ++reloadSeq
@@ -233,16 +216,13 @@ export async function refreshSaveLists($: any) {
   await stateChanged($)
 }
 
-// A save just landed: reload the open lists now, not at the next tick (up to
-// 15 s later).
 export async function reloadIfStale($: any) {
   if (!S.isSavesStale) return
   S.isSavesStale = false
   await refreshSaveLists($)
 }
 
-// Safety: open only a save listed on screen right now. That covers a custom
-// save folder without trusting any other path.
+// Open only saves in the loaded lists: see docs/adr/0005-ui.md "Act only on saves in the loaded lists".
 export function isListedSave(path: string) {
   return (S.saves?.rows ?? []).some(r => r.path === path) || (S.paneSaves?.rows ?? []).some(r => r.path === path)
 }
@@ -251,29 +231,23 @@ function isShownFolder(path: string) {
   return (S.paneFolders ?? []).some(f => f.path === path) || Object.values(S.paneSaves?.folders ?? {}).some(f => f === path)
 }
 
-// A toast that never throws (a host may answer it with no promise).
 async function say($: any, text: string) {
   await Promise.resolve()
     .then(() => $.ui.toast(text))
     .catch(() => undefined)
 }
 
-// One redraw now: the model's redraw gate (model.ts) does not see the setup
-// step, the welcome's hover or a key focus, so these changes bump the tick.
 export async function redrawNow($: any) {
   await refreshModel($).catch(() => undefined)
   await bumpTick($)
 }
 
-// null shows the settings tabs; 0 to 6 a setup step; SETUP_STEPS the Done page.
 let setupStep: number | null = null
 let paneFocus: string | null = null
 let historyView: 'session' | 'saves' = 'session'
 let aboutView: 'about' | 'doctor' = 'about'
-// Export and Settle: dock views over the tabs, opened from the drawer or a page.
 let dockView: 'export' | 'settle' | null = null
 export const dockViewNow = () => dockView
-// The control last pressed, drawn pressed for PRESS_MS (see marksParts).
 export const PRESS_MS = 350
 let pressed: { id: string; at: number } | null = null
 export function pressedNow(now = Date.now()) {
@@ -303,8 +277,6 @@ export async function startSetup($: any, step = 0) {
   return isOpen
 }
 
-// Exactly SETUP_DEFAULTS, through the normal settings path; nothing else
-// changes. Returns whether every one now holds.
 export async function useDefaults($: any) {
   for (const [field, value] of SETUP_DEFAULTS) {
     const g = paneSeg(field)
@@ -312,7 +284,6 @@ export async function useDefaults($: any) {
     await applySetting($, { field, label: g.label, hint: g.hint, options: g.options, isNumber: g.isNumber }, value)
   }
   const ok = SETUP_DEFAULTS.every(([field, value]) => String((S.opts as any)[field]) === value)
-  // Three changes at once: one Undo would only undo the last, so none is offered.
   S.undo = null
   S.applied = null
   noteCompact('pane', `setup defaults ${ok ? 'applied' : 'not all applied'}`)
@@ -321,12 +292,9 @@ export async function useDefaults($: any) {
   return ok
 }
 
-// Setting changes go through the dock's own set: path (paneMessage).
 async function setupPress($: any, id: string) {
   const step = setupStep ?? 0
   if (id === 'ob-defaults') {
-    // Answered only when every default applied; otherwise the step stays
-    // (applySetting has already toasted which setting failed).
     if (!(await useDefaults($))) return redrawNow($)
     setupStep = SETUP_STEPS
     paneFocus = null
@@ -334,7 +302,6 @@ async function setupPress($: any, id: string) {
     return redrawNow($)
   }
   if (id === 'ob-folder:project') {
-    // Already the folder in use: say so, never a dead press.
     if (S.sessionFolder === null) return say($, t('settings.say.folderSame'))
     const why = await setSessionFolder($, null)
     await say($, why ?? t('settings.say.folderProject'))
@@ -371,7 +338,6 @@ export async function openPane($: any, setup: number | null = null): Promise<boo
   noteCompact('pane', 'open')
   const isOpen = await $.ui
     .open({ id: PANE_ID, title: 'savepoint', focus: true, closeOnEscape: true })
-    // A resolved { isPlaced: false } means the host left the pane undrawn.
     .then((r: any) => {
       if (r?.isPlaced === false) noteCompact('pane', `not placed: ${String(r?.reason ?? '').slice(0, 120)}`)
       return r?.isPlaced !== false
@@ -384,7 +350,6 @@ export async function openPane($: any, setup: number | null = null): Promise<boo
   return isOpen
 }
 
-// Find goes through the prompt box because keys never reach the pane.
 export async function findSaves($: any, words: string) {
   const find = words.trim().slice(0, 80)
   S.paneQuery = { ...S.paneQuery, find: find === '' ? null : find, page: 0 }
@@ -457,12 +422,9 @@ async function savesPress($: any, id: string) {
   }
 }
 
-// The last pane picture, reused while nothing it shows changes (see menu.tsx).
 type Drawn = { key: string; svg: string; regions: Region[]; vis: Record<string, VisBox>; cards: Box[]; texts: Box[]; h: number }
 let lastPane: Drawn | null = null
 
-// What the live tiles read, refreshed off the draw path. Only tracked data;
-// never money.
 type LiveRead = { ctx: number | null; lastMainAt: number | null; seededAt: number | null; ttlFromEngine: boolean; ttl: number | null; lastName: string | null; at: number }
 let liveRead: LiveRead | null = null
 let liveBusy = false
@@ -484,8 +446,6 @@ export async function refreshPaneLive($: any) {
   }
 }
 
-// Today's count and the last 12 hours, oldest first. Only keep-warm pings
-// count: saves and refresh checks share the log.
 export function warmCounts(log: readonly { at: string; kind?: string; ok: boolean; read: number }[], now: number) {
   const today = new Date(now).toDateString()
   const hours = Array.from({ length: 12 }, () => 0)
@@ -510,19 +470,15 @@ function liveOf(now: number): PaneLive {
   const warm = warmCounts(diag.warm, now)
   return {
     ctx: r?.ctx ?? null,
-    // Whole minutes, so the picture changes at most once a minute.
     cacheLeft: left === null ? null : Math.ceil(left / 60_000) * 60_000,
     cacheTtl: r?.ttl ?? null,
     warmToday: warm.today,
     warmHours: warm.hours,
     warmReadMax: warm.readMax,
-    // The session total shows with both switches off too.
     judge: { ...diag.judge },
   }
 }
 
-// The settings the pane draws: every option key, taken from the defaults, so
-// no control can show the default while its stored value differs.
 export function paneOpts(o: any) {
   const out: any = {}
   for (const k of Object.keys(DEFAULT_OPTIONS)) out[k] = o?.[k] ?? (DEFAULT_OPTIONS as any)[k]
@@ -532,8 +488,6 @@ export function paneOpts(o: any) {
 export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string | undefined, brand?: Record<string, string>) {
   const ui = $.ui.resolve(e)
   const { Box, Text, Svg, Client } = ui
-  // No drawn controls (terminal, or a refused click layer): say so plainly,
-  // never a dead picture.
   if (!Svg || !Client || S.isTabsFailed) {
     const why = !Svg || !Client ? t('settings.say.desktopOnly') : t('settings.say.drawFailed')
     return (
@@ -549,7 +503,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
   const u = isUndoShown() ? S.undo : null
   const ps = S.paneSession
   const data: PaneData = {
-    // The language pick lives in its own store key (hooks/i18n), not in S.opts.
     opts: { ...paneOpts(o), language: snapshot().pick },
     jevKeyFrom: jevKeySource(),
     width,
@@ -560,7 +513,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
     brand,
     applied: S.applied,
     flash: isFlashShown() ? S.flash : null,
-    // Made when drawn, so a language switch shows the Undo in the new language.
     undo: u ? { label: undoWords(u, snapshot().pick), at: u.at, field: u.field } : null,
     isArmed: S.paneArmed && isArmFresh(S.paneArmedAt),
     isPaused: S.isPaused,
@@ -583,7 +535,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
     lastSaveMs: getModel()?.savedAt ?? S.paneSaves?.latestMs ?? null,
     lastSaveName: getModel()?.savedAt != null ? (liveRead?.lastName ?? null) : null,
     live: liveOf(Date.now()),
-    // One cache reading shared by band, drawer and dock.
     cache: cacheOfModel(),
     historyView,
     aboutView,
@@ -591,8 +542,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
     doctorArmed: doctorArmed(),
     doctorBusy: doctorBusy(),
   }
-  // The live tiles read atoms off the draw path: a stale reading starts a
-  // refresh that redraws only when something they show changed.
   if (liveRead === null || Date.now() - liveRead.at > LIVE_MS) void refreshPaneLive($).catch(() => undefined)
   const setup: SetupData | null = setupStep === null ? null : { ...data, step: setupStep, fileName: reprimeName(), folderWhere: folderWhere(data) }
   const key = JSON.stringify({ ...data, now: Math.floor(data.now / 60_000), setup: setup ? [setup.step, setup.fileName] : null, lang: langKey() })
@@ -604,7 +553,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
   const dr = lastPane
   const rows = Math.ceil(dr.h / 20)
   const tip = setup ? setupTip(S.paneHover) : tipFor(S.paneHover, S.paneDeleteArmed, data.flash, width < 560)
-  // Hover, press, focus and tooltip are drawn into the view's own picture.
   const marks = marksParts(width, rows * 20, palette(scheme), dr.vis, { hover: S.paneHover, focus: paneFocus && dr.vis[paneFocus] ? paneFocus : null, tip, pressed: pressedNow(), regions: dr.regions, cards: dr.cards, texts: dr.texts })
   const source = withMarks(dr.svg, marks)
   dr.svg = stillOf(dr.svg)
@@ -620,11 +568,6 @@ export function paneBody($: any, e: any, scheme: 'dark' | 'light', logo: string 
   )
 }
 
-// Export or Settle in the dock: the drawer's view, drawn at the dock's width
-// inside its 2-cell margin, with the same hover, tooltip and click layer.
-// Pure: the dock view's picture at its box size. The picture is as tall as
-// its box: a shorter viewBox is centred in the box (letterboxed), which put
-// every control 10 px below its hover box and click region.
 export function dockViewDraw(view: 'export' | 'settle', cols: number, scheme: 'dark' | 'light') {
   const innerCols = cols - 4
   const w = innerCols * CELL - 4
@@ -667,7 +610,6 @@ async function closeDockView($: any) {
   return redrawNow($)
 }
 
-// The folder in use, as the Saving page shows it; null when not known yet.
 function doctorFolder() {
   const f = S.paneSaves?.folders?.session ?? S.paneSaves?.folder ?? ''
   return f === '' ? null : f
@@ -703,7 +645,6 @@ export async function paneMessage($: any, data: any) {
   }
   const id = typeof data?.press === 'string' ? data.press : null
   if (!id) return
-  // The run log keeps the action, never the save's path.
   noteCompact('pane', `press ${id.replace(/^(del|share):[\s\S]*$/, '$1:save')}`)
   showPressed($, id)
   void writeDiag($).catch(() => undefined)
@@ -722,12 +663,9 @@ export async function paneMessage($: any, data: any) {
     }
     return
   }
-  // Delete asks twice; any other press cancels the ask.
   if (id.startsWith('del:')) {
     const path = id.slice(4)
     if (!isListedSave(path)) return
-    // The ask lasts HOP_ARM_MS, like the drawer's continue; an old ask is
-    // asked again.
     if (S.paneDeleteArmed !== path || !isArmFresh(S.paneDeleteArmedAt)) {
       S.paneDeleteArmed = path
       S.paneDeleteArmedAt = Date.now()
@@ -740,7 +678,6 @@ export async function paneMessage($: any, data: any) {
       return stateChanged($)
     }
     if (ok) {
-      // Its notes and last-messages files go with it.
       for (const side of [path.replace(/\.md$/i, '.notes.md'), path.replace(/\.md$/i, '.tail.md')]) {
         if ((await $.fs.exists(side).catch(() => false)) && (await trashPath($, side).catch(() => false)) !== true) noteCompact('pane', `sidecar not moved: ${side.endsWith('.notes.md') ? 'notes' : 'last messages'}`)
       }
@@ -792,7 +729,6 @@ export async function paneMessage($: any, data: any) {
     if (value === undefined) return
     S.flash = null
     S.applied = null
-    // A new page size starts the list again from the newest.
     if (field === 'savesPerPage') S.paneQuery = { ...S.paneQuery, page: 0 }
     await applySetting($, { field, label: g.label, hint: g.hint, options: g.options, isNumber: g.isNumber }, value)
     if (field === 'savesPerPage') {
@@ -801,13 +737,13 @@ export async function paneMessage($: any, data: any) {
     }
     return
   }
-  // Only paths listed on screen.
+  // Act only on paths in the loaded lists: see docs/adr/0005-ui.md "Act only on saves in the loaded lists".
   if (id.startsWith('copy:') || id.startsWith('cont:')) {
     const path = id.slice(5)
     if (!isListedSave(path) && !(id.startsWith('copy:') && isShownFolder(path))) return
     return copyWith($, id, id.startsWith('cont:') ? newSessionPrompt(path) : winPath(path))
   }
-  // The key is set only in savepoint's settings dialog (secure storage).
+  // The key is set only in secure settings: see docs/adr/0005-ui.md "Jev key stays in secure storage".
   if (id === 'jev-key:configure') {
     const how = await openJevConfigure($)
     if (how !== 'ran') await say($, how === 'filled' ? t('settings.say.configureFilled') : t('settings.say.configureType'))
@@ -829,20 +765,16 @@ export async function paneMessage($: any, data: any) {
   if (id.startsWith('use:') || id === 'reset-folder') {
     const path = id === 'reset-folder' ? null : id.slice(4)
     if (path !== null && !isShownFolder(path)) return
-    // The settings' own folder is "no session folder", not a copy of it.
     const isSettings = path !== null && (S.paneFolders ?? []).some(f => normPath(f.path) === normPath(path) && f.isSettings)
     const why = await setSessionFolder($, isSettings ? null : path)
     if (why) await $.ui.toast(why).catch(() => undefined)
     else if (path === null || isSettings) await $.ui.toast(t('settings.say.sessionSettings')).catch(() => undefined)
     else await $.ui.toast(t('settings.say.sessionFolder', { path: winPath(path) })).catch(() => undefined)
-    // The list follows the folder now in use.
     if (!why) S.paneQuery = { ...S.paneQuery, scope: 'session', page: 0 }
     await refreshSaveLists($)
     return
   }
   if (id.startsWith('tab:') || id.startsWith('go-tab:')) {
-    // go-tab: a page's own link to another page; its own id, so its hover
-    // box never takes the strip tab's.
     const t = tabOf(id.slice(id.indexOf(':') + 1))
     if (t === S.paneTab) return
     S.paneTab = t
@@ -853,13 +785,12 @@ export async function paneMessage($: any, data: any) {
       if (list) S.paneSaves = toPaneSaves(list)
     }
     if (t !== TAB_ID.About) aboutView = 'about'
-    // Redraw first; the remembered tab is written after, never in the way.
     await stateChanged($)
     void $.store.set(PANE_TAB_KEY, t).catch(() => undefined)
     return
   }
   if (id === 'madeby' || id === 'madeby-h') return openUrl($, 'https://allemaar.com/')
-  // The Lyt and YounndAI pages: only the fixed links and copy texts in brand-pages.ts.
+  // Fixed brand links only: see docs/adr/0005-ui.md "Brand pages use fixed links".
   if (id.startsWith('link:')) {
     const url = BRAND_LINKS[id]
     if (!url) return
@@ -874,7 +805,6 @@ export async function paneMessage($: any, data: any) {
   if (id === 'cache:warm') return warmNow($)
   if (id === 'cache:save') {
     S.failed = null
-    // The reason goes into the save prompt for the model, which stays English.
     await submitBank($, 'Save requested from the settings.', true)
     return reloadIfStale($).catch(() => undefined)
   }
@@ -887,9 +817,7 @@ export async function paneMessage($: any, data: any) {
     return stateChanged($)
   }
   if (id === 'undo') {
-    // Undo of Per page reloads the list too, from its first page.
     const isPer = S.undo?.field === 'savesPerPage'
-    // The shared Undo (menu.tsx undoLast) also puts a language back.
     await undoLast($)
     if (isPer) {
       S.paneQuery = { ...S.paneQuery, page: 0 }
@@ -912,7 +840,6 @@ export async function paneMessage($: any, data: any) {
     S.paneArmed = false
     return stateChanged($)
   }
-  // Open folder in the pane opens a folder it shows, not the drawer's.
   if (id.startsWith('folder:')) {
     if (!isShownFolder(id.slice(7))) return
     return menuPress($, id)

@@ -18,10 +18,6 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { settleToolArgs } from '../hooks/settle'
 
-// Agent tools: save_draft (the turn save hands its body to code, which runs
-// commitSave) and settle (an answer to an open conflict through the Settle
-// card's path). Driven through the real hooks: command.run, tool.call/run,
-// turn.start and turn.complete.
 
 const ROOT = 'C:/work/demo'
 const SID = 'abcdef12-0000-0000-0000-000000000000'
@@ -64,7 +60,6 @@ function engine(on: any, seen: Seen) {
 const body = (...sections: string[]) => ['# Trip plan', '', '> **Now:** planning the Lisbon trip.', '', '## Intent', 'A calm three-day Lisbon trip.', '', ...sections, ''].join('\n')
 const saveFile = (seen: Seen) => [...seen.writes.keys()].find(p => p.includes('/.claude/savepoints/') && !p.includes('/.staging/') && p.endsWith(`${SID.slice(0, 8)}.md`))
 
-// A cold /save asks for a turn; the turn calls save_draft; the turn ends.
 async function turnSave($: any, clock: any, seen: Seen, text: string, turnId: string) {
   await $.command.run({ command: 'save', args: '' })
   await clock.settle()

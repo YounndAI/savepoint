@@ -19,7 +19,6 @@ import { expect, test } from 'claude-code/testing'
 import { caught, diag, drawFailText, safeReason } from '../hooks/diag'
 import { drawFailed } from '../hooks/register'
 
-// A throwing view draws one line; press failures reach diag without the key.
 
 test('safeReason hides the key and key lines', () => {
   expect(safeReason(new Error('bad TYPESAFE_API_KEY=abc123 here'))).toBe('bad TYPESAFE_API_KEY=[hidden] here')
