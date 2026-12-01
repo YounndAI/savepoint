@@ -9,14 +9,20 @@
 <h1 align="center">savepoint</h1>
 
 <p align="center">
-  A band above the Claude Code prompt box that shows where your chat stands,<br />
-  saves it before it fills, carries the save into a fresh start, and can keep the cache warm.<br />
-  <em>Read before you trust.</em><br />
-  Part of <a href="https://github.com/YounndAI">YounndAI™</a>.
+  Long Claude Code chats fill up and compact, and the decisions you made get lost.<br />
+  savepoint saves your goal, decisions and next steps to a plain Markdown file before that happens,<br />
+  then continues in a fresh chat from that save. No prompts to write, no handoff system to build.
 </p>
 
+```text
+claude plugin marketplace add YounndAI/savepoint
+claude plugin install savepoint@savepoint
+```
+
+<p align="center">Free, Apache-2.0. Works in the terminal and the desktop app's Code tab.</p>
+
 <p align="center">
-  <a href="#pick-up-exactly-where-you-left-off">Start</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="docs/README.md">Guides</a> · <a href="GLOSSARY.md">Glossary</a> · <a href="SCOPE.md">Scope</a> · <a href="#updating">Update</a> · <a href="#for-agents">For agents</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/YounndAI/savepoint/discussions">Discussions</a> · <a href="LICENSE">Apache 2.0</a>
+  <a href="#pick-up-exactly-where-you-left-off">Start</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="docs/README.md">Guides</a> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -41,6 +47,9 @@
   <img alt="Saved: Everything so far is kept, as of 14m ago." src="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/state-saved-light.svg" width="720" />
 </picture>
 </p>
+
+<p align="center"><em>Read before you trust.</em> Part of <a href="https://github.com/YounndAI">YounndAI™</a>.<br />
+<a href="GLOSSARY.md">Glossary</a> · <a href="SCOPE.md">Scope</a> · <a href="#updating">Update</a> · <a href="#for-agents">For agents</a> · <a href="https://github.com/YounndAI/savepoint/discussions">Discussions</a> · <a href="LICENSE">Apache 2.0</a></p>
 
 <p align="center">
 <picture>
