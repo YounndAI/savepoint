@@ -17,7 +17,7 @@
 // The Menu: the drawer under the band row, or a section view (Settings,
 // Saves, All saves) that takes the band over.
 
-import { caught, diagPath, noteCompact, writeDiag } from './diag'
+import { caught, diagPath, noteCompact, pressForLog, writeDiag } from './diag'
 import { handoffCopy, type CopyResult } from './handoff'
 import { clearGuard, compactArm, hopArm, hopCheck, isAgentRefusal, newSessionArm } from './hop'
 import { verifiedSave } from './handoff'
@@ -498,7 +498,7 @@ async function openSaves($: any, view: 'saves' | 'all', scope: 'project' | 'all'
 }
 
 export async function menuPress($: any, id: string) {
-  noteCompact('menu', `press ${id}`)
+  noteCompact('menu', `press ${pressForLog(id)}`)
   const isHopArmed = id === 'hop' && S.flash?.id === 'hop' && flashKind(S.flash) === 'armed' && isFlashShown()
   if (!id.startsWith('remove:')) S.flash = null
   S.applied = null

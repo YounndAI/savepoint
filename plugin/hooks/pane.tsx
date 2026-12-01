@@ -15,7 +15,7 @@
  */
 
 
-import { caught, diag, noteCompact, writeDiag } from './diag'
+import { caught, diag, noteCompact, pressForLog, writeDiag } from './diag'
 import { getModel, isArmFresh, isFlashShown, isUndoShown, refreshModel, stateChanged } from './model'
 import { applySetting, cacheOfModel, dockMenuData, dockSectionPress, endExample, finishOnboard, loadDockView, MENU_VERSION, menuPress, settleCount, undoLast } from './menu'
 import { drawerTip, exportScene, settleScene } from './menu-scenes'
@@ -645,7 +645,7 @@ export async function paneMessage($: any, data: any) {
   }
   const id = typeof data?.press === 'string' ? data.press : null
   if (!id) return
-  noteCompact('pane', `press ${id.replace(/^(del|share):[\s\S]*$/, '$1:save')}`)
+  noteCompact('pane', `press ${pressForLog(id)}`)
   showPressed($, id)
   void writeDiag($).catch(() => undefined)
   if (id === 'dock:export' || id === 'dock:settle') return openDockView($, id === 'dock:export' ? 'export' : 'settle')

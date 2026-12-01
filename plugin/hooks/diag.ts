@@ -111,6 +111,13 @@ export function noteCompact(how: string, result: string) {
   diag.compacts = [...diag.compacts, { at: new Date().toISOString(), how, result }].slice(-20)
 }
 
+export function pressForLog(id: string): string {
+  const m = /^([^:]+):([\s\S]*)$/.exec(id)
+  if (!m) return id
+  if (m[1] === 'del' || m[1] === 'share') return `${m[1]}:save`
+  return /[\\/]/.test(m[2]!) ? `${m[1]}:path` : id
+}
+
 export function noteLang(line: string) {
   diag.lang = [...diag.lang, { at: new Date().toISOString(), line }].slice(-20)
 }
