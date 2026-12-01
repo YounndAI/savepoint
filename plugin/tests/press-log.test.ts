@@ -21,7 +21,7 @@ import { pressForLog } from '../hooks/diag'
 test('the run log never keeps a path from a press id', () => {
   expect(pressForLog('del:C:/work/Private Plan.md')).toBe('del:save')
   expect(pressForLog('share:/home/ana/x.md')).toBe('share:save')
-  expect(pressForLog(String.raw`copy:C:\Users\ana\a.md`)).toBe('copy:path')
+  expect(pressForLog(String.raw`copy:D:\notes\a.md`)).toBe('copy:path')
   expect(pressForLog('cont:/Users/ana/s.md')).toBe('cont:path')
   expect(pressForLog('open:D:/x/.claude/savepoints/a.md')).toBe('open:path')
   expect(pressForLog('sess-row:/tmp/s/2026.md')).toBe('sess-row:path')
