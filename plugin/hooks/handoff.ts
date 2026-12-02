@@ -53,7 +53,7 @@ export function textHash(s: string) {
   return `${s.length}:${hashOf(s)}`
 }
 
-export type TurnMark = { n: number; last: string | null }
+export type TurnMark = { n: number; last: string | null; anchor?: string | null }
 
 export function isPersonTurn(m: any) {
   if (m?.role !== 'user' || typeof m.text !== 'string') return false
@@ -68,8 +68,25 @@ export function turnMark(msgs: unknown): TurnMark | null {
   return { n: turns.length, last: last ? textHash(String(last.text).trim()) : null }
 }
 
+async function lastRowId($: any): Promise<string | null> {
+  const r: any = await $.session.messages({ last: 1 }).catch(() => null)
+  const id = Array.isArray(r) ? r[r.length - 1]?.uuid : undefined
+  return typeof id === 'string' && id !== '' ? id : null
+}
+
+export async function markOf($: any, msgs: unknown, anchor?: string | null): Promise<TurnMark | null> {
+  const mark = turnMark(msgs)
+  return mark === null ? null : { ...mark, anchor: anchor === undefined ? await lastRowId($) : anchor }
+}
+
+export async function readMarked($: any): Promise<{ msgs: any; mark: TurnMark | null }> {
+  const anchor = await lastRowId($)
+  const msgs: any = await $.session.messages().catch(() => null)
+  return { msgs, mark: await markOf($, msgs, anchor) }
+}
+
 export async function currentMark($: any): Promise<TurnMark | null> {
-  return turnMark(await $.session.messages().catch(() => null))
+  return (await readMarked($)).mark
 }
 
 export type StampTurns = TurnMark | null | 'now' | 'keep'
@@ -81,7 +98,10 @@ export async function stampSave($: any, path: string, opts: { onlyIfCurrent?: bo
   const mark = turns === 'now' ? await currentMark($) : turns
   await setBank($, b => {
     if (opts.onlyIfCurrent && (typeof b.lastReprimePath !== 'string' || normPath(b.lastReprimePath) !== normPath(path))) return b
-    const fresh = mark === 'keep' ? { savedTurns: b.savedTurns ?? null, savedLast: b.savedLast ?? null } : { savedTurns: mark?.n ?? null, savedLast: mark?.last ?? null }
+    const fresh =
+      mark === 'keep'
+        ? { savedTurns: b.savedTurns ?? null, savedLast: b.savedLast ?? null, savedAnchor: b.savedAnchor ?? null }
+        : { savedTurns: mark?.n ?? null, savedLast: mark?.last ?? null, savedAnchor: mark?.anchor ?? null }
     if (text === null || !st) return { ...b, lastReprimeAt: Number(st?.mtimeMs) || Date.now(), lastReprimePath: path, lastReprimeHash: null, ...fresh }
     return { ...b, lastReprimeAt: Number(st.mtimeMs) || Date.now(), lastReprimePath: path, lastReprimeHash: textHash(text), ...fresh }
   })
@@ -98,12 +118,27 @@ export async function saveState($: any, bank: BankState, path: string): Promise<
   return typeof bank.lastReprimeAt === 'number' && Math.abs(Number(stat.mtimeMs) - bank.lastReprimeAt) <= 5_000 ? 'ok' : 'changed'
 }
 
+const AFTER_PAGE = 4096
+const AFTER_PAGES_MAX = 8
+
 export function isStaleMark(bank: BankState, now: TurnMark | null) {
   if (typeof bank.savedTurns !== 'number' || now === null) return false
   return now.n > bank.savedTurns || (now.n > 0 && now.last !== (bank.savedLast ?? null))
 }
 
 export async function isStaleSave($: any, bank: BankState) {
+  if (typeof bank.savedAnchor === 'string' && bank.savedAnchor !== '') {
+    let from = bank.savedAnchor
+    for (let page = 0; page < AFTER_PAGES_MAX; page++) {
+      const after: any = await $.session.messages({ after: from }).catch(() => null)
+      if (after && typeof after === 'object' && !Array.isArray(after) && 'deny' in after) return ((await currentMark($))?.n ?? 0) > 0
+      const isRanged = Array.isArray(after) && after.every((r: any) => typeof r?.uuid === 'string' && r.uuid !== bank.savedAnchor && r.uuid !== from)
+      if (!isRanged) break
+      if (after.some(isPersonTurn)) return true
+      if (after.length < AFTER_PAGE) return false
+      from = after[after.length - 1].uuid
+    }
+  }
   return isStaleMark(bank, await currentMark($))
 }
 

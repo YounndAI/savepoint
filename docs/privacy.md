@@ -7,7 +7,7 @@ savepoint is a mod that runs inside Claude Code, in the same process, with acces
 | What | Why |
 |---|---|
 | The chat transcript | To write a save when the cache is cold or the chat is short, and to keep your last messages word for word |
-| Your messages in the chat, counted and the last one hashed (kept in the session's state, never written to a file) | So Clear and continue, New session and copying the continue line ask you to save first when you wrote since the last save |
+| Your messages in the chat: counted, the last one hashed, and the id of the last row a save covered (kept in the session's state, never written to a file) | So Clear and continue, New session and copying the continue line ask you to save first when you wrote since the last save |
 | How full the context is | For the save point, Save due and the facts line |
 | Prompt cache timing | For the cache minutes, Cooling, Asleep and keep warm |
 | Your five-hour and weekly usage limits, from Claude Code's usage reports | For the usage prompt; only while it is on. No numbers are shown |
@@ -29,7 +29,7 @@ savepoint is a mod that runs inside Claude Code, in the same process, with acces
 | What | Where |
 |---|---|
 | Save files (Markdown), one per session | The save folder: `.claude/savepoints` in the project by default, or the folder you set |
-| The ledger: one JSONL file per line of work, a row for every ruling, dropped item, lesson and question, plus each later change, word for word, kept for good | `<save folder>/ledger/` |
+| The ledger: one JSONL file per line of work, a row for every ruling, dropped item, lesson and question, plus each later change, word for word. Past 2.5 MB its history moves, unchanged, to `<line of work>.part-<n>.jsonl` beside it, and the ledger keeps each item's first row and current state | `<save folder>/ledger/` |
 | Snapshots of the save before a compaction, a clear, a new session or a new day | `<save folder>/history/<session>/` |
 | Session notes (`session-<id>.md`) and a map of the folder | The save folder |
 | Your notes (`/save-note`) | A notes file beside the save |

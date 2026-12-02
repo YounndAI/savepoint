@@ -18,6 +18,7 @@ import { DEFAULT_OPTIONS } from './core'
 import { diagPath, noteCompact, writeDiag } from './diag'
 import { badSettings, buildChecks, doctorCounts, doctorLogLine, LEFTOVER_SUBDIRS, leftoversIn, type DoctorCheck, type DoctorInput, type DoctorRun } from './doctor-checks'
 import { linkInChain } from './folders'
+import { ledgerDamage } from './ledger'
 import { togglePaused } from './footer'
 import { trashPath } from './open'
 import { clock, languageReport, t } from './i18n/index'
@@ -80,6 +81,7 @@ export async function gatherDoctor($: any, runningVersion: string, folder: strin
   }
   const folderExists = folder ? await $.fs.exists(folder).catch(() => null) : null
   const folderLink = folder ? await linkInChain($, folder).catch(() => null) : null
+  const ledgerDamage = folder && folderExists ? await damagedLedgers($, folder).catch(() => null) : null
   const stored: any = await $.store.get(SETTINGS_KEY).catch(() => null)
   const o = S.opts as any
   return {
@@ -96,7 +98,26 @@ export async function gatherDoctor($: any, runningVersion: string, folder: strin
     opts: { keepWarm: o.keepWarm, effortMode: o.effortMode ?? 'off', routeMode: o.routeMode ?? 'off', saveModel: o.saveModel, compactModel: o.compactModel, appearance: o.appearance ?? 'auto', language: o.language ?? 'auto' },
     appScheme: await getAppScheme($).catch(() => null),
     lang: languageReport(),
+    ledgerDamage,
   }
+}
+
+const LEDGER_SCAN_MAX = 50
+
+async function damagedLedgers($: any, folder: string) {
+  const list: unknown = await $.fs.list(`${folder}/ledger`).catch(() => null)
+  if (!Array.isArray(list)) return null
+  const out: { file: string; lines: number[] }[] = []
+  const names = list
+    .map(e => (typeof e === 'string' ? e : typeof (e as any)?.name === 'string' ? String((e as any).name) : ''))
+    .filter(n => /^[A-Za-z0-9][A-Za-z0-9-]*\.jsonl$/.test(n))
+  for (const name of names.slice(0, LEDGER_SCAN_MAX)) {
+    const text = await $.fs.read(`${folder}/ledger/${name}`).catch(() => null)
+    if (typeof text !== 'string') continue
+    const lines = ledgerDamage(text)
+    if (lines.length > 0) out.push({ file: `ledger/${name}`, lines })
+  }
+  return out
 }
 
 export async function runDoctor($: any, runningVersion: string, folder: string | null) {

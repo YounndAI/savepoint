@@ -46,7 +46,7 @@ import { readProjectFolder, readSessionFolder } from './folders'
 import { reloadIfStale } from './pane'
 import { commitSave, withSaveFolder, writeStaged, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
 import { factsLines, RULES_CARRIED } from './ledger'
-import { currentMark, stampSave, turnMark, type TurnMark } from './handoff'
+import { currentMark, readMarked, stampSave, type TurnMark } from './handoff'
 import { DRAFT_SPEC } from './protocol'
 
 export const SHORT_CHAT_CHARS = 30_000
@@ -347,7 +347,9 @@ async function contextFor($: any, path: string) {
 
 export async function forkBank($: any, path: string, at: number, isNoCompact = false) {
   const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
-  const msgs: any = await $.session.messages().catch(() => [])
+  const read = await readMarked($)
+  const msgs: any = read.msgs ?? []
+  const mark = read.mark
   const lastReply = Array.isArray(msgs)
     ? redactKeys(cleanText(String([...msgs].reverse().find((m: any) => m?.role === 'assistant' && typeof m.text === 'string' && m.text.trim() !== '')?.text ?? ''))).slice(0, 6_000)
     : ''
@@ -365,7 +367,7 @@ export async function forkBank($: any, path: string, at: number, isNoCompact = f
   noteFork({ ok: body.length > 200, read: readTok, write: Number(r?.usage?.cache_creation_input_tokens ?? 0), note: `fork-bank ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
   if (body.length < 200) return false
   const kept = body
-  return writeSaved($, path, at, kept, 'conversation', isNoCompact, ctxAt, turnMark(msgs))
+  return writeSaved($, path, at, kept, 'conversation', isNoCompact, ctxAt, mark)
 }
 
 async function writeSaved($: any, path: string, at: number, body0: string, how: SaveHow, isNoCompact: boolean, ctxAt: number | null, mark: TurnMark | null) {
@@ -440,7 +442,9 @@ function failToast(reason: Extract<FailKey, 'history-copy' | 'not-finished' | 'n
 
 export async function coldBank($: any, path: string, at: number) {
   const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
-  const msgs: any = await $.session.messages().catch(() => [])
+  const read = await readMarked($)
+  const msgs: any = read.msgs ?? []
+  const mark = read.mark
   if (!Array.isArray(msgs) || msgs.length === 0) return false
   const { ctx, facts } = await contextFor($, path)
   const model = S.opts.saveModel
@@ -465,7 +469,7 @@ export async function coldBank($: any, path: string, at: number) {
   noteFork({ ok: body.length > 200, read: Number(u.cache_read_input_tokens ?? 0), write: Number(u.cache_creation_input_tokens ?? 0), note: `cold-bank ${model} ${Number(u.input_tokens ?? 0)} in ${Number(u.output_tokens ?? 0)} out ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
   if (body.length < 200) return false
   const kept = body
-  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', false, ctxAt, turnMark(msgs))
+  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', false, ctxAt, mark)
 }
 
 export async function promptBank($: any, path: string, why: string, isPerson: boolean, at: number) {

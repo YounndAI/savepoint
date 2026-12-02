@@ -48,6 +48,7 @@ export type DoctorInput = {
   opts: { keepWarm: string; effortMode: string; routeMode: string; saveModel: string; compactModel: string; appearance: string; language: string }
   appScheme: 'dark' | 'light' | null
   lang?: LangReport | null
+  ledgerDamage?: { file: string; lines: number[] }[] | null
 }
 
 type LangReport = ReturnType<typeof languageReport>
@@ -112,6 +113,7 @@ export function buildChecks(i: DoctorInput): DoctorCheck[] {
   else if (i.folderLink) out.push(row('folder', ref('doctor.folder.link'), `${i.folderLink} is a link, so saves land somewhere else. Pick a plain folder in Saving.`, 'needs'))
   else if (!i.folderExists) out.push(row('folder', ref('doctor.folder.notMade'), `${i.folder} is made at the first save.`, 'note'))
   else out.push(row('folder', ref('doctor.folder.ok'), i.folder, 'ok'))
+  for (const d of i.ledgerDamage ?? []) out.push(row(`ledger:${d.file}`, ref('doctor.folder.title'), `${d.file}: ${d.lines.length} damaged line(s) skipped when read, first at ${d.lines.slice(0, 5).join(', ')}. The lines stay in the file; fix them by hand or ask Claude.`, 'needs'))
   if (i.runLog === null) out.push(row('runlog', ref('doctor.runlog.title'), 'Not checked: no home folder to read it from.', 'skip'))
   else if (i.runLog.state === 'bad') out.push(row('runlog', ref('doctor.runlog.bad'), 'savepoint will not write over it, so the log has stopped. Fix moves it to the bin and a new one starts.', 'needs', { label: ref('doctor.runlog.fix'), what: ref('doctor.fix.moveWhat', { n: 1 }), files: [i.runLog.path] }))
   else out.push(row('runlog', i.runLog.state === 'ok' ? ref('doctor.runlog.ok') : ref('doctor.runlog.later'), i.runLog.path, 'ok'))

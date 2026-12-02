@@ -103,6 +103,31 @@ export function ledgerDamage(text: string): number[] {
   return bad
 }
 
+export function foldRows(rows: readonly Row[]): Row[] {
+  const byId = new Map<string, Row[]>()
+  for (const r of rows) {
+    const list = byId.get(r.id)
+    if (list) list.push(r)
+    else byId.set(r.id, [r])
+  }
+  const clean = (r: Row) => {
+    const o: any = { ...r }
+    for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]
+    return o as Row
+  }
+  const out: Row[] = []
+  for (const [id, list] of byId) {
+    const first = list[0]!
+    const last = list[list.length - 1]!
+    const it = itemsOf(list).get(id)!
+    const kept = [first, ...list.slice(1).filter(r => typeof r.key === 'string' && r.key !== '')]
+    const now = clean({ ...last, status: it.status, location: it.location, mark: it.mark, key: it.key, target: it.target, scope: it.scope, text: (it.kind === 'L' || it.kind === 'Q') && it.text !== '' ? it.text : last.text })
+    out.push(...kept)
+    if (JSON.stringify(now) !== JSON.stringify(clean(kept[kept.length - 1]!))) out.push(now)
+  }
+  return out
+}
+
 export function serializeRows(rows: readonly Row[]) {
   return rows.map(r => JSON.stringify(r)).join(NL) + (rows.length ? NL : '')
 }
@@ -632,7 +657,7 @@ export function activeBlock(rows: readonly Row[]) {
   return ['Active items (write "- [id]" alone to keep one unchanged):', ...by('R', 'Rulings'), ...by('D', 'Dropped'), ...by('L', 'Learned'), ...by('Q', 'Open questions')].join(NL)
 }
 
-export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; touched?: string[]; tests?: string; agents?: string[] }
+export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; touched?: string[]; ledger?: string; tests?: string; agents?: string[] }
 
 export function factsLines(f: Facts) {
   const out: string[] = []
@@ -640,6 +665,7 @@ export function factsLines(f: Facts) {
   if (f.branch && f.commit) out.push(`- Commit: \`${f.commit}\``)
   if (f.branch && f.uncommitted && f.uncommitted.length > 0) out.push(`- Uncommitted: ${f.uncommitted.slice(0, 8).map(p => `\`${p}\``).join(', ')}`)
   if (f.touched && f.touched.length > 0) out.push(`- Changed this chat: ${f.touched.slice(0, 8).map(p => `\`${p}\``).join(', ')}${f.touched.length > 8 ? `, +${f.touched.length - 8} more` : ''}`)
+  if (f.ledger) out.push(`- Ledger: ${f.ledger}`)
   if (f.tests) out.push(`- Last check: ${f.tests}`)
   if (f.agents && f.agents.length > 0) out.push(`- Agents running: ${f.agents.join(', ')}`)
   return out

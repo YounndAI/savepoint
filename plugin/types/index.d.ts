@@ -56,6 +56,7 @@ export type BankState = {
   lastReprimeHash?: string | null
   savedTurns?: number | null
   savedLast?: string | null
+  savedAnchor?: string | null
   carriedFrom?: string | null
   banks?: number[]
   edits?: number[]

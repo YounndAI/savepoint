@@ -514,7 +514,7 @@ export const register: Register = (on, options) => {
       S.preSaveText = null
       dropDueSave()
       enqueue(() => setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 })))
-      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, lastReprimeHash: null, savedTurns: null, savedLast: null, banks: [], edits: [], agentEdits: [] })))
+      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, lastReprimeHash: null, savedTurns: null, savedLast: null, savedAnchor: null, banks: [], edits: [], agentEdits: [] })))
       enqueue(() => setRepos($, () => ({ roots: [], dirty: 0, unchecked: 0, checkedAt: null })))
       enqueue(() => stateChanged($))
       enqueue(() => hopLand($))

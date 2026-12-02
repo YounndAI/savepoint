@@ -13,12 +13,15 @@ All notable changes to savepoint are listed here.
 - Clear and continue, New session and copying the continue line now ask you to save first when you have written in the chat since the last save, even if no file changed. Compact and continue still runs. Settle, Bring back and Claude's own edits to the save do not count as a save of the chat.
 - The save check compares the save's words instead of its file time.
 - Continuing from a save, compacting and editing notes first recover the save and its notes from their staged copies after a crash mid-write.
-- A staged copy left behind by a failed cleanup no longer replaces a save edited more than 5 seconds after it, and a save that cannot be read keeps its staged copy.
+- A save that cannot be read keeps its staged copy for later.
 - A note could wipe the other notes when the notes file was briefly unreadable; notes are now written staged.
 - A Windows `..\` step in a save path is refused like `../`.
 - `/save-export` resolves links before deciding whether it would overwrite the living save.
 - Ids past 9999 are read back (up to 999999 per kind).
-- Damaged ledger lines (bad JSON, or a wrong kind, status or location) are skipped and logged by line number on each save; a ledger growing past 3 MB is logged, ahead of the host's 4 MiB file limit.
+- The ledger no longer stops at the host's 4 MiB file limit: past 2.5 MB its history moves to a part file beside it and the ledger keeps each item's current state, still readable by older versions.
+- Crash recovery uses a fingerprint of the file before each write, so an edit made seconds after a crash is no longer undone.
+- The save-first check follows the chat's message ids, so a message repeated word for word after a compaction is no longer missed.
+- Damaged ledger lines (bad JSON, or a wrong kind, status or location) are skipped, logged by line number, and shown in the save's Facts and as a Doctor row.
 - The cross-window save lock re-reads its claim before going in. It stays best-effort: the host has no exclusive file create.
 
 ## 1.0.0 - 2026-11-28
