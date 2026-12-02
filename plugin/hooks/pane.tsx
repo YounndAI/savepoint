@@ -32,6 +32,7 @@ import { commitSave, ledgerRowsFor, noteSaveDeleted, updateSessionNote } from '.
 import { itemsOf } from './ledger'
 import { refreshSessionView, reviewPrompt } from './session-view'
 import { newSessionPrompt } from './hop'
+import { stampSave } from './handoff'
 import { baseName, cacheShownLeft, ctxShare, DEFAULT_OPTIONS, normPath, winPath, type Options } from './core'
 import { loadSaves, loadScope, type ScopeList } from './saves'
 import { flashOf } from './flash'
@@ -156,6 +157,7 @@ export async function bringBack($: any, savePath: string, it: DroppedItem): Prom
   const r: any = await commitSave($, savePath, next, text, []).catch(() => null)
   if (!r || !r.ok) return 'unwritten'
   await updateSessionNote($, savePath).catch(() => undefined)
+  await stampSave($, savePath, { onlyIfCurrent: true, turns: 'keep' }).catch(() => undefined)
   noteCompact('pane', `bring back ${did ?? 'dropped item'}`)
   return null
 }

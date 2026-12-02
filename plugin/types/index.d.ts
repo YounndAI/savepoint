@@ -53,6 +53,9 @@ export type BankState = {
   file?: string | null
   lastReprimeAt?: number | null
   lastReprimePath?: string | null
+  lastReprimeHash?: string | null
+  savedTurns?: number | null
+  savedLast?: string | null
   carriedFrom?: string | null
   banks?: number[]
   edits?: number[]

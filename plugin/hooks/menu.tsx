@@ -20,7 +20,7 @@
 import { caught, diagPath, noteCompact, pressForLog, writeDiag } from './diag'
 import { handoffCopy, type CopyResult } from './handoff'
 import { clearGuard, compactArm, hopArm, hopCheck, isAgentRefusal, newSessionArm } from './hop'
-import { verifiedSave } from './handoff'
+import { stampSave, verifiedSave } from './handoff'
 import { flashKind, getModel, HOP_ARM_MS, isFlashShown, isUndoShown, refreshTheme, setFlash, stateChanged } from './model'
 import { isLocalFolder, isSavePath, openFolder, openPath, openUrl, REPO_URL } from './open'
 import { toggleBand, togglePaused } from './footer'
@@ -292,6 +292,7 @@ export async function recordAnswer($: any, savePath: string, qid: string, answer
   const r: any = await commitSave($, savePath, markAnswer(text, qid, answer), text, []).catch(() => null)
   if (!r || !r.ok) return { outcome: 'refused', reason: 'unwritten' }
   await updateSessionNote($, savePath).catch(() => undefined)
+  await stampSave($, savePath, { onlyIfCurrent: true, turns: 'keep' }).catch(() => undefined)
   noteCompact('menu', `settle ${qid} answered`)
   return { outcome: 'recorded' }
 }
@@ -615,19 +616,19 @@ export async function menuPress($: any, id: string) {
   }
   if (id === 'hop') {
     if (!isHopArmed) {
-      const why = await hopCheck($)
+      const why = await hopCheck($, S.opts.continueBy !== 'compact')
       if (why) {
         $.ui.toast(why.why)
         setFlash('hop', isAgentRefusal(why) ? ref('flash.agents') : ref('flash.saveFirst'), 'refused', Date.now())
         return stateChanged($)
       }
       // Act only on the save path checked at first press: see docs/adr/0005-ui.md "Second hop press rechecks the save path".
-      S.hopCheckedPath = (await verifiedSave($)).path
+      S.hopCheckedPath = (await verifiedSave($, S.opts.continueBy !== 'compact')).path
       S.hopCheckedBy = S.opts.continueBy
       setFlash('hop', ref('drawer.armed'), 'armed', Date.now())
       return stateChanged($)
     }
-    const v = await verifiedSave($)
+    const v = await verifiedSave($, S.opts.continueBy !== 'compact')
     const busy = v.path === null ? null : await clearGuard($)
     if (v.path === null || v.path !== S.hopCheckedPath || busy) {
       $.ui.toast(v.path === null ? v.why : busy?.why ?? t('cmd.hop.saveChanged'))

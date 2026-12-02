@@ -16,9 +16,9 @@
 
 export type Kind = 'R' | 'D' | 'L' | 'Q'
 
-export const IDS = { rulings: 'R', dropped: 'D', learned: 'L', questions: 'Q', new_token: '[new]', max_digits: 4 } as const
+export const IDS = { rulings: 'R', dropped: 'D', learned: 'L', questions: 'Q', new_token: '[new]', max_digits: 6 } as const
 
-export const ID_FORM = '^- \\[(R|D|L|Q)([1-9][0-9]{0,3})\\] '
+export const ID_FORM = '^- \\[(R|D|L|Q)([1-9][0-9]{0,5})\\] '
 
 export const LEDGER = {
   path: '<save folder>/ledger/<lineage>.jsonl',

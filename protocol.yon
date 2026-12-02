@@ -20,15 +20,15 @@
 # --- Ids ---
 
 @SEC name="Ids"
-@CFG id=ids | set=[rulings=R,dropped=D,learned=L,questions=Q,new_token="[new]",max_digits:int=4]
-@SCHEMA key=id_form | regex="^- \[(R|D|L|Q)([1-9][0-9]{0,3})\] " | note="anchored: only at the start of a top-level bullet, uppercase kind, no leading zero, then one space; the closing bracket is never directly followed by an opening parenthesis"
+@CFG id=ids | set=[rulings=R,dropped=D,learned=L,questions=Q,new_token="[new]",max_digits:int=6]
+@SCHEMA key=id_form | regex="^- \[(R|D|L|Q)([1-9][0-9]{0,5})\] " | note="anchored: only at the start of a top-level bullet, uppercase kind, no leading zero, then one space; the closing bracket is never directly followed by an opening parenthesis"
 @RULE rid=rule:id-anchor | lvl=MUST | when="parsing ids" | then="read an id only at the start of a top-level bullet or inside a mark; bare labels like D7 or Phase N in prose are never ids; [conflict] and [decide] are tag tokens, not ids"
 @RULE rid=rule:id-no-paren | lvl=MUST_NOT | when="rendering an id" | then="write it directly before an opening parenthesis, which Markdown reads as a link"
 @RULE rid=rule:id-whole-entry | lvl=MUST | when="assigning an id" | then="assign it to the whole top-level bullet with its nested lines, before any dedupe"
 @RULE rid=rule:id-never-reuse | lvl=MUST | when="minting" | then="take the next number from the lineage counter, max of ledger and frontmatter meta.ids; never reuse a number, even after archive or merge"
 @RULE rid=rule:lineage-id | lvl=MUST | when="naming a ledger" | then="a lineage is the first session's 8-hex id or a safe slug of letters, digits and dashes; any other value refuses the save and never reaches a path"
 @RULE rid=rule:lineage-move | lvl=MUST | when="a session moves to another save folder" | then="copy the lineage's ledger rows into the new folder's ledger before minting; counters are the max of the ledger, every source's meta.ids and every id a source save shows; a v2 save with ids and no ledger refuses the save"
-@RULE rid=rule:lineage-lock | lvl=MUST | when="two saves run at once" | then="saves take turns, across windows too through a lock file in the save folder (owner and time; a lock older than 30 s is free); each re-reads the ledger inside its turn, appends only rows the ledger lacks, and mints again when another writer took one of its new ids"
+@RULE rid=rule:lineage-lock | lvl=MUST | when="two saves run at once" | then="saves take turns, across windows too through a best-effort lock file in the save folder (owner and time; a lock older than 30 s is free; a new owner re-reads it before going in, since the host has no exclusive create); each re-reads the ledger inside its turn, appends only rows the ledger lacks, and mints again when another writer took one of its new ids"
 @RULE rid=rule:id-travel | lvl=MUST | when="a session hops" | then="the new save carries meta.lineage and meta.ids from the old one, and keeps writing to the same ledger"
 @RULE rid=rule:id-unknown | lvl=MUST | when="the draft carries an id not in the ledger, or of the wrong kind for its section" | then="strip it, treat the bullet as [new], and log it"
 @RULE rid=rule:id-drift | lvl=MUST | when="a known Rulings or Dropped id carries text that differs from the ledger by key" | then="keep the ledger text; if the draft text holds a quote the ledger lacks, mint it as a new item and add an open question naming both ids"

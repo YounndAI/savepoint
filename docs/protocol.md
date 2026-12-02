@@ -10,7 +10,7 @@ A save is one Markdown file per session with everything a person or a fresh chat
 
 An id belongs to one whole top-level bullet, with its nested lines. Code assigns the id. The model only copies it.
 
-- **Form:** `[R12]` at the start of a top-level bullet, followed by one space. R for rulings, D for dropped, L for learned, Q for open questions. No leading zero, at most 4 digits.
+- **Form:** `[R12]` at the start of a top-level bullet, followed by one space. R for rulings, D for dropped, L for learned, Q for open questions. No leading zero, at most 6 digits.
 - **Where it is read:** only at the start of a bullet or inside a mark. "D7" in a plan step, "Phase N", or `[conflict]` in prose are never ids. This keeps plan labels from colliding.
 - **Never before "(":** `[R12](…)` is a Markdown link. The renderer always puts a space after the id and the check rejects `](`.
 - **New items:** the model writes `[new]`. Code mints the next number from the lineage counter.

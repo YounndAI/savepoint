@@ -19,6 +19,7 @@ import { threadArtBody } from './art'
 import { brandTip, pageLyt, pageYai } from './brand-pages'
 import { clock, count, langKey, languages, percent, t, tokens, ts } from './i18n/index'
 import { isDoneFlash, type FlashKind } from './flash'
+import { winPath } from './core'
 import { esc, fit, isWideChar, palette, Scene, textRun, textW, wrapLines, type Palette, type VisBox } from './svg-kit'
 import { size, when, type MenuOpts, type MenuSave } from './menu-scenes'
 import { archiveView, bareDay, dayLabel, dayOf, filterSaves, hhmmOf, hopLabel, kindLabel, orderSessions, pageList, PER_PAGES, perDay, rangeOf, SAVES_QUERY, savesListView, SCOPE_LABELS, SESSION_QUERY, SORTS, tagsShown, timelineView, type ArchiveItem, type DroppedItem, type SavesQuery, type SavesScope, type SessionInfo, type SessionKind, type SessionQuery, type TimeEvent } from './views'
@@ -1650,7 +1651,7 @@ export function checkGeo(f: Frame | null, c: DoctorCheck, w: number, armed: bool
     const cw = w - 24 - 34 - 24
     const label = wrapText(t('settings.doc.fixTitle', { fix: c.fix.label }), 12, cw, true)
     const what = wrapText(c.fix.what, 11.5, cw)
-    const files = c.fix.files.map(p => wrapPath(p.replace(/\//g, '\\'), 11.5, cw))
+    const files = c.fix.files.map(p => wrapPath(winPath(p), 11.5, cw))
     const note = c.fix.files.length ? wrapText(t('settings.doc.restore'), 11.5, cw) : []
     const ch = 12 + label.length * 16 + what.length * 16 + files.reduce((n, l) => n + l.length * 15, 0) + (note.length ? 4 + note.length * 16 : 0) + 8 + 28 + 12
     conf = { label, what, files, note, h: ch }

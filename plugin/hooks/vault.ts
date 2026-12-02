@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-import { BANK_MARK, baseName, cleanText, normPath, parentDir } from './core'
+import { BANK_MARK, baseName, cleanText, normPath, parentDir, winPath } from './core'
 import { noteCompact } from './diag'
 import { linkInChain } from './folders'
-import { activeBlock, assembleBody, checkSave, countersOf, countersText, guard, hashOf, isActive, itemsOf, ledgerPathOf, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, type Counters, type Facts, type Row } from './ledger'
+import { activeBlock, assembleBody, checkSave, countersOf, countersText, guard, hashOf, isActive, itemsOf, ledgerDamage, ledgerPathOf, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, type Counters, type Facts, type Row } from './ledger'
 import { notesForSave, notesPathOf, readNotes } from './save'
 import { getBank, S } from './shared'
 import { hopDisk } from './views'
@@ -275,12 +275,15 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   if (lineage === '') lineage = id8
   const ledgerPath = ledgerPathOf(folder, lineage)
   await recoverStaged($, ledgerPath)
-  const disk = parseLedger(await readLedgerText($, ledgerPath))
+  const ledgerText = await readLedgerText($, ledgerPath)
+  const damaged = ledgerDamage(ledgerText)
+  if (damaged.length > 0) noteCompact('history', `${baseName(ledgerPath)}: ${damaged.length} damaged line(s), first at ${damaged.slice(0, 5).join(', ')}; they stay on disk but are not read`)
+  const disk = parseLedger(ledgerText)
   const sources = [prevText, ...earlier].filter(t => t.trim() !== '')
   let metaIds: Counters = { R: 0, D: 0, L: 0, Q: 0 }
   for (const t of sources) {
     const m = parseCounters(metaValue(splitFrontmatter(t).yaml, 'ids'))
-    const shown = parseCounters([...splitFrontmatter(t).body.matchAll(/^- \[([RDLQ][1-9]\d{0,3})\]/gm)].map(x => x[1]).join(' '))
+    const shown = parseCounters([...splitFrontmatter(t).body.matchAll(/^- \[([RDLQ][1-9]\d{0,5})\]/gm)].map(x => x[1]).join(' '))
     for (const k of ['R', 'D', 'L', 'Q'] as const) metaIds[k] = Math.max(metaIds[k], m[k], shown[k])
   }
   let carried: Row[] = []
@@ -311,7 +314,7 @@ export function touchedPaths(paths: readonly string[], root: string): string[] {
 export async function gatherFacts($: any): Promise<Facts> {
   const f: Facts = {}
   const root = String(S.sessionRoot ?? (await $.session.root().catch(() => '')) ?? '').replace(/[\\/]+$/, '')
-  if (root !== '') f.folder = root.replace(/\//g, '\\')
+  if (root !== '') f.folder = winPath(root)
   const msgs: any = await $.session.messages().catch(() => null)
   if (Array.isArray(msgs)) f.messages = msgs.filter((m: any) => m?.role === 'user' && typeof m.text === 'string' && !m.text.includes(BANK_MARK)).length
   if (S.lastCheck) f.tests = S.lastCheck
@@ -450,7 +453,16 @@ async function refuseLink($: any, ...paths: string[]) {
   }
 }
 
-async function writeStaged($: any, path: string, text: string) {
+export const LEDGER_WARN_BYTES = 3_000_000
+export function utf8Bytes(s: string) {
+  let n = 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : c >= 0xdc00 && c < 0xe000 ? 0 : 3
+  }
+  return n
+}
+export async function writeStaged($: any, path: string, text: string) {
   const tmp = stagedPathOf(path)
   await refuseLink($, path, tmp)
   const staged = stagedText(text)
@@ -463,10 +475,60 @@ async function writeStaged($: any, path: string, text: string) {
   await $.fs.write(tmp, '').catch(() => undefined)
 }
 
+const LATER_EDIT_MS = 5_000
+
+export async function recoverSave($: any, path: string) {
+  const folder = parentDir(path)
+  if (folder === null || folder === '') return
+  const refusal = await saveWriteRefusal($, path).catch(() => 'the write checks could not run')
+  if (refusal !== null) {
+    noteCompact('history', `recovery of ${baseName(path)} skipped: ${refusal}`)
+    return
+  }
+  const notes = notesPathOf(path)
+  const pending = async (p: string) => {
+    for (const s of [stagedPathOf(p), legacyStagedPathOf(p)]) {
+      const t = await $.fs.read(s).catch(() => null)
+      if (typeof t === 'string' && t !== '') return true
+    }
+    return false
+  }
+  if (!(await pending(path)) && !(await pending(notes))) return
+  await saveLocked(() => withFolderLock($, folder, async () => {
+    await recoverStaged($, notes)
+    await recoverStaged($, path)
+  })).catch((err: any) => noteCompact('history', `recovery of ${baseName(path)} did not run: ${String(err?.message ?? err).slice(0, 120)}`))
+}
+
+export async function withSaveFolder<T>($: any, path: string, fn: () => Promise<T>): Promise<T> {
+  const folder = parentDir(path)
+  if (folder === null || folder === '') return fn()
+  const refusal = await saveWriteRefusal($, path)
+  if (refusal !== null) throw new Error(refusal)
+  return saveLocked(() => withFolderLock($, folder, async () => {
+    await recoverStaged($, notesPathOf(path))
+    await recoverStaged($, path)
+    return fn()
+  }))
+}
+
 export async function recoverStaged($: any, path: string) {
-  const isOld = await recoverFrom($, path, legacyStagedPathOf(path))
+  const t = await $.fs.read(stagedPathOf(path)).catch(() => null)
+  const hadNew = typeof t === 'string' && t !== ''
   const isNew = await recoverFrom($, path, stagedPathOf(path))
-  return isNew || isOld
+  if (hadNew) {
+    await clearLegacyStaged($, path)
+    return isNew
+  }
+  return recoverFrom($, path, legacyStagedPathOf(path))
+}
+
+async function clearLegacyStaged($: any, path: string) {
+  const legacy = legacyStagedPathOf(path)
+  const t = await $.fs.read(legacy).catch(() => null)
+  if (typeof t !== 'string' || t === '') return
+  await refuseLink($, legacy)
+  await $.fs.write(legacy, '').catch(() => undefined)
 }
 
 async function recoverFrom($: any, path: string, staged: string) {
@@ -479,6 +541,18 @@ async function recoverFrom($: any, path: string, staged: string) {
     return false
   }
   const cur = await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => null)
+  if (cur === null && (await $.fs.exists(path).catch(() => true))) {
+    noteCompact('history', `${baseName(path)} could not be read; its staged copy is kept for later`)
+    return false
+  }
+  if (cur !== null && cur !== '' && cur !== body && !cur.includes(String.fromCharCode(0))) {
+    const [st, tt]: any[] = await Promise.all([$.fs.stat(staged).catch(() => null), $.fs.stat(path).catch(() => null)])
+    if (st && tt && Number(tt.mtimeMs) - Number(st.mtimeMs) > LATER_EDIT_MS) {
+      noteCompact('history', `${baseName(path)} is newer than its staged copy; the staged copy was not put back`)
+      await $.fs.write(staged, '').catch(() => undefined)
+      return false
+    }
+  }
   if (cur !== body) {
     await $.fs.write(path, body)
     if (String(await $.fs.read(path).catch(() => '')) !== body) throw new Error(`${baseName(path)} could not be put back from its staged copy`)
@@ -508,6 +582,8 @@ export async function writeFinished($: any, path: string, fin: Finished, prevTex
     if (add.some(r => fin.minted.includes(r.id) && onDisk.has(r.id))) return 'collision'
     if (add.length > 0) {
       const next = `${had}${had !== '' && !had.endsWith('\n') ? '\n' : ''}${serializeRows(add)}`
+      const bytes = utf8Bytes(next)
+      if (bytes > LEDGER_WARN_BYTES) noteCompact('history', `${baseName(fin.ledgerPath)} is ${bytes} bytes; the host cannot read or write a file over 4 MiB`)
       await writeStaged($, fin.ledgerPath, next)
     }
   }
@@ -529,7 +605,7 @@ function saveLocked<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function saveWriteRefusal($: any, path: string): Promise<string | null> {
   const folder = parentDir(path)
-  if (folder === null || folder === '' || /(^|[\/])\.\.([\/]|$)/.test(path)) return `${baseName(path)} is not inside a save folder`
+  if (folder === null || folder === '' || /(^|[\\/])\.\.([\\/]|$)/.test(path)) return `${baseName(path)} is not inside a save folder`
   const link = await linkInChain($, folder)
   if (link !== null) return `${link} is a link`
   for (const p of [path, notesPathOf(path), `${folder}/ledger`, `${folder}/history`, `${folder}/${STAGING_DIR}`]) {
@@ -542,6 +618,7 @@ export async function saveWriteRefusal($: any, path: string): Promise<string | n
 export const LOCK_FILE = '.savepoint.lock'
 export const LOCK_STALE_MS = 30_000
 const LOCK_WAIT_MS = 20_000
+const LOCK_SETTLE_READS = 3
 const LOCK_OWNER = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
 const pause = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 export async function withFolderLock<T>($: any, folder: string, fn: () => Promise<T>, owner: string = LOCK_OWNER): Promise<T> {
@@ -552,7 +629,9 @@ export async function withFolderLock<T>($: any, folder: string, fn: () => Promis
     const held = await readLock($, lockPath)
     if (held === null || held.owner === owner || Date.now() - held.at >= LOCK_STALE_MS) {
       await $.fs.write(lockPath, JSON.stringify({ owner, at: Date.now() }))
-      if ((await readLock($, lockPath))?.owner === owner) break
+      let isMine = (await readLock($, lockPath))?.owner === owner
+      for (let i = 0; isMine && held?.owner !== owner && i < LOCK_SETTLE_READS; i++) isMine = (await readLock($, lockPath))?.owner === owner
+      if (isMine) break
     }
     if (Date.now() > deadline) throw new Error('another window is saving; try again in a moment')
     await pause(40 + Math.floor(Math.random() * 40))
@@ -610,7 +689,7 @@ export async function ledgerRowsFor($: any, savePath: string, text: string) {
   if (folder === '' || lineage === '') return []
   const t = await readNote($, ledgerPathOf(folder, lineage))
   const rows = t === null ? null : parseLedger(t)
-  const hasIds = /^- \[[RDLQ][1-9]\d{0,3}\]/m.test(text)
+  const hasIds = /^- \[[RDLQ][1-9]\d{0,5}\]/m.test(text)
   if ((rows === null || rows.length === 0) && hasIds) throw new Error('ledger unreadable')
   return rows ?? []
 }

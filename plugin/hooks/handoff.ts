@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
-import { baseName, isBanked, winPath } from './core'
-import { getBank } from './shared'
+import type { BankState } from '../types'
+import { BANK_MARK, baseName, isBanked, normPath, winPath } from './core'
+import { hashOf } from './ledger'
+import { getBank, setBank } from './shared'
 import { t } from './i18n/index'
 
 export const SKILL_CAP = 25
@@ -47,13 +49,71 @@ export async function handoffSkillsText($: any) {
 export type SaveRefusal = 'saveFirst' | 'missing' | 'changed'
 export type Verified = { path: string; why: null; reason: null } | { path: null; why: string; reason: SaveRefusal }
 
-export async function verifiedSave($: any): Promise<Verified> {
+export function textHash(s: string) {
+  return `${s.length}:${hashOf(s)}`
+}
+
+export type TurnMark = { n: number; last: string | null }
+
+export function isPersonTurn(m: any) {
+  if (m?.role !== 'user' || typeof m.text !== 'string') return false
+  const s = m.text.trim()
+  return s !== '' && !s.includes(BANK_MARK) && !/^\/[A-Za-z][\w:-]*(\s|$)/.test(s) && !s.startsWith('Continue from my save') && s !== t('cmd.hop.draft')
+}
+
+export function turnMark(msgs: unknown): TurnMark | null {
+  if (!Array.isArray(msgs)) return null
+  const turns = msgs.filter(isPersonTurn)
+  const last = turns[turns.length - 1]
+  return { n: turns.length, last: last ? textHash(String(last.text).trim()) : null }
+}
+
+export async function currentMark($: any): Promise<TurnMark | null> {
+  return turnMark(await $.session.messages().catch(() => null))
+}
+
+export type StampTurns = TurnMark | null | 'now' | 'keep'
+
+export async function stampSave($: any, path: string, opts: { onlyIfCurrent?: boolean; turns?: StampTurns } = {}) {
+  const text = await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => null)
+  const st: any = await $.fs.stat(path).catch(() => null)
+  const turns = opts.turns === undefined ? 'now' : opts.turns
+  const mark = turns === 'now' ? await currentMark($) : turns
+  await setBank($, b => {
+    if (opts.onlyIfCurrent && (typeof b.lastReprimePath !== 'string' || normPath(b.lastReprimePath) !== normPath(path))) return b
+    const fresh = mark === 'keep' ? { savedTurns: b.savedTurns ?? null, savedLast: b.savedLast ?? null } : { savedTurns: mark?.n ?? null, savedLast: mark?.last ?? null }
+    if (text === null || !st) return { ...b, lastReprimeAt: Number(st?.mtimeMs) || Date.now(), lastReprimePath: path, lastReprimeHash: null, ...fresh }
+    return { ...b, lastReprimeAt: Number(st.mtimeMs) || Date.now(), lastReprimePath: path, lastReprimeHash: textHash(text), ...fresh }
+  })
+}
+
+export async function saveState($: any, bank: BankState, path: string): Promise<'ok' | 'missing' | 'changed'> {
+  const stat: any = await $.fs.stat(path).catch(() => null)
+  if (!stat || Number(stat.size) === 0) return 'missing'
+  if (typeof bank.lastReprimeHash === 'string' && bank.lastReprimeHash !== '') {
+    const text = await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => null)
+    if (text === null) return 'missing'
+    return textHash(text) === bank.lastReprimeHash ? 'ok' : 'changed'
+  }
+  return typeof bank.lastReprimeAt === 'number' && Math.abs(Number(stat.mtimeMs) - bank.lastReprimeAt) <= 5_000 ? 'ok' : 'changed'
+}
+
+export function isStaleMark(bank: BankState, now: TurnMark | null) {
+  if (typeof bank.savedTurns !== 'number' || now === null) return false
+  return now.n > bank.savedTurns || (now.n > 0 && now.last !== (bank.savedLast ?? null))
+}
+
+export async function isStaleSave($: any, bank: BankState) {
+  return isStaleMark(bank, await currentMark($))
+}
+
+export async function verifiedSave($: any, isLeaving = true): Promise<Verified> {
   const bank = await getBank($)
   const path = bank.lastReprimePath
-  if (!isBanked(bank) || typeof path !== 'string' || typeof bank.lastReprimeAt !== 'number') return { path: null, why: t('msg.handoff.saveFirst'), reason: 'saveFirst' }
-  const stat = await $.fs.stat(path).catch(() => null)
-  if (!stat) return { path: null, why: t('msg.handoff.missing', { name: baseName(path) }), reason: 'missing' }
-  if (Math.abs(Number(stat.mtimeMs) - bank.lastReprimeAt) > 5_000) return { path: null, why: t('msg.handoff.changed', { name: baseName(path) }), reason: 'changed' }
+  if (!isBanked(bank) || typeof path !== 'string' || typeof bank.lastReprimeAt !== 'number' || (isLeaving && (await isStaleSave($, bank)))) return { path: null, why: t('msg.handoff.saveFirst'), reason: 'saveFirst' }
+  const state = await saveState($, bank, path)
+  if (state === 'missing') return { path: null, why: t('msg.handoff.missing', { name: baseName(path) }), reason: 'missing' }
+  if (state === 'changed') return { path: null, why: t('msg.handoff.changed', { name: baseName(path) }), reason: 'changed' }
   return { path, why: null, reason: null }
 }
 

@@ -186,11 +186,11 @@ export function currentExport(): Built | null {
 
 async function realOf($: any, p: string) {
   const norm = (x: string) => x.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-  const st: any = await $.fs.stat(p).catch(() => null)
+  const st: any = await $.fs.stat(p, { resolve: true }).catch(() => null)
   if (st && typeof st.realPath === 'string' && st.realPath !== '') return norm(st.realPath)
   const cut = p.replace(/\\/g, '/').lastIndexOf('/')
   if (cut > 0) {
-    const dst: any = await $.fs.stat(p.slice(0, cut)).catch(() => null)
+    const dst: any = await $.fs.stat(p.slice(0, cut), { resolve: true }).catch(() => null)
     if (dst && typeof dst.realPath === 'string' && dst.realPath !== '') return `${norm(dst.realPath)}/${norm(p.slice(cut + 1))}`
   }
   return norm(p)

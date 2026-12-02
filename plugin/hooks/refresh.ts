@@ -20,6 +20,7 @@ import { redactKeys } from './transcript'
 import { commitSave, saveContext, saveWriteRefusal, splitFrontmatter, updateSessionNote } from './vault'
 import { BANK_MARK, cacheLeft, cleanText, fileBody, winPath } from './core'
 import { noteFork } from './diag'
+import { currentMark, stampSave } from './handoff'
 import { compactOrSlash, forkBank, reprimeTarget } from './save'
 import { DRAFT_SPEC } from './protocol'
 import { getCache, getNow, S, setBank, setCache } from './shared'
@@ -36,6 +37,7 @@ async function setRefresh($: any, step: Exclude<RefreshStep, 'done'> | null) {
 const stepOf = (step: RefreshStep) => ({ i: REFRESH_STEPS.indexOf(step) + 1, n: REFRESH_STEPS.length })
 
 export async function doubleCheckReprime($: any, path: string, at: number) {
+  const mark = await currentMark($)
   const prevFile = String(await $.fs.read(path).catch(() => ''))
   const text = cleanText(splitFrontmatter(prevFile).body)
   if (text.trim() === '') return false
@@ -57,8 +59,7 @@ export async function doubleCheckReprime($: any, path: string, at: number) {
   const done0 = await commitSave($, path, body, prevFile, [], { at, saveId: `s${at}` }).catch(() => null)
   if (!done0 || !done0.ok) return 'failed' as const
   await updateSessionNote($, path).catch(() => undefined)
-  const done = Date.now()
-  await setBank($, b => ({ ...b, lastReprimeAt: done, lastReprimePath: path }))
+  await stampSave($, path, { turns: mark }).catch(() => undefined)
   return true
 }
 

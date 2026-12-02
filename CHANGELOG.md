@@ -2,6 +2,25 @@
 
 All notable changes to savepoint are listed here.
 
+## Unreleased
+
+### Added
+- Saves list the files Claude or its agents changed in this chat ("Changed this chat" in Facts), newest first.
+
+### Fixed
+- macOS and Linux: the copied "Continue from my save" line, Copy path and the compact instruction kept backslashes, so continuing from a copied line failed. Paths now keep their own slashes; a line copied by an older version still works.
+- After Settle or Bring back, continuing was refused as "changed", and a compaction could leave the save out, until the next save.
+- Clear and continue, New session and copying the continue line now ask you to save first when you have written in the chat since the last save, even if no file changed. Compact and continue still runs. Settle, Bring back and Claude's own edits to the save do not count as a save of the chat.
+- The save check compares the save's words instead of its file time.
+- Continuing from a save, compacting and editing notes first recover the save and its notes from their staged copies after a crash mid-write.
+- A staged copy left behind by a failed cleanup no longer replaces a save edited more than 5 seconds after it, and a save that cannot be read keeps its staged copy.
+- A note could wipe the other notes when the notes file was briefly unreadable; notes are now written staged.
+- A Windows `..\` step in a save path is refused like `../`.
+- `/save-export` resolves links before deciding whether it would overwrite the living save.
+- Ids past 9999 are read back (up to 999999 per kind).
+- Damaged ledger lines (bad JSON, or a wrong kind, status or location) are skipped and logged by line number on each save; a ledger growing past 3 MB is logged, ahead of the host's 4 MiB file limit.
+- The cross-window save lock re-reads its claim before going in. It stays best-effort: the host has no exclusive file create.
+
 ## 1.0.0 - 2026-11-28
 
 The first release.

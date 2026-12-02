@@ -205,8 +205,16 @@ export function bandBankText(bank: BankState, at: number) {
   return 'no changes yet'
 }
 
+export function isWinPath(p: string) {
+  return /^[A-Za-z]:[\\/]/.test(p) || /^\\\\[^\\/]/.test(p)
+}
+
 export function winPath(p: string) {
-  return p.replace(/\//g, '\\')
+  return isWinPath(p) ? p.replace(/\//g, '\\') : p
+}
+
+export function nativePath(p: string) {
+  return /^\\[^\\]/.test(p) ? p.replace(/\\/g, '/') : p
 }
 
 export function cleanText(t: string) {

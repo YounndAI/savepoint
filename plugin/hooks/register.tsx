@@ -23,7 +23,7 @@ import { caught, diag, drawFailText, noteCompact, noteLang, safeReason, perfText
 import { clearPick, hasOldJevEnv, JEV_CONFIGURE, noteOldJevEnv, setJevOptionKey, logStep, noteRouteRefused, peekJevKey, planStep, resetEffort, startJudge, testJudge, unroute } from './effort'
 import { backgroundList, checkLine, recordEdit, recordStep, refreshMeter, refreshUncommitted } from './edits'
 import { ownCompaction } from './compact'
-import { handoffCopy, handoffSkillsText } from './handoff'
+import { handoffCopy, handoffSkillsText, saveState, textHash } from './handoff'
 import { busyAgents, compactSettled, dropDueSave, hopLand, namedSave, newSessionLand, savePathOf } from './hop'
 import { SETTLE_SPEC } from './settle'
 import { exportCommand, menuMessage, menuPress, openOnboard, settleCommand, settleTool, SETTINGS_KEY, toggleMenu } from './menu'
@@ -58,7 +58,7 @@ async function seedLastReply($: any) {
   await stateChanged($)
 }
 import { adoptFolderOf, checkFolder, readProjectFolder, setProjectFolder, setSessionFolder } from './folders'
-import { ledgerRowsFor, linkHop, snapshot } from './vault'
+import { ledgerRowsFor, linkHop, recoverSave, snapshot } from './vault'
 import { restoreText } from './ledger'
 import { footerBody, restoreFooter, showBand } from './footer'
 import { refreshSessionView } from './session-view'
@@ -127,6 +127,7 @@ async function takeDueSave($: any): Promise<{ name: string; text: string }[] | n
   const file = S.reprimeFile
   const kept = S.reprimeText
   S.reprimeText = null
+  if (!kept) await recoverSave($, file)
   const text = kept ?? (await $.fs.read(file).catch(() => null))
   const kind: SaveKind = S.isHopSeed ? 'hop' : S.isCompactSeed ? 'compact' : 'reprime'
   S.isHopSeed = false
@@ -513,7 +514,7 @@ export const register: Register = (on, options) => {
       S.preSaveText = null
       dropDueSave()
       enqueue(() => setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 })))
-      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, banks: [], edits: [], agentEdits: [] })))
+      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, lastReprimeHash: null, savedTurns: null, savedLast: null, banks: [], edits: [], agentEdits: [] })))
       enqueue(() => setRepos($, () => ({ roots: [], dirty: 0, unchecked: 0, checkedAt: null })))
       enqueue(() => stateChanged($))
       enqueue(() => hopLand($))
@@ -574,17 +575,19 @@ export const register: Register = (on, options) => {
     try {
     // Re-prime only from a save this session recorded: see docs/adr/0005-ui.md "Re-prime only from a save this session recorded".
     const path = await reprimeTarget($)
+    await recoverSave($, path)
     const stat = await $.fs.stat(path).catch(() => null)
+    const checked = stat ? await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => null) : null
     const isRecorded = !!bank && typeof bank.lastReprimeAt === 'number' && typeof bank.lastReprimePath === 'string'
     const isOurs =
       !!stat &&
       (isRecorded
-        ? normPath(bank.lastReprimePath as string) === normPath(path) && Math.abs(stat.mtimeMs - (bank.lastReprimeAt as number)) <= 5_000
+        ? normPath(bank.lastReprimePath as string) === normPath(path) && (await saveState($, bank, path)) === 'ok'
         : S.sessionId8 !== null && baseName(path).includes(S.sessionId8))
     if (isOurs) {
       if (!S.isCompactSeed || S.reprimeFile === null) {
         S.reprimeFile = path
-        S.reprimeText = null
+        S.reprimeText = checked !== null && checked.trim() !== '' && (!isRecorded || typeof bank.lastReprimeHash !== 'string' || textHash(checked) === bank.lastReprimeHash) ? checked : null
       }
       S.isReprimeDue = true
       const extra = compactInstructions(path)

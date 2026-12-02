@@ -7,6 +7,7 @@ savepoint is a mod that runs inside Claude Code, in the same process, with acces
 | What | Why |
 |---|---|
 | The chat transcript | To write a save when the cache is cold or the chat is short, and to keep your last messages word for word |
+| Your messages in the chat, counted and the last one hashed (kept in the session's state, never written to a file) | So Clear and continue, New session and copying the continue line ask you to save first when you wrote since the last save |
 | How full the context is | For the save point, Save due and the facts line |
 | Prompt cache timing | For the cache minutes, Cooling, Asleep and keep warm |
 | Your five-hour and weekly usage limits, from Claude Code's usage reports | For the usage prompt; only while it is on. No numbers are shown |

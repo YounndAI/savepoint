@@ -56,6 +56,19 @@ test('Clear and continue arms after a save, then sends the first line once, by d
   expect(seen.submits.filter(s => String(s.text) === 'Continue from my save.').length).toBe(1)
 })
 
+test('a message sent after the save makes Clear and continue ask for a save first', async ($, on) => {
+  const { seen, clock, ui } = await hopTo($, on)
+  seen.messages = [{ role: 'user', text: 'we decided to drop the export step', toolUses: [] }]
+  await click(ui, 10, 5)
+  await clock.settle()
+  await click(ui, 10, 5)
+  await clock.settle()
+  await ui.unmount()
+  await ($ as any).classic.SessionStart({ source: 'clear' })
+  await clock.settle()
+  expect(seen.submits.filter(s => String(s.text) === 'Continue from my save.').length).toBe(0)
+})
+
 test('with Wait for me set in the pane, Clear and continue leaves the line as a draft and sends nothing', async ($, on) => {
   const { seen, clock, ui } = await hopTo($, on)
   await ($ as any).command.run({ command: 'savepoint', args: 'settings' })

@@ -301,7 +301,7 @@ export function droppedItemOf(line: string): DroppedItem | null {
 }
 
 export function droppedIdOf(item: DroppedItem) {
-  return /^(?:[-*]\s+)?\[(D[1-9]\d{0,3})\]/.exec(item.line)?.[1] ?? /^\[(D[1-9]\d{0,3})\]/.exec(item.text)?.[1] ?? null
+  return /^(?:[-*]\s+)?\[(D[1-9]\d{0,5})\]/.exec(item.line)?.[1] ?? /^\[(D[1-9]\d{0,5})\]/.exec(item.text)?.[1] ?? null
 }
 
 export function liftDropped(saveText: string, item: DroppedItem, words: string): string | null {

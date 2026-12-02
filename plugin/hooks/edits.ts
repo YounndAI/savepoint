@@ -36,6 +36,7 @@ import {
 import type { CacheState } from '../types'
 import { getMeter, getRepos, S, setBank, setCache, setMeter, setRepos } from './shared'
 import { stateChanged } from './model'
+import { stampSave } from './handoff'
 
 export async function refreshMeter($: any, withThreshold: boolean) {
   const usage = await $.session.usage(withThreshold ? { breakdown: 'summary' } : undefined).catch(() => undefined)
@@ -98,6 +99,7 @@ export async function recordEdit($: any, path: string, at: number, isAgent = fal
         ? { ...b, lastEditAt: at, lastEditPath: path, agentEdits: [...(b.agentEdits ?? []), at].slice(-(EDITS_MAX + 1)) }
         : { ...b, lastEditAt: at, lastEditPath: path, edits: [...(b.edits ?? []), at].slice(-(EDITS_MAX + 1)) },
   )
+  if (isOwn) await stampSave($, path, { turns: 'keep' }).catch(() => undefined)
   await stateChanged($)
   if (!isBank) await noteEditedRepo($, path)
 }

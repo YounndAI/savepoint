@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-import { baseName, normPath, saveFolder, winPath } from './core'
+import { baseName, nativePath, normPath, saveFolder, winPath } from './core'
 import { noteCompact, writeDiag } from './diag'
 import { verifiedSave } from './handoff'
 import { isSavePath, openAppLink } from './open'
 import { compactOrSlash } from './save'
 import { saveTail, TAIL_N } from './refresh'
 import { adoptFolderOf, knownSessionFolders, readProjectFolder } from './folders'
-import { linkHop, snapshot } from './vault'
+import { linkHop, recoverSave, snapshot } from './vault'
 import { S, SEND_CHOICE_KEY, setBank, setCache, SETTINGS_KEY } from './shared'
 import { stateChanged } from './model'
 import { DONE_STATUSES } from './working'
@@ -41,12 +41,16 @@ export function newSessionPrompt(path: string) {
 
 export function savePathOf(text: string) {
   if (!text.startsWith(NEW_PROMPT_HEAD)) return null
+  return savePathIn(text)
+}
+
+function savePathIn(text: string) {
   let path = (text.slice(NEW_PROMPT_HEAD.length).split(/\r?\n/)[0] ?? '').trim().replace(/[.,;:!?)\s]+$/, '')
   const pairs: Record<string, string> = { '"': '"', "'": "'", '`': '`', '“': '”', '‘': '’', '<': '>', '(': ')' }
   const close = pairs[path[0] ?? '']
   if (close !== undefined && path.length > 1 && path.endsWith(close)) path = path.slice(1, -1).trim()
   path = path.replace(/[.,;:!?\s]+$/, '')
-  return path === '' ? null : path
+  return path === '' ? null : nativePath(path)
 }
 
 export function isSaveFilePath(path: string, myReprime: string | null, reprimePath: string, root: string, sessionDirs: readonly string[] = []) {
@@ -68,12 +72,14 @@ export function isSaveFilePath(path: string, myReprime: string | null, reprimePa
 
 export const SAVE_MAX_CHARS = 90_000
 
-export async function namedSave($: any, named: string): Promise<{ text: string; why: null; log: null } | { text: null; why: string; log: string }> {
+export async function namedSave($: any, asNamed: string): Promise<{ text: string; why: null; log: null } | { text: null; why: string; log: string }> {
+  const named = nativePath(asNamed)
   const root = String(await $.session.root().catch(() => ''))
   const proj = await readProjectFolder($).catch(() => null)
   const dirs = [...(await knownSessionFolders($).catch(() => [] as string[])), ...(proj ? [proj] : [])]
   const name = baseName(named)
   if (!isSaveFilePath(named, S.myReprime, S.opts.reprimePath, root, dirs)) return { text: null, why: t('cmd.hop.notSaveFolder', { name }), log: `${name} is not in a saves folder` }
+  await recoverSave($, named)
   const text = await $.fs.read(named).catch(() => null)
   if (typeof text !== 'string' || text.trim() === '') return { text: null, why: t('cmd.hop.noSaveAt', { name }), log: `no save at ${name} (missing, empty or unreadable)` }
   if (text.length > SAVE_MAX_CHARS) return { text: null, why: t('cmd.hop.tooLargeAttach', { name, n: text.length }), log: `${name} is too large to attach (${text.length} characters)` }
@@ -111,8 +117,9 @@ async function writeTicket($: any, mode: 'clear' | 'new', path: string): Promise
   return tk
 }
 
-export function isSameSave(tk: Ticket, stat: { size?: number; mtimeMs?: number } | null) {
+export function isSameSave(tk: Ticket, stat: { size?: number; mtimeMs?: number } | null, current: string | null = null) {
   if (!stat || Number(stat.size) === 0) return false
+  if (typeof tk.text === 'string' && tk.text !== '') return current === tk.text
   return tk.mtimeMs === undefined || Math.abs(Number(stat.mtimeMs) - tk.mtimeMs) <= 5_000
 }
 
@@ -170,14 +177,14 @@ export function isAgentRefusal(r: HopRefusal) {
   return r.isAgents
 }
 
-export async function hopCheck($: any): Promise<HopRefusal | null> {
-  const v = await verifiedSave($)
+export async function hopCheck($: any, isLeaving = true): Promise<HopRefusal | null> {
+  const v = await verifiedSave($, isLeaving)
   if (v.path === null) return { why: v.why, isAgents: false }
   return clearGuard($)
 }
 
-async function checkedSave($: any, checked: string | null) {
-  const v = await verifiedSave($)
+async function checkedSave($: any, checked: string | null, isLeaving = true) {
+  const v = await verifiedSave($, isLeaving)
   if (v.path === null) return v
   if (checked !== null && normPath(v.path) !== normPath(checked)) return { path: null, why: t('cmd.hop.saveChanged') }
   return v
@@ -321,8 +328,10 @@ export async function newSessionLand($: any, firstText: string): Promise<'landed
 }
 
 async function land($: any, tk: Ticket, age: number, isNewSession: boolean): Promise<boolean> {
+  await recoverSave($, tk.path)
   const stat: any = await $.fs.stat(tk.path).catch(() => null)
-  if (!isSameSave(tk, stat)) {
+  const current = await $.fs.read(tk.path).then((x: any) => String(x ?? '')).catch(() => null)
+  if (!isSameSave(tk, stat, current)) {
     noteCompact('hop', `landed after ${age} ms; save missing or changed, nothing sent`)
     $.ui.toast(t('cmd.hop.gone'))
     void writeDiag($).catch(() => undefined)
@@ -392,7 +401,7 @@ export async function compactArm($: any, checked: string | null = null) {
 }
 
 async function compactRun($: any, checked: string | null) {
-  const v = await checkedSave($, checked)
+  const v = await checkedSave($, checked, false)
   if (v.path === null) {
     $.ui.toast(v.why)
     return

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { CAPS, ID_SECTIONS, READING_LINE, RESTORE_LINES, SECTION_ORDER, SHORT_WORK_MESSAGES, type Kind, type Location, type Status } from './protocol'
+import { CAPS, ID_SECTIONS, LOCATIONS, STATUSES, READING_LINE, RESTORE_LINES, SECTION_ORDER, SHORT_WORK_MESSAGES, type Kind, type Location, type Status } from './protocol'
 
 const NL = String.fromCharCode(10)
 const HEAD = { facts: 'Facts', notes: 'Notes', where: 'Where', dropped: 'Dropped', changed: 'Changed since last save' } as const
@@ -67,11 +67,40 @@ export function parseLedger(text: string): Row[] {
     if (l.trim() === '') continue
     try {
       const r = JSON.parse(l)
-      if (r && typeof r.id === 'string' && /^[RDLQ][1-9]\d{0,3}$/.test(r.id) && typeof r.text === 'string') out.push(r as Row)
+      if (isRowShape(r)) out.push(r as Row)
     } catch {
     }
   }
   return out
+}
+
+function isRowShape(r: any) {
+  return (
+    r !== null &&
+    typeof r === 'object' &&
+    typeof r.id === 'string' &&
+    /^[RDLQ][1-9]\d{0,5}$/.test(r.id) &&
+    typeof r.text === 'string' &&
+    r.kind === r.id[0] &&
+    (STATUSES as readonly string[]).includes(r.status) &&
+    (LOCATIONS as readonly string[]).includes(r.location) &&
+    ['mark', 'key', 'target', 'scope'].every(k => r[k] === undefined || r[k] === null || typeof r[k] === 'string')
+  )
+}
+
+export function ledgerDamage(text: string): number[] {
+  const bad: number[] = []
+  const lines = text.split(/\r?\n/)
+  lines.forEach((l, i) => {
+    if (l.trim() === '') return
+    let r: any = null
+    try {
+      r = JSON.parse(l)
+    } catch {
+    }
+    if (!isRowShape(r)) bad.push(i + 1)
+  })
+  return bad
 }
 
 export function serializeRows(rows: readonly Row[]) {
@@ -119,11 +148,11 @@ export type Marks = { done?: true; superseded?: string; reinstated?: string; lif
 
 const MARK_RES: [keyof Marks, RegExp][] = [
   ['done', /\(done\)/],
-  ['superseded', /\(superseded by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
-  ['reinstated', /\(reinstated by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
-  ['lifted', /\(lifted by \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
-  ['overlaps', /\(overlaps \[([RDLQ][1-9]\d{0,3}|new)\]\)/],
-  ['revives', /\(revives \[([RDLQ][1-9]\d{0,3})\]\)/],
+  ['superseded', /\(superseded by \[([RDLQ][1-9]\d{0,5}|new)\]\)/],
+  ['reinstated', /\(reinstated by \[([RDLQ][1-9]\d{0,5}|new)\]\)/],
+  ['lifted', /\(lifted by \[([RDLQ][1-9]\d{0,5}|new)\]\)/],
+  ['overlaps', /\(overlaps \[([RDLQ][1-9]\d{0,5}|new)\]\)/],
+  ['revives', /\(revives \[([RDLQ][1-9]\d{0,5})\]\)/],
   ['answered', /\(answered: ([^)]*)\)/],
   ['passed', /\(passed over\)/],
   ['scope', /\(scope: ([^)]*)\)/],
@@ -219,7 +248,7 @@ export type GuardOut = {
 
 type Draft = { id: string; kind: Kind; text: string; marks: Marks; section: string; isNew: boolean; isIdOnly: boolean }
 
-const BULLET_ID = /^- \[([RDLQ])([1-9]\d{0,3})\](.*)$/s
+const BULLET_ID = /^- \[([RDLQ])([1-9]\d{0,5})\](.*)$/s
 const BULLET_NEW = /^- \[new\]\s*(.*)$/s
 
 export function guard(g: GuardIn): GuardOut {
@@ -659,7 +688,7 @@ export function checkSave(body: string, rows: readonly Row[], metaIds: Counters)
   for (const l of body.split(/\r?\n/)) {
     const m = /^- \[([RDLQ]\d+)\]/.exec(l)
     if (!m) continue
-    if (!/^- \[(R|D|L|Q)([1-9][0-9]{0,3})\] /.test(l) || /^- \[[RDLQ]\d+\]\(/.test(l)) bad.push(`check:id-format ${m[1]}`)
+    if (!/^- \[(R|D|L|Q)([1-9][0-9]{0,5})\] /.test(l) || /^- \[[RDLQ]\d+\]\(/.test(l)) bad.push(`check:id-format ${m[1]}`)
     if (ids.includes(m[1]!)) bad.push(`check:id-unique ${m[1]}`)
     ids.push(m[1]!)
   }

@@ -44,8 +44,9 @@ import { refreshMeter, refreshUncommitted, rootsOf } from './edits'
 import { redactKeys, transcriptText } from './transcript'
 import { readProjectFolder, readSessionFolder } from './folders'
 import { reloadIfStale } from './pane'
-import { commitSave, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
+import { commitSave, withSaveFolder, writeStaged, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
 import { factsLines, RULES_CARRIED } from './ledger'
+import { currentMark, stampSave, turnMark, type TurnMark } from './handoff'
 import { DRAFT_SPEC } from './protocol'
 
 export const SHORT_CHAT_CHARS = 30_000
@@ -179,6 +180,13 @@ export async function readNotes($: any, path: string) {
   return typeof text === 'string' ? text.trim() : ''
 }
 
+async function readNotesForWrite($: any, path: string) {
+  const text = await $.fs.read(notesPathOf(path)).catch(() => null)
+  if (typeof text === 'string') return text.trim()
+  if (await $.fs.exists(notesPathOf(path)).catch(() => true)) throw new Error('the notes file could not be read; notes not changed')
+  return ''
+}
+
 export type Note = { id: string; stamp: string; text: string; line: string }
 
 const NOTE_OPEN = /^<!-- savepoint:note id=([A-Za-z0-9_-]+) at=([0-9: -]+?) -->$/
@@ -225,16 +233,18 @@ function noteId(now: number) {
 async function writeNotes($: any, path: string, notes: readonly Note[]) {
   const refusal = await saveWriteRefusal($, path)
   if (refusal !== null) throw new Error(`${refusal}; notes not written`)
-  await $.fs.write(notesPathOf(path), serializeNotes(notes))
+  await writeStaged($, notesPathOf(path), serializeNotes(notes))
 }
 
 export async function addNote($: any, text: string) {
   const path = await reprimeTarget($)
-  const now = Date.now()
-  const notes = parseNotes(await readNotes($, path))
-  const id = noteId(now)
-  await writeNotes($, path, [{ id, stamp: stampLocal(now), text: text.trim(), line: id }, ...notes])
-  return notesPathOf(path)
+  return withSaveFolder($, path, async () => {
+    const now = Date.now()
+    const notes = parseNotes(await readNotesForWrite($, path))
+    const id = noteId(now)
+    await writeNotes($, path, [{ id, stamp: stampLocal(now), text: text.trim(), line: id }, ...notes])
+    return notesPathOf(path)
+  })
 }
 
 export async function listNotes($: any) {
@@ -243,19 +253,23 @@ export async function listNotes($: any) {
 
 export async function removeNote($: any, id: string) {
   const path = await reprimeTarget($)
-  const notes = parseNotes(await readNotes($, path))
-  const at = notes.findIndex(n => n.id === id)
-  if (at < 0) return null
-  const [gone] = notes.splice(at, 1)
-  await writeNotes($, path, notes)
-  return gone ? { note: gone, at } : null
+  return withSaveFolder($, path, async () => {
+    const notes = parseNotes(await readNotesForWrite($, path))
+    const at = notes.findIndex(n => n.id === id)
+    if (at < 0) return null
+    const [gone] = notes.splice(at, 1)
+    await writeNotes($, path, notes)
+    return gone ? { note: gone, at } : null
+  })
 }
 
 export async function restoreNote($: any, note: Note, at: number) {
   const path = await reprimeTarget($)
-  const notes = parseNotes(await readNotes($, path)).filter(n => n.id !== note.id)
-  notes.splice(Math.min(Math.max(0, at), notes.length), 0, note)
-  await writeNotes($, path, notes)
+  await withSaveFolder($, path, async () => {
+    const notes = parseNotes(await readNotesForWrite($, path)).filter(n => n.id !== note.id)
+    notes.splice(Math.min(Math.max(0, at), notes.length), 0, note)
+    await writeNotes($, path, notes)
+  })
 }
 
 export const SAVE_INDEX_KEY = 'save-index'
@@ -351,10 +365,10 @@ export async function forkBank($: any, path: string, at: number, isNoCompact = f
   noteFork({ ok: body.length > 200, read: readTok, write: Number(r?.usage?.cache_creation_input_tokens ?? 0), note: `fork-bank ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
   if (body.length < 200) return false
   const kept = body
-  return writeSaved($, path, at, kept, 'conversation', isNoCompact, ctxAt)
+  return writeSaved($, path, at, kept, 'conversation', isNoCompact, ctxAt, turnMark(msgs))
 }
 
-async function writeSaved($: any, path: string, at: number, body0: string, how: SaveHow, isNoCompact: boolean, ctxAt: number | null) {
+async function writeSaved($: any, path: string, at: number, body0: string, how: SaveHow, isNoCompact: boolean, ctxAt: number | null, mark: TurnMark | null) {
   if (!(await snapshotIfNewDay($, path).catch(() => false))) {
     await refuseSave($, 'history-copy')
     return 'refused' as const
@@ -372,6 +386,7 @@ async function writeSaved($: any, path: string, at: number, body0: string, how: 
   S.heldAtMem = null
   S.failed = null
   await setBank($, b => ({ ...b, bankedCtx: ctxAt, bankPendingAt: null, heldAt: null, lastBankAt: at, lastBankPath: path, lastReprimeAt: done, lastReprimePath: path, banks: [...(b.banks ?? []), at].slice(-8), edits: (b.edits ?? []).filter(x => x > at), agentEdits: (b.agentEdits ?? []).filter(x => x > at) }))
+  await stampSave($, path, { turns: mark }).catch(() => undefined)
   await indexSave($, path, body, done).catch(() => undefined)
   S.isSavesStale = true
   if (S.flash?.id === 'save') setFlash('save', ref('flash.savedAt', { time: hm(done) }), 'done')
@@ -450,11 +465,12 @@ export async function coldBank($: any, path: string, at: number) {
   noteFork({ ok: body.length > 200, read: Number(u.cache_read_input_tokens ?? 0), write: Number(u.cache_creation_input_tokens ?? 0), note: `cold-bank ${model} ${Number(u.input_tokens ?? 0)} in ${Number(u.output_tokens ?? 0)} out ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
   if (body.length < 200) return false
   const kept = body
-  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', false, ctxAt)
+  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', false, ctxAt, turnMark(msgs))
 }
 
 export async function promptBank($: any, path: string, why: string, isPerson: boolean, at: number) {
   S.bankTurnId = null
+  draftMark = await currentMark($)
   if (!(await snapshotIfNewDay($, path).catch(() => false))) {
     await refuseSave($, 'history-copy')
     return
@@ -652,6 +668,8 @@ async function finishTurnSave($: any): Promise<boolean> {
   return (await commitTurnDraft($, text).catch(() => ({ ok: false }))).ok
 }
 
+let draftMark: TurnMark | null | undefined
+
 async function commitTurnDraft($: any, text: string): Promise<{ ok: true; lines: number } | { ok: false; why: string }> {
   const path = S.turnSavePath ?? (await reprimeTarget($))
   const prev = String(await $.fs.read(path).catch(() => S.preSaveText ?? ''))
@@ -664,6 +682,8 @@ async function commitTurnDraft($: any, text: string): Promise<{ ok: true; lines:
   const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
   await setBank($, b => ({ ...b, bankedCtx: ctxAt, lastBankAt: mt, lastBankPath: path, lastReprimeAt: mt, lastReprimePath: path, edits: [], agentEdits: [] }))
   await updateSessionNote($, path).catch(() => undefined)
+  await stampSave($, path, { turns: draftMark === undefined ? 'now' : draftMark }).catch(() => undefined)
+  draftMark = undefined
   const lines = String(r.text ?? '').split('\n').length
   $.ui.toast(saveToast(hm(mt), lines, howText('chat'), (r.fin?.log.includes(RULES_CARRIED) ?? false)))
   return { ok: true, lines }
