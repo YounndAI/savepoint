@@ -852,7 +852,7 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
   const about =
     name === 'about'
       ? [
-          k.row('version', t('native.about.version'), k.txt('1.0.0'), ''),
+          k.row('version', t('native.about.version'), k.txt(MENU_VERSION), ''),
           k.row('updates', t('settings.about.updates'), k.pill('updates', t('settings.about.checkUpdates')), t('native.about.noRelease')),
           k.row('runlog', t('settings.about.runLog'), k.pill('runlog', t('settings.runLog.open')), t('native.about.logHint')),
           k.row('uninstall', t('settings.about.uninstall'), isArmed ? armed : k.pill('uninstall', t('settings.about.uninstall')), isArmed ? t('native.about.opensManager') : t('native.about.asksTwice')),
@@ -879,7 +879,7 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
 }
 
 
-export const MENU_VERSION = '1.0.0'
+export const MENU_VERSION = '1.1.0'
 
 function menuData(width: number, scheme: 'dark' | 'light', stateTag: string, stateKey: string): MenuData {
   const o = S.opts as any

@@ -2,7 +2,7 @@
 
 All notable changes to savepoint are listed here.
 
-## Unreleased
+## 1.1.0 - 2026-12-03
 
 ### Added
 - Saves list the files Claude or its agents changed in this chat ("Changed this chat" in Facts), newest first.
