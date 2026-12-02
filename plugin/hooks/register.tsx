@@ -400,6 +400,7 @@ export const register: Register = (on, options) => {
     const editPath = e.file_path ?? e.notebook_path
     if (EDIT_TOOLS.has(tool) && typeof editPath === 'string' && r?.deny === undefined && r?.isError !== true) {
       const path: string = editPath
+      if (!S.touched.includes(path)) S.touched = [...S.touched, path].slice(-200)
       enqueue(() => recordEdit($, path, endedAt, !isMain))
     }
     if (isMain && tool === 'Bash' && typeof e.command === 'string') {
@@ -498,6 +499,7 @@ export const register: Register = (on, options) => {
       S.sessionId8 = null
       S.tailFile = null
       S.lastCheck = null
+      S.touched = []
       S.background = null
       S.work = emptyTrack()
       S.sessionFolder = null

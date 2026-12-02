@@ -120,6 +120,7 @@ export const S: {
   projectFolder?: { root: string; path: string | null }
   isShortChat: boolean | null
   lastCheck: string | null
+  touched: string[]
   background: string[] | null
   work: WorkTrack
   isMenuRestored: boolean
@@ -178,6 +179,7 @@ export const S: {
   isTabsFailed: false,
   isShortChat: null,
   lastCheck: null,
+  touched: [],
   background: null,
   work: emptyTrack(),
   bandHover: null,

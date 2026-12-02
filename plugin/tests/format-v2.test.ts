@@ -17,6 +17,7 @@
 import { expect, test } from 'claude-code/testing'
 import { bankPrompt, draftPathOf } from '../hooks/save'
 import { factsLines, guard, hashOf, itemKey, itemsOf, parseLedger, restoreText, rulesOf, serializeRows, type Row } from '../hooks/ledger'
+import { touchedPaths } from '../hooks/vault'
 import { diag } from '../hooks/diag'
 import { commitSave, crashAt, isoLocal, localTime, mapText, resetPendingForTest, splitFrontmatter } from '../hooks/vault'
 
@@ -407,4 +408,14 @@ test('a save without format: 2 is read as a plain v2 save: no migration, no snap
   expect(Object.keys(f.files).some(k => /\.notes\.md$/.test(k))).toBe(false)
   expect(rowsOf(f).length).toBe(0)
   expect(r.text).not.toContain('- [R1]')
+})
+
+test('changed this chat lists up to 8 paths and counts the rest', () => {
+  expect(factsLines({ touched: ['a.ts'] })).toEqual(['- Changed this chat: `a.ts`'])
+  const ten = Array.from({ length: 10 }, (_, i) => `f${i}.ts`)
+  expect(factsLines({ touched: ten })[0]).toBe('- Changed this chat: ' + ten.slice(0, 8).map(x => '`' + x + '`').join(', ') + ', +2 more')
+})
+
+test('touched paths come newest first and relative to the folder', () => {
+  expect(touchedPaths(['D:/w/a.ts', 'D:\\w\\src\\b.ts', 'E:/x/c.ts'], 'D:\\w')).toEqual(['E:/x/c.ts', 'src/b.ts', 'a.ts'])
 })

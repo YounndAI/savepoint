@@ -58,6 +58,7 @@ export const FACT_SOURCES: [string, string][] = [
   ['branch', 'git rev-parse --abbrev-ref HEAD in the folder, only when it succeeds'],
   ['commit', 'short head plus ahead count, only when branch exists'],
   ['uncommitted', 'git status --porcelain, up to 8 paths, only when branch exists'],
+  ['touched', 'files Claude or its agents edited this chat, newest first, relative to the folder, up to 8 plus a count'],
   ['tests', 'last test or type-check command run this session with exit code and time, only when one ran'],
   ['agents', 'background agents running at save time, only when any'],
 ]

@@ -300,6 +300,14 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   return { id8, folder, lineage, ledgerPath, disk, carried, promptPrev, active: activeBlock([...disk, ...carried]), metaIds }
 }
 
+export function touchedPaths(paths: readonly string[], root: string): string[] {
+  const r = root.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  return [...paths].reverse().map(p => {
+    const n = p.replace(/\\/g, '/')
+    return r !== '' && n.toLowerCase().startsWith(r + '/') ? n.slice(r.length + 1) : n
+  })
+}
+
 export async function gatherFacts($: any): Promise<Facts> {
   const f: Facts = {}
   const root = String(S.sessionRoot ?? (await $.session.root().catch(() => '')) ?? '').replace(/[\\/]+$/, '')
@@ -307,6 +315,7 @@ export async function gatherFacts($: any): Promise<Facts> {
   const msgs: any = await $.session.messages().catch(() => null)
   if (Array.isArray(msgs)) f.messages = msgs.filter((m: any) => m?.role === 'user' && typeof m.text === 'string' && !m.text.includes(BANK_MARK)).length
   if (S.lastCheck) f.tests = S.lastCheck
+  if (S.touched.length > 0) f.touched = touchedPaths(S.touched, root)
   if (S.background && S.background.length > 0) f.agents = S.background.slice(0, 6)
   if (root === '') return f
   const git = async (args: string[]) => {

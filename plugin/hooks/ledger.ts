@@ -603,13 +603,14 @@ export function activeBlock(rows: readonly Row[]) {
   return ['Active items (write "- [id]" alone to keep one unchanged):', ...by('R', 'Rulings'), ...by('D', 'Dropped'), ...by('L', 'Learned'), ...by('Q', 'Open questions')].join(NL)
 }
 
-export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; tests?: string; agents?: string[] }
+export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; touched?: string[]; tests?: string; agents?: string[] }
 
 export function factsLines(f: Facts) {
   const out: string[] = []
   if (f.branch) out.push(`- Branch: \`${f.branch}\``)
   if (f.branch && f.commit) out.push(`- Commit: \`${f.commit}\``)
   if (f.branch && f.uncommitted && f.uncommitted.length > 0) out.push(`- Uncommitted: ${f.uncommitted.slice(0, 8).map(p => `\`${p}\``).join(', ')}`)
+  if (f.touched && f.touched.length > 0) out.push(`- Changed this chat: ${f.touched.slice(0, 8).map(p => `\`${p}\``).join(', ')}${f.touched.length > 8 ? `, +${f.touched.length - 8} more` : ''}`)
   if (f.tests) out.push(`- Last check: ${f.tests}`)
   if (f.agents && f.agents.length > 0) out.push(`- Agents running: ${f.agents.join(', ')}`)
   return out
