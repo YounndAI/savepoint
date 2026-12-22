@@ -14,10 +14,17 @@
   then continues in a fresh chat from that save. No prompts to write, no handoff system to build.
 </p>
 
-```text
-claude plugin marketplace add YounndAI/savepoint
-claude plugin install savepoint@savepoint
-```
+## Quick start
+
+1. **Install.** Run these two commands in a terminal:
+
+   ```text
+   claude plugin marketplace add YounndAI/savepoint
+   claude plugin install savepoint@savepoint
+   ```
+
+2. **Run.** Open a new Claude Code session. The savepoint band appears above the prompt.
+3. **First result.** Chat as usual, then type `/save`. The band shows **Saved**, and your goal, decisions and next steps are in a Markdown file.
 
 <p align="center">Free, Apache-2.0. Works in the terminal and the desktop app's Code tab.</p>
 
