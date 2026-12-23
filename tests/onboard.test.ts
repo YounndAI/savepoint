@@ -168,6 +168,21 @@ test('every step control is a real setting press, the same ids the settings dock
   expect(r(7)).toEqual(expect.arrayContaining(['ob-step:0', 'ob-step:1', 'ob-step:2', 'ob-step:3', 'ob-step:4', 'ob-step:5', 'ob-step:6']))
 })
 
+test('the When step has the Save as you go switch in the automatic modes only, and shows how it is set', () => {
+  for (const width of [340, 520, 900]) {
+    const at = (bankMode: string, saveAhead?: string) => setupScene(setup(width, 2, { opts: { ...opts, bankMode, ...(saveAhead ? { saveAhead } : {}) } as any }))
+    for (const m of ['auto', 'auto-compact']) {
+      const s = at(m)
+      expect(ids(s)).toContain('toggle:saveAhead')
+      expect(texts(s.svg()).map(t => t.text)).toContain('Save as you go')
+      uncut(s.svg(), width, `${m} ${width}`)
+      noOverlap(s.regions, `${m} ${width}`)
+      expect(at(m, 'off').svg()).not.toBe(at(m, 'on').svg())
+    }
+    for (const m of ['remind', 'off']) expect(ids(at(m))).not.toContain('toggle:saveAhead')
+  }
+})
+
 test('the steps show the settings as they are, and the summary says the defaults in words', () => {
   const done = setupScene(setup(520, 7)).svg()
   expect(done).toContain('>LANGUAGE<')

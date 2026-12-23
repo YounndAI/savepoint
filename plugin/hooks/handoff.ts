@@ -17,7 +17,7 @@
 import type { BankState } from '../types'
 import { BANK_MARK, baseName, isBanked, normPath, winPath } from './core'
 import { hashOf } from './ledger'
-import { getBank, setBank } from './shared'
+import { chatNow, getBank, isSameChat, S, setBank } from './shared'
 import { t } from './i18n/index'
 
 export const SKILL_CAP = 25
@@ -55,10 +55,12 @@ export function textHash(s: string) {
 
 export type TurnMark = { n: number; last: string | null; anchor?: string | null }
 
+const OWN_COMMAND = /^<command-(?:name|message)>\/?(?:save|save-note|save-settle|save-export|can-compact|savepoint|savepoint-perf|compact)</
+
 export function isPersonTurn(m: any) {
   if (m?.role !== 'user' || typeof m.text !== 'string') return false
   const s = m.text.trim()
-  return s !== '' && !s.includes(BANK_MARK) && !/^\/[A-Za-z][\w:-]*(\s|$)/.test(s) && !s.startsWith('Continue from my save') && s !== t('cmd.hop.draft')
+  return s !== '' && !s.includes(BANK_MARK) && !/^\/[A-Za-z][\w:-]*(\s|$)/.test(s) && !OWN_COMMAND.test(s) && !s.startsWith('Continue from my save') && s !== t('cmd.hop.draft')
 }
 
 export function turnMark(msgs: unknown): TurnMark | null {
@@ -66,6 +68,19 @@ export function turnMark(msgs: unknown): TurnMark | null {
   const turns = msgs.filter(isPersonTurn)
   const last = turns[turns.length - 1]
   return { n: turns.length, last: last ? textHash(String(last.text).trim()) : null }
+}
+
+export function readMark(bank: BankState) {
+  return typeof bank.readTurns === 'number' ? { readTurns: bank.readTurns, readLast: bank.readLast ?? null } : { readTurns: bank.savedTurns ?? 0, readLast: bank.savedLast ?? null }
+}
+
+export function unreadTurns(msgs: readonly any[], from: number, bank: BankState): number {
+  const turns = msgs.map((m, i) => ({ m, i })).filter(x => isPersonTurn(x.m))
+  const { readTurns: n, readLast } = readMark(bank)
+  const isLast = (x: { m: any } | undefined) => x !== undefined && readLast !== null && textHash(String(x.m.text).trim()) === readLast
+  let covered = isLast(turns[n - 1]) ? n : turns.length
+  while (covered > 0 && !isLast(turns[covered - 1])) covered--
+  return turns.slice(covered).filter(x => x.i < from).length
 }
 
 async function lastRowId($: any): Promise<string | null> {
@@ -91,12 +106,15 @@ export async function currentMark($: any): Promise<TurnMark | null> {
 
 export type StampTurns = TurnMark | null | 'now' | 'keep'
 
-export async function stampSave($: any, path: string, opts: { onlyIfCurrent?: boolean; turns?: StampTurns } = {}) {
+export async function stampSave($: any, path: string, opts: { onlyIfCurrent?: boolean; turns?: StampTurns; chat?: string } = {}) {
+  const chat = opts.chat ?? (await chatNow($))
   const text = await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => null)
   const st: any = await $.fs.stat(path).catch(() => null)
   const turns = opts.turns === undefined ? 'now' : opts.turns
   const mark = turns === 'now' ? await currentMark($) : turns
+  if (!(await isSameChat($, chat))) return
   await setBank($, b => {
+    if (!chat.startsWith(`${S.chatGen}:`)) return b
     if (opts.onlyIfCurrent && (typeof b.lastReprimePath !== 'string' || normPath(b.lastReprimePath) !== normPath(path))) return b
     const fresh =
       mark === 'keep'

@@ -51,6 +51,7 @@ export type Snapshot = {
   warmPausedUntil?: number | null
   isAutoSave?: boolean
   isSaveOff?: boolean
+  isAheadOn?: boolean
   carriedFrom?: string | null
   background?: { n: number; finished: number } | null
   suggest: boolean
@@ -105,6 +106,10 @@ const HOUR_MS = 60 * 60_000
 export function coolLeadMs(ttl: number | null | undefined) {
   return (ttl ?? HOUR_MS) >= HOUR_MS ? 6 * 60_000 : 75_000
 }
+export function isShortCache(ttl: number | null | undefined) {
+  return (ttl ?? HOUR_MS) < HOUR_MS
+}
+export const SHORT_KEEP_MS = 45 * 60_000
 export const SAVE_FORK_MIN_MS = 2 * 60_000
 
 export type CacheTemp = 'warm' | 'cooling' | 'cold'
@@ -157,8 +162,9 @@ export function isKeptWarm(s: Snapshot) {
   return typeof s.keptWarm === 'string' && s.keptWarm !== '' && s.keptWarm !== 'off'
 }
 
-export function keptWarmShort(keepWarm: string): string {
+export function keptWarmShort(keepWarm: string, ttl?: number | null): string {
   if (keepWarm === 'off') return ts('drawer.kept.off')
+  if (isShortCache(ttl)) return ts('drawer.kept.upTo.other', { span: mins(SHORT_KEEP_MS) })
   if (keepWarm === 'inf') return ts('drawer.kept.always')
   if (keepWarm === '1h') return ts('drawer.kept.upTo.1h')
   if (keepWarm === '3h') return ts('drawer.kept.upTo.3h')
@@ -166,8 +172,9 @@ export function keptWarmShort(keepWarm: string): string {
   if (keepWarm === '24h') return ts('drawer.kept.upTo.24h')
   return ts('drawer.kept.upTo.other', { span: warmSpan(keepWarm) })
 }
-export function keptWarmWords(keepWarm: string): string {
+export function keptWarmWords(keepWarm: string, ttl?: number | null): string {
   if (keepWarm === 'off') return t('drawer.kept.off')
+  if (isShortCache(ttl)) return t('drawer.kept.upTo.other', { span: mins(SHORT_KEEP_MS) })
   if (keepWarm === 'inf') return t('drawer.kept.always')
   if (keepWarm === '1h') return t('drawer.kept.upTo.1h')
   if (keepWarm === '3h') return t('drawer.kept.upTo.3h')
@@ -331,7 +338,7 @@ const goingIn = (c: C) => (c.n > 0 ? fact('changes', t('band.fact.goingIn', { n:
 const idle = () => fact('idle', t('band.fact.idle'))
 export const OPTIONAL_FACTS: ReadonlySet<string> = new Set(['idle', 'save-point', 'tasks'])
 const note = (text: string) => fact('note', text)
-const savesAt = (c: C, isNext = false) => (c.s.isSaveOff ? null : fact('save-point', isNext ? t('band.fact.nextSaveAt', { pct: percent(c.s.savePoint) }) : t('band.fact.savesAt', { pct: percent(c.s.savePoint) })))
+const savesAt = (c: C, isNext = false) => (c.s.isSaveOff || c.s.isAheadOn ? null : fact('save-point', isNext ? t('band.fact.nextSaveAt', { pct: percent(c.s.savePoint) }) : t('band.fact.savesAt', { pct: percent(c.s.savePoint) })))
 const isPast = (c: C) => (c.s.ctx ?? 0) > c.s.savePoint
 const dueL1 = (c: C) => (isPast(c) ? t('band.saveDue.past.l1', { pct: percent(c.s.ctx ?? 0), point: percent(c.s.savePoint) }) : t('band.saveDue.at.l1', { point: percent(c.s.savePoint) }))
 const dueShort = (c: C) => (isPast(c) ? t('band.saveDue.past.short', { pct: percent(c.s.ctx ?? 0), point: percent(c.s.savePoint) }) : t('band.saveDue.at.l1', { point: percent(c.s.savePoint) }))

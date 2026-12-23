@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { isActive, itemsOf, stripMarks, type Item, type Row } from './ledger'
+import { answerChoice, answerWords, entryLength, isActive, itemsOf, stripMarks, type Item, type Row } from './ledger'
 import { t, type MessageRef } from './i18n/index'
 
 const NL = String.fromCharCode(10)
@@ -69,16 +69,15 @@ export function openConflicts(rows: readonly Row[]): Conflict[] {
 }
 
 export function markAnswer(saveText: string, qid: string, answer: string): string {
-  const ans = answer.replace(/[()\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const ans = answer.replace(/\s+/g, ' ').trim()
   const lines = saveText.split(/\r?\n/)
-  const re = new RegExp(`^- \\[${qid}\\](.*)$`)
-  const i = lines.findIndex(l => re.test(l))
+  const bullet = `- [${qid}] (answered: ${ans})`
+  const i = lines.findIndex(l => l.startsWith(`- [${qid}]`))
   if (i >= 0) {
-    lines[i] = `${lines[i]!.replace(/\s*\(answered: [^)]*\)/, '').replace(/\s*\(passed over\)/, '')} (answered: ${ans})`
+    lines.splice(i, entryLength(lines, i), bullet)
     return lines.join(NL)
   }
   const h = lines.findIndex(l => /^##\s+Open questions\s*$/.test(l))
-  const bullet = `- [${qid}] (answered: ${ans})`
   if (h >= 0) {
     lines.splice(h + 1, 0, bullet)
     return lines.join(NL)
@@ -167,6 +166,8 @@ export function parseSettleArgs(args: string): { qid: string; answer: string } |
     if ('why' in local) return local
     return { qid: m[1]!, answer: local.answer }
   }
+  const choice = answerChoice(answer)
+  if ((choice === 'split' || choice === 'reword') && answerWords(answer) === '') return { why: t('msg.settle.needWords'), code: 'needWords' }
   return { qid: m[1]!, answer }
 }
 
@@ -176,7 +177,7 @@ function fromLabel(answer: string): { answer: string } | { why: string; code: Se
   for (const c of sorted) {
     const label = c.label.trim()
     if (!label || !low.startsWith(label.toLocaleLowerCase())) continue
-    const rest = answer.slice(label.length).replace(/^\s*[:FF1A]?\s*/, '').trim()
+    const rest = answer.slice(label.length).replace(/^\s*[:：]?\s*/, '').trim()
     if (!c.needsWords) return { answer: c.answer }
     if (!rest) return { why: t('msg.settle.needWords'), code: 'needWords' }
     return { answer: `${c.answer}${rest}` }

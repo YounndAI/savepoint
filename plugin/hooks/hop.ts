@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import { baseName, nativePath, normPath, saveFolder, winPath } from './core'
+import { baseName, nativePath, normPath, resetClock, saveFolder, winPath } from './core'
 import { noteCompact, writeDiag } from './diag'
 import { verifiedSave } from './handoff'
 import { isSavePath, openAppLink } from './open'
 import { compactOrSlash } from './save'
 import { saveTail, TAIL_N } from './refresh'
 import { adoptFolderOf, knownSessionFolders, readProjectFolder } from './folders'
+import { sentSave } from './sent'
 import { linkHop, recoverSave, snapshot } from './vault'
 import { S, SEND_CHOICE_KEY, setBank, setCache, SETTINGS_KEY } from './shared'
 import { stateChanged } from './model'
@@ -70,8 +71,6 @@ export function isSaveFilePath(path: string, myReprime: string | null, reprimePa
   return p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')
 }
 
-export const SAVE_MAX_CHARS = 90_000
-
 export async function namedSave($: any, asNamed: string): Promise<{ text: string; why: null; log: null } | { text: null; why: string; log: string }> {
   const named = nativePath(asNamed)
   const root = String(await $.session.root().catch(() => ''))
@@ -82,7 +81,8 @@ export async function namedSave($: any, asNamed: string): Promise<{ text: string
   await recoverSave($, named)
   const text = await $.fs.read(named).catch(() => null)
   if (typeof text !== 'string' || text.trim() === '') return { text: null, why: t('cmd.hop.noSaveAt', { name }), log: `no save at ${name} (missing, empty or unreadable)` }
-  if (text.length > SAVE_MAX_CHARS) return { text: null, why: t('cmd.hop.tooLargeAttach', { name, n: text.length }), log: `${name} is too large to attach (${text.length} characters)` }
+  const sent = await sentSave($, named, text, 'named')
+  if (sent.isTooLong) return { text: null, why: t('cmd.hop.tooLargeAttach', { name, n: sent.text.length }), log: `${name} is too large to attach (${sent.text.length} characters)` }
   return { text, why: null, log: null }
 }
 
@@ -103,8 +103,9 @@ async function writeTicket($: any, mode: 'clear' | 'new', path: string): Promise
     $.ui.toast(t('cmd.hop.emptySave'))
     return null
   }
-  if (text.length > SAVE_MAX_CHARS) {
-    $.ui.toast(t('cmd.hop.tooLarge', { n: text.length }))
+  const sent = await sentSave($, path, text, 'hop')
+  if (sent.isTooLong) {
+    $.ui.toast(t('cmd.hop.tooLarge', { n: sent.text.length }))
     return null
   }
   const tk: Ticket = { path, armedAt: Date.now(), root, mode, nonce, from, mtimeMs: Number(stat?.mtimeMs) || undefined, text }
@@ -337,6 +338,13 @@ async function land($: any, tk: Ticket, age: number, isNewSession: boolean): Pro
     void writeDiag($).catch(() => undefined)
     return false
   }
+  const sent = await sentSave($, tk.path, current ?? '', 'hop')
+  if (sent.isTooLong) {
+    noteCompact('hop', `landed after ${age} ms; ${sent.text.length} characters as sent now, nothing sent`)
+    $.ui.toast(t('cmd.hop.tooLarge', { n: sent.text.length }))
+    void writeDiag($).catch(() => undefined)
+    return false
+  }
   S.reprimeFile = tk.path
   S.reprimeText = typeof tk.text === 'string' && tk.text.trim() !== '' ? tk.text : null
   S.isReprimeDue = true
@@ -411,8 +419,9 @@ async function compactRun($: any, checked: string | null) {
     $.ui.toast(t('cmd.hop.emptySave'))
     return
   }
-  if (text.length > SAVE_MAX_CHARS) {
-    $.ui.toast(t('cmd.hop.tooLarge', { n: text.length }))
+  const sent = await sentSave($, v.path, text, 'compact')
+  if (sent.isTooLong) {
+    $.ui.toast(t('cmd.hop.tooLarge', { n: sent.text.length }))
     return
   }
   const stat: any = await $.fs.stat(v.path).catch(() => null)
@@ -435,7 +444,7 @@ async function compactRun($: any, checked: string | null) {
       void writeDiag($).catch(() => undefined)
       return
     }
-    await setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 }))
+    await setCache($, c => resetClock(c, Date.now()))
     await continueHere($, tk, r?.via === 'slash' ? 'compacted via /compact;' : 'compacted chat;')
   }
 }

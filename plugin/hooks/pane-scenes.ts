@@ -25,7 +25,7 @@ import { size, when, type MenuOpts, type MenuSave } from './menu-scenes'
 import { archiveView, bareDay, dayLabel, dayOf, filterSaves, hhmmOf, hopLabel, kindLabel, orderSessions, pageList, PER_PAGES, perDay, rangeOf, SAVES_QUERY, savesListView, SCOPE_LABELS, SESSION_QUERY, SORTS, tagsShown, timelineView, type ArchiveItem, type DroppedItem, type SavesQuery, type SavesScope, type SessionInfo, type SessionKind, type SessionQuery, type TimeEvent } from './views'
 
 import { previewH, usagePreview } from './usage'
-import { BAND_SEGMENTS, cacheHue, cacheMins, cacheShare, ringSvg, saveHint, segOf, type BandOpts, type MenuCache } from './menu-scenes'
+import { BAND_SEGMENTS, cacheHue, cacheMins, cacheShare, isAutoMode, ringSvg, saveHint, segOf, type BandOpts, type MenuCache } from './menu-scenes'
 export { BAND_SEGMENTS, segOf, type BandOpts }
 
 export type PaneLive = {
@@ -84,6 +84,7 @@ export type PaneData = {
 export const LONG_HINTS: Record<string, string> = {
   get bankMode() { return t('settings.hint.bankMode') },
   get autoBankAt() { return t('settings.hint.autoBankAt') },
+  get saveAhead() { return t('settings.hint.saveAhead') },
   get saveModel() { return t('settings.hint.saveModel') },
   get keepWarm() { return t('settings.hint.keepWarm') },
   get compactModel() { return t('settings.hint.compactModel') },
@@ -1116,6 +1117,11 @@ function vizPings(hours: number[]) {
   }
 }
 
+export function aheadRow(d: PaneData): Item[] {
+  const o = d.opts
+  return isAutoMode(o.bankMode) ? [setting('clock', 'b', t('settings.saving.ahead'), LONG_HINTS.saveAhead!, { kind: 'switch', id: 'toggle:saveAhead', on: o.saveAhead !== 'off' }, { span: [1, 2, 3], applied: d.applied === 'saveAhead' })] : []
+}
+
 function pageSaving(d: PaneData): Item[] {
   const o = d.opts
   const last = lastSaveWords(d)
@@ -1131,6 +1137,7 @@ function pageSaving(d: PaneData): Item[] {
       : (([pre, post]) => live(t('settings.saving.chat'), percent(ctx), post.trim(), '', { viz: vizFill(o.autoBankAt, ctx), pre }))(around(t('settings.saving.ofWay', { pct: MARK }))),
     setting('save', 'b', t('settings.saving.when'), LONG_HINTS.bankMode!, { kind: 'seg', id: 'set:bankMode:', opts: optsOf('bankMode'), sel: o.bankMode }, { span: [1, 2, 3], applied: d.applied === 'bankMode' }),
     setting('gauge', 'b', t('settings.saving.point'), LONG_HINTS.autoBankAt!, { kind: 'slider', id: 'set:autoBankAt:', stops: optsOf('autoBankAt').map(x => Number(x[0])), sel: Number(o.autoBankAt) }, { span: [1, 2, 3], applied: d.applied === 'autoBankAt' }),
+    ...aheadRow(d),
     setting('bot', 'b', t('settings.saving.quick'), LONG_HINTS.saveModel!, { kind: 'seg', id: 'set:saveModel:', opts: optsOf('saveModel'), sel: o.saveModel }, { applied: d.applied === 'saveModel' }),
     usageCard(d),
     setting('folder', 'g', t('settings.saving.where'), t('settings.saving.whereHint'), { kind: 'buttons', btns: [{ id: 'folder', label: t('settings.openFolder'), icon: 'folder' }] }, { span: [1, 1, 2] }),

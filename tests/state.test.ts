@@ -182,8 +182,8 @@ test('band lines: facts and verdict pack to the width, whole parts only, 3 lines
 
 test('band rows: facts, the long-run line, the verdict; the long-run line goes first when room runs out', () => {
   const m = (x: string) => textW(x, 12.5)
-  const detail = 'just now · 2026-11-23-3ddd5926.md · 12% of compact'
-  const run = 'session 3ddd5926 · day 10 of this work · 5 sessions, 9 hops · 41 saves'
+  const detail = 'just now · 2026-11-23-3c3c3c01.md · 12% of compact'
+  const run = 'session 3c3c3c01 · day 10 of this work · 5 sessions, 9 hops · 41 saves'
   const verdict = 'Before compacting: Claude is still working'
   expect(bandLines(detail, verdict, 760, m, 3, run).map(l => l.kind)).toEqual(['detail', 'longrun', 'verdict'])
   expect(bandLines(detail, null, 760, m, 3, run).map(l => l.kind)).toEqual(['detail', 'longrun'])

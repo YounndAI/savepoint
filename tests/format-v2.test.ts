@@ -254,7 +254,7 @@ test('check:fallback-staged: the turn fallback writes the draft path, never the 
 test('short work: under 12 messages Rules and Learned without ids go, items with ids stay', () => {
   const rows = [row('L1', '2026-11-24: one targeted removal.'), row('Q1', '[decide] Keep a blank line before the rule note?')]
   const draft = ['# Short', '', '## Rules', '- Read, check, edit.', '', '## Learned', '- [L1]', '- 2026-11-24: a lesson with no id.', '', '## Open questions', '- [Q1]', ''].join(NL)
-  const g = guard({ draft, rows, metaIds: { R: 0, D: 0, L: 1, Q: 1 }, saveId: 's1', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 4 })
+  const g = guard({ draft, rows, metaIds: { R: 0, D: 0, L: 1, Q: 1 }, saveId: 's1', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 4 })
   const heads = g.sections.map(s => s.head)
   expect(heads.includes('Rules')).toBe(false)
   expect(heads.includes('Learned')).toBe(true)
@@ -364,22 +364,22 @@ test('v2: a draft that drops Learned gets its items back; a dropped Rules sectio
   rows[1] = { ...rows[1]!, kind: 'L' }
   const draft = ['# Demo', '', '## Now', 'Working.', '', '## Rulings', '- [R1]', ''].join('\n')
   const prevRules = rulesOf(['# Demo', '', '## Rules', '- Mock first, because building without it drifted.', ''].join('\n'))
-  const g = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's2', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40, prevRules })
+  const g = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's2', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40, prevRules })
   expect(g.sections.find(s => s.head === 'Learned')!.lines.join('\n')).toContain('[L1] Probes must write results before any UI call.')
   expect(g.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Mock first, because building without it drifted.'])
   expect(g.log).toContain('Rules carried forward from the previous save')
-  const own = guard({ draft: `${draft}\n## Rules\n- Merged rule.\n`, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's3', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40, prevRules })
+  const own = guard({ draft: `${draft}\n## Rules\n- Merged rule.\n`, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's3', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40, prevRules })
   expect(own.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Merged rule.'])
-  const short = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's4', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 3, prevRules: rulesOf('## Rules\n- Old rule.\n') })
+  const short = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's4', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 3, prevRules: rulesOf('## Rules\n- Old rule.\n') })
   expect(short.sections.find(s => s.head === 'Rules')!.lines).toEqual(['- Old rule.'])
-  const none = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's5', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40 })
+  const none = guard({ draft, rows, metaIds: { R: 1, D: 0, L: 1, Q: 0 }, saveId: 's5', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40 })
   expect(none.sections.map(s => s.head)).not.toContain('Rules')
 })
 
 test('v2: the restore log line names items brought back from the ledger', () => {
   const rows = [row('R1', 'Ask before committing.'), row('R2', 'Mock first.')]
   const draft = ['# Demo', '', '## Now', 'Working.', '', '## Rulings', '- [R1]', ''].join('\n')
-  const g = guard({ draft, rows, metaIds: { R: 2, D: 0, L: 0, Q: 0 }, saveId: 's2', session: 'caa2d2e4', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40 })
+  const g = guard({ draft, rows, metaIds: { R: 2, D: 0, L: 0, Q: 0 }, saveId: 's2', session: '1a2b3c4d', day: '2026-11-24', updated: 'u', by: 'person', personMessages: 40 })
   expect(g.log.some(l => l.startsWith('restored from the ledger:') && l.includes('R2'))).toBe(true)
 })
 

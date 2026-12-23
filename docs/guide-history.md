@@ -25,6 +25,8 @@ When a new ruling disagrees with an older one, the save keeps both and opens a c
 - **Both hold, split scope**: each keeps its own part; you name the split.
 - **New wording**: one ruling in your words replaces both.
 
+Two rulings that read alike, such as +5% and -5%, get the same card. For two dropped items that read alike, the one you do not pick is closed, a split keeps both, and new wording is one dropped item in place of both.
+
 `/save-settle Q3 newer wins` records the same answer from the prompt. The [save protocol](protocol.md#conflicting-active-rulings) explains how the answer is applied.
 
 ## Share a save

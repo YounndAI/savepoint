@@ -30,6 +30,10 @@ Decisions behind non-obvious code, grouped by the file they govern.
   Decision: The loader resolves extensionless relative imports to `.ts` files and folder imports to `index.ts`.
   Why: The hooks are written for the mod loader's resolution rules, so the renderer must resolve them the same way to load the real plugin code.
 
+- **Tests resolve as if inside the plugin.**
+  Decision: For a file in `tests/`, a relative import that is not found is looked up from `plugin/tests/`; `rootDirs` in `tsconfig.json` does the same for the type check.
+  Why: The tests run in one folder with the plugin, so they import `../hooks`. See `scripts/test.mjs`.
+
 ## `scripts/i18n-check.mjs`
 
 - **Duplicate JSON keys are an error.**
@@ -51,7 +55,7 @@ Decisions behind non-obvious code, grouped by the file they govern.
 ## `scripts/protocol-fixture.mjs`
 
 - **Protocol fixture is a hashed copy.**
-  Decision: The script writes `plugin/tests/fixtures/protocol-yon.ts` as a copy of `protocol.yon` with the source's FNV-1a hash, the same hash as `hashOf` in `hooks/ledger.ts`; `--check` fails when the copy is stale.
+  Decision: The script writes `tests/fixtures/protocol-yon.ts` as a copy of `protocol.yon` with the source's FNV-1a hash, the same hash as `hashOf` in `hooks/ledger.ts`; `--check` fails when the copy is stale.
   Why: Tests cannot read files, so they need an in-code copy, and the hash is the only way to prove the copy still matches its source.
 
 ## `scripts/release-check.mjs`
@@ -59,3 +63,9 @@ Decisions behind non-obvious code, grouped by the file they govern.
 - **Missing folders fail the check.**
   Decision: The check stays strict whether or not the expected files exist.
   Why: Losing a whole folder must fail the release, not pass it as "nothing to check".
+
+## `scripts/test.mjs`
+
+- **Tests live outside the plugin and run in a copy.**
+  Decision: `tests/` sits at the repository root. The script copies `plugin/` and `tests/` into one temporary folder, runs `claude plugin test` there, passes on its output and exit code, and removes only that folder.
+  Why: Everything under `plugin/` is installed, and more than a third of its files were tests. `claude plugin test` runs only in a folder with `hooks/hooks.json`. A `hooks/hooks.json` and a manifest at the root, pointing into `plugin/`, would also work, but the repository root would then look like a second savepoint that people could load by mistake, with a manifest to keep in step.

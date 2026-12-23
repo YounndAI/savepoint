@@ -4,7 +4,7 @@ savepoint is a Claude Code mod for one job: keeping your place in long work, whe
 
 A feature earns its place when it helps keep or recover the state of the work, or makes a chat's use of your plan visible, and when its reach can be stated plainly.
 
-Defaults: automatic saving and the usage prompt are on, because they protect your work; each save uses one model request, plus a fallback turn in the current chat if a background save fails while you are away. Keep warm, effort per message and Quicker model for simple messages are off by default and say what they send. Automatic saving waits until the chat is idle, keeps a cooldown, and checks its result before going on; keep warm and judging run on their own timing.
+Defaults: automatic saving and the usage prompt are on, because they protect your work; each save uses one model request, plus a fallback turn in the current chat if a background save at the save point fails while you are away. Save as you go, on with automatic saving, also saves at earlier pauses with new work; those saves never compact and never take a turn. Keep warm, effort per message and Quicker model for simple messages are off by default and say what they send. Automatic saving waits until the chat is idle, keeps a cooldown, and checks its result before going on; keep warm and judging run on their own timing.
 
 savepoint does not manage projects, commit code, sync files or send anything to its author. Saves are plain files. You choose where to keep them.
 

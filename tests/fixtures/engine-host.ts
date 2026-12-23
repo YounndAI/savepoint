@@ -48,7 +48,7 @@ export function engine(on: any, seen: { submits: any[]; writes: Map<string, stri
   on('session.root', () => ({ value: ROOT }))
   on('session.messages', () => ({ value: seen.messages ?? [] }))
   on('agent.list', () => ({ value: (seen as any).agents ?? [] }) as any)
-  on('session.usage', () => ({ value: { context: { tokens: 1000, percent: 1 } } }))
+  on('session.usage', () => ({ value: (seen as any).usage?.() ?? { context: { tokens: 1000, percent: 1 } } }))
   on('command.register', (_: any, e: any) => ({ value: { command: e.name } }))
   on('config.list', () => ({ value: (seen as any).configList?.() ?? [] }))
   on('ui.toast', (_: any, e: any) => {
@@ -80,13 +80,26 @@ export function engine(on: any, seen: { submits: any[]; writes: Map<string, stri
     return { isFilled: true }
   })
   on('prompt.submit', (_: any, e: any) => {
+    if ((seen as any).refuses?.(e)) return { drop: 'refused' } as any
     seen.submits.push(e)
     return { text: e.text }
   })
-  on('model.fork', (_: any, e: any) => {
+  on('model.fork', async (_: any, e: any) => {
     seen.forks.push(e)
-    return { value: { isAnswered: true, text: `# Demo session\n\n${'line of state\n'.repeat(40)}`, usage: { cache_read_input_tokens: 9000, cache_creation_input_tokens: 0 } } }
+    await (seen as any).onFork?.(e)
+    return { value: { isAnswered: true, text: (seen as any).forkText ?? `# Demo session\n\n${'line of state\n'.repeat(40)}`, usage: { cache_read_input_tokens: (seen as any).forkRead ?? 9000, cache_creation_input_tokens: 0 } } }
   })
+  return clock
+}
+
+export function engineWith(on: any, seen: any, own: Record<string, (_: any, e: any, base: () => any) => any>) {
+  const left = new Set(Object.keys(own))
+  const clock = engine((name: string, hook: any) => {
+    left.delete(name)
+    const mine = own[name]
+    on(name, mine ? (_: any, e: any) => mine(_, e, () => hook(_, e)) : hook)
+  }, seen)
+  for (const name of left) on(name, (_: any, e: any) => own[name]!(_, e, () => undefined))
   return clock
 }
 

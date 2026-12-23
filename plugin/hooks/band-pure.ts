@@ -123,7 +123,7 @@ export function cacheViewOf(state: StateKey, s: Snapshot): CacheView {
   const left = s.cacheLeft === null ? null : s.cacheLeft > 0 ? Math.ceil(s.cacheLeft / 60_000) * 60_000 : 0
   const isHeld = isKeptWarm(s)
   const isWarm = s.isWarming || isHeld
-  return { temp: cacheTemp(s.cacheLeft, s.cacheTtl, isWarm), left, ttl: s.cacheTtl ?? null, isWarming: isWarm, fact: isHeld ? null : cacheFact(state, s.cacheLeft, s.cacheTtl, s.isWarming), kept: isHeld ? keptWarmWords(s.keptWarm!) : null, coolsAt: left !== null && left > 0 ? Math.floor(s.at / 60_000) * 60_000 + left : null, isForkable: s.cacheLeft !== null && s.cacheLeft >= SAVE_FORK_MIN_MS, isRim: isHeld || isCacheShown(s.cacheLeft, s.cacheTtl), lastReplyAt: s.lastReplyAt ?? null }
+  return { temp: cacheTemp(s.cacheLeft, s.cacheTtl, isWarm), left, ttl: s.cacheTtl ?? null, isWarming: isWarm, fact: isHeld ? null : cacheFact(state, s.cacheLeft, s.cacheTtl, s.isWarming), kept: isHeld ? keptWarmWords(s.keptWarm!, s.cacheTtl) : null, coolsAt: left !== null && left > 0 ? Math.floor(s.at / 60_000) * 60_000 + left : null, isForkable: s.cacheLeft !== null && s.cacheLeft >= SAVE_FORK_MIN_MS, isRim: isHeld || isCacheShown(s.cacheLeft, s.cacheTtl), lastReplyAt: s.lastReplyAt ?? null }
 }
 
 export function bandWordsOf(state: StateKey, v: View, vs: Snapshot, opts: { bandVerdict: string; bandDetail: string; bandUncommitted: string }, isWorking: boolean, isRuler = false): { verdict0: Verdict | null; verdict: Verdict | null; cache: CacheView } {

@@ -1,6 +1,6 @@
 {
   "name": "savepoint",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Save your Claude Code session before it fills up, hand it to a fresh chat, and keep the cache warm. One band above the prompt.",
   "author": {
     "name": "YounndAI",
@@ -8,6 +8,8 @@
     "url": "https://younndai.com"
   },
   "homepage": "https://github.com/YounndAI/savepoint",
+  "privacyPolicyUrl": "https://github.com/YounndAI/savepoint/blob/main/docs/privacy.md",
+  "supportUrl": "https://github.com/YounndAI/savepoint/issues",
   "license": "Apache-2.0",
   "repository": "https://github.com/YounndAI/savepoint",
   "types": "./types/index.d.ts",
@@ -37,6 +39,16 @@
       "default": 75,
       "min": 30,
       "max": 100
+    },
+    "saveAhead": {
+      "type": "string",
+      "title": "Save as you go",
+      "description": "With auto or auto-compact, an idle chat also saves after 10 edits or messages (at most every 30 minutes), after two hours, or before a one-hour cache goes cold.",
+      "options": [
+        "on",
+        "off"
+      ],
+      "default": "on"
     },
     "reprimePath": {
       "type": "string",

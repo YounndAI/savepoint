@@ -18,17 +18,19 @@ import { REFRESH_STEPS, type RefreshStep, SAVE_FORK_MIN_MS, TAIL_N } from './sta
 import { redactKeys } from './transcript'
 
 import { commitSave, saveContext, saveWriteRefusal, splitFrontmatter, updateSessionNote } from './vault'
-import { BANK_MARK, cacheLeft, cleanText, fileBody, winPath } from './core'
-import { noteFork } from './diag'
+import { BANK_MARK, cacheLeft, cleanText, fileBody, resetClock, winPath } from './core'
+import { noteCompact, noteFork } from './diag'
 import { currentMark, stampSave } from './handoff'
-import { compactOrSlash, forkBank, reprimeTarget } from './save'
-import { DRAFT_SPEC } from './protocol'
-import { getCache, getNow, S, setBank, setCache } from './shared'
+import { compactOrSlash, forkBank, isForkReady, prevSave, reprimeTarget, runHeldSave, todayLine } from './save'
+import { CAPS, DRAFT_SPEC } from './protocol'
+import { sentSave } from './sent'
+import { chatNow, claimChat, freeChat, getCache, getNow, isSameChat, isTurnOpen, S, setBank, setCache } from './shared'
 import { setFailed, setNow, stateChanged } from './model'
 import { t } from './i18n/index'
 
 export { TAIL_N }
 const TAIL_MSG_MAX = 8_000
+const TAIL_MAX = CAPS.restore_chars - 2_000
 
 async function setRefresh($: any, step: Exclude<RefreshStep, 'done'> | null) {
   S.refreshStep = step
@@ -37,6 +39,7 @@ async function setRefresh($: any, step: Exclude<RefreshStep, 'done'> | null) {
 const stepOf = (step: RefreshStep) => ({ i: REFRESH_STEPS.indexOf(step) + 1, n: REFRESH_STEPS.length })
 
 export async function doubleCheckReprime($: any, path: string, at: number) {
+  const chat = await chatNow($)
   const mark = await currentMark($)
   const prevFile = String(await $.fs.read(path).catch(() => ''))
   const text = cleanText(splitFrontmatter(prevFile).body)
@@ -49,8 +52,10 @@ export async function doubleCheckReprime($: any, path: string, at: number) {
     'Keep this layout and these rules:',
     DRAFT_SPEC,
     'Output ONLY the corrected Markdown body, nothing before or after it.',
-    `The save:\n\n${ctx.promptPrev.slice(0, 90_000)}`,
+    todayLine(),
+    `The save:\n\n${prevSave(ctx)}`,
     ctx.active,
+    ctx.closed,
   ].filter(Boolean).join('\n\n')
   const r: any = await $.model.fork({ prompt: redactKeys(prompt) }).catch(() => null)
   const body = fileBody(r)
@@ -59,7 +64,7 @@ export async function doubleCheckReprime($: any, path: string, at: number) {
   const done0 = await commitSave($, path, body, prevFile, [], { at, saveId: `s${at}` }).catch(() => null)
   if (!done0 || !done0.ok) return 'failed' as const
   await updateSessionNote($, path).catch(() => undefined)
-  await stampSave($, path, { turns: mark }).catch(() => undefined)
+  await stampSave($, path, { turns: mark, chat }).catch(() => undefined)
   return true
 }
 
@@ -68,33 +73,50 @@ export async function saveTail($: any, path: string) {
   if (!Array.isArray(msgs)) return null
   const last = msgs.filter((m: any) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.text === 'string' && m.text.trim() !== '').slice(-TAIL_N)
   if (last.length === 0) return null
-  const parts = last.map((m: any, i: number) => {
-    const text = redactKeys(String(m.text))
-    const body = m.role === 'assistant' && text.length > TAIL_MSG_MAX ? `${text.slice(0, TAIL_MSG_MAX)}\n[... ${text.length - TAIL_MSG_MAX} more characters not kept]` : text
-    return `### ${i + 1}. ${m.role === 'user' ? 'You' : 'Assistant'}\n\n${body}`
-  })
+  const cutAt = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[... ${text.length - max} more characters not kept]` : text)
+  const bodies: { who: string; text: string }[] = []
+  let room = TAIL_MAX
+  for (const m of [...last].reverse()) {
+    const text = cutAt(redactKeys(String(m.text)), m.role === 'assistant' ? TAIL_MSG_MAX : bodies.length === 0 ? TAIL_MAX - 100 : Infinity)
+    if (text.length + 30 > room && bodies.length > 0) break
+    bodies.unshift({ who: m.role === 'user' ? 'You' : 'Assistant', text })
+    room -= text.length + 30
+  }
+  const left = last.length - bodies.length
+  const parts = bodies.map((b, i) => `### ${i + 1}. ${b.who}\n\n${b.text}`)
+  if (left > 0) parts.unshift(`[${left} older ${left === 1 ? 'message' : 'messages'} left out: together they pass ${TAIL_MAX} characters]`)
   const tail = path.replace(/\.md$/i, '.tail.md')
   const refusal = (await saveWriteRefusal($, path)) ?? ((await $.fs.stat(tail).catch(() => null))?.isLink ? `${tail} is a link` : null)
   if (refusal !== null) throw new Error(`${refusal}; last messages not written`)
-  await $.fs.write(tail, `# Last ${last.length} messages before the refresh (yours word for word; replies over ${TAIL_MSG_MAX} characters cut and marked)\n\n${parts.join('\n\n')}\n`)
+  await $.fs.write(tail, `# Last ${bodies.length} messages before the refresh (yours word for word; replies over ${TAIL_MSG_MAX} characters cut and marked)\n\n${parts.join('\n\n')}\n`)
   return tail
 }
 
 export async function refreshSession($: any) {
-  if (S.refreshStep !== null || S.isForking) {
+  if (!claimChat('refresh')) {
     $.ui.toast(t('refresh.toast.busy'))
     return
   }
+  try {
+    await runRefresh($)
+  } finally {
+    freeChat('refresh')
+    await runHeldSave($).catch(() => undefined)
+  }
+}
+
+async function runRefresh($: any) {
   const at = Date.now()
   const left = cacheLeft(await getCache($), at)
   if (left === null || left < SAVE_FORK_MIN_MS) {
     $.ui.toast(t('refresh.toast.cold'))
     return
   }
-  if ((await getNow($)).turnStartedAt !== null) {
+  if (isTurnOpen(await getNow($))) {
     $.ui.toast(t('refresh.toast.turn'))
     return
   }
+  const chat = await chatNow($)
   const path = await reprimeTarget($)
   S.failed = null
   try {
@@ -102,13 +124,21 @@ export async function refreshSession($: any) {
     $.ui.toast(t('refresh.toast.saving', stepOf('saving')))
     S.isForking = true
     await setBank($, b => ({ ...b, bankPendingAt: at }))
-    const saved = await forkBank($, path, at, true).catch(() => false as const)
+    const saved = await forkBank($, path, at, { isNoCompact: true, chat }).catch(() => false as const)
     S.isForking = false
     if (saved === 'refused') return
     if (saved !== true) {
       await setBank($, b => ({ ...b, bankPendingAt: null }))
+      if (saved === 'cold') {
+        $.ui.toast(t('refresh.toast.cold'))
+        return
+      }
       $.ui.toast(t('refresh.toast.firstFailed'))
       await setFailed($, 'refresh-first')
+      return
+    }
+    if (!(await isForkReady($))) {
+      $.ui.toast(t('refresh.toast.cold'))
       return
     }
     await setRefresh($, 'checking')
@@ -116,12 +146,19 @@ export async function refreshSession($: any) {
     S.isForking = true
     const isChecked = await doubleCheckReprime($, path, at).catch(() => 'failed' as const)
     S.isForking = false
+    if (!(await isSameChat($, chat))) return
     if (isChecked === 'failed') {
       $.ui.toast(t('refresh.toast.checkFailed'))
       await setFailed($, 'refresh-checked')
       return
     }
     if (!isChecked) $.ui.toast(t('refresh.toast.noChange'))
+    const sent = await sentSave($, path, String(await $.fs.read(path).catch(() => '')), 'reprime')
+    if (sent.isTooLong) {
+      noteCompact('refresh', `stopped before compacting: ${sent.text.length} characters as sent`)
+      $.ui.toast(t('cmd.hop.tooLarge', { n: sent.text.length }))
+      return
+    }
     await setRefresh($, 'tail')
     const tailWrite = await saveTail($, path).catch(() => 'failed' as const)
     if (tailWrite === 'failed') {
@@ -152,7 +189,7 @@ export async function refreshSession($: any) {
       await setFailed($, 'compact-skipped')
       return
     }
-    await setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 }))
+    await setCache($, c => resetClock(c, Date.now()))
     $.ui.toast(S.tailFile ? t('refresh.toast.doneTail', { n: REFRESH_STEPS.length, count: TAIL_N }) : t('refresh.toast.done', { n: REFRESH_STEPS.length }))
   } catch (err: any) {
     S.tailFile = null

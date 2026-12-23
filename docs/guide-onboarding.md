@@ -22,6 +22,8 @@ Context fills as you work. savepoint acts at the save point, before Claude compa
 - **Save + compact**: saves, then compacts and carries on from the save.
 - **Off**: never reminds you and never saves on its own; Save now in the drawer still works.
 
+With Save for me or Save + compact, the step also has the **Save as you go** switch, on by default: savepoint then also saves when you pause, before the save point.
+
 ## Step 4 of 7: Who writes
 
 A model reads the chat and writes the save. Pick the model for quick saves and for compaction. Haiku is lightest and Sonnet keeps more detail; Same as chat uses the model you are chatting with.

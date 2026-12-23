@@ -26,7 +26,7 @@ Builds one file per pseudo language from the English catalog:
   en-XA     accented Latin, about 1.35 times as long, in ⟦ ⟧
   qps-Hani  full-width ideographs, no spaces between words, in ⟦ ⟧
   qps-Deva  Devanagari syllables, about 1.2 times as long, in ⟦ ⟧
-into plugin/tests/fixtures/pseudo/<tag>.json.
+into tests/fixtures/pseudo/<tag>.json.
 
 The qps tags are private use and have no Intl data; their files name the
 language of the script they imitate ("intl": ja for qps-Hani, hi for
@@ -40,11 +40,11 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
 }
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 register(pathToFileURL(join(repo, 'design/render/hooks.mjs')).href)
-const { pseudoLocales } = await import(pathToFileURL(join(repo, 'plugin/tests/fixtures/l10n-fit.ts')).href)
+const { pseudoLocales } = await import(pathToFileURL(join(repo, 'tests/fixtures/l10n-fit.ts')).href)
 const { validateLocale } = await import(pathToFileURL(join(repo, 'plugin/hooks/i18n/check.ts')).href)
 const { EN } = await import(pathToFileURL(join(repo, 'plugin/hooks/i18n/en.ts')).href)
 
-const dir = join(repo, 'plugin/tests/fixtures/pseudo')
+const dir = join(repo, 'tests/fixtures/pseudo')
 const isCheck = process.argv.includes('--check')
 const files = pseudoLocales()
 const bad = []

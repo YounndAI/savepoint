@@ -22,7 +22,7 @@ import { auraStemOf, auraTextPx, bandButtons, bandStrip, bandTextOf, bandWordsOf
 import { CELL, ROW_PX, esc, fit, palette, shadowDefs, textW } from '../../plugin/hooks/svg-kit.ts'
 import { tone, type StateKey } from '../../plugin/hooks/theme.ts'
 import { USAGE_ROW_H, usageScene } from '../../plugin/hooks/usage.ts'
-import { bandBase, bandRows } from '../../plugin/tests/fixtures/samples.ts'
+import { bandBase, bandRows } from '../../tests/fixtures/samples.ts'
 
 type Sch = 'dark' | 'light'
 const ROOT = new URL('../../', import.meta.url)

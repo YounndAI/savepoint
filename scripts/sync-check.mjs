@@ -27,7 +27,7 @@ const HELP = `Usage: node scripts/sync-check.mjs [--to <dir>] [--sync] [--no-tes
   --to <dir>   installed copy to compare (default: the marketplace install,
                ~/.claude/plugins/cache/savepoint/savepoint/<version>)
   --sync       copy differing and missing files into the installed copy
-  --no-test    skip "claude plugin test plugin"
+  --no-test    skip "node scripts/test.mjs"
   --help       this text
 
 Exit 0 when tests pass and the copies match (or were synced), 1 otherwise.`
@@ -63,8 +63,8 @@ const hash = p => createHash('sha256').update(readFileSync(p)).digest('hex')
 
 let failed = false
 if (!args.includes('--no-test')) {
-  console.log('Running: claude plugin test plugin')
-  const r = spawnSync('claude', ['plugin', 'test', 'plugin'], { cwd: repo, encoding: 'utf8', shell: process.platform === 'win32', timeout: 600_000 })
+  console.log('Running: node scripts/test.mjs')
+  const r = spawnSync(process.execPath, [join(repo, 'scripts', 'test.mjs')], { cwd: repo, encoding: 'utf8', timeout: 660_000 })
   const tail = String(r.stdout ?? '').concat(String(r.stderr ?? '')).trim().split(/\r?\n/).slice(-3).join('\n')
   console.log(tail)
   if (r.status !== 0) {

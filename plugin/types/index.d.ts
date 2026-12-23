@@ -30,13 +30,14 @@ export type CacheState = {
   lastGapMs: number | null
   ttlFromEngine: boolean
   byModel?: Record<string, number>
+  resetAt?: number
+  readAt?: number
 }
 
 export type NowState = {
   turnStartedAt: number | null
   idleSince: number | null
   lastTurnMs: number | null
-  waitingSince: number | null
 }
 
 export type BankState = {
@@ -57,11 +58,16 @@ export type BankState = {
   savedTurns?: number | null
   savedLast?: string | null
   savedAnchor?: string | null
+  readTurns?: number | null
+  readLast?: string | null
   carriedFrom?: string | null
   banks?: number[]
   edits?: number[]
   agentEdits?: number[]
+  asks?: number[]
+  workSince?: number | null
   bankedCtx?: number | null
+  isCompactLeft?: boolean
 }
 
 export type ReposState = {

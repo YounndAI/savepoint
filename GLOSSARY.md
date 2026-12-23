@@ -26,13 +26,15 @@
 
 **Save point:** the percentage of the way to Claude Code's compaction point at which savepoint saves or reminds you. 75% by default.
 
+**Save as you go:** automatic saves at pauses before the save point, when there is new work. On by default; a switch in Settings, Saving.
+
 **Compaction:** Claude Code shrinking a long chat into a summary so it can continue. savepoint can save before it and put the save back after it.
 
 **Prompt cache:** Claude's short-lived copy of a chat it has just read. Reading from it is faster and uses less of your plan than reading the whole chat again. It lapses after a while without messages.
 
 **Warm and cold:** whether the prompt cache is still alive. A warm save is written by a fork of the chat from the cache; a cold save, or the save of a short chat, is written by a smaller model.
 
-**Keep warm:** an optional request, sent while you are idle, that restarts the cache timer. Off by default.
+**Keep warm:** an optional request, sent while you are idle, that restarts the cache timer. On a 5-minute cache it stops after about 45 minutes. Off by default.
 
 **Continue from a save:** clearing or compacting the chat, or opening a new session, and carrying on from its save.
 

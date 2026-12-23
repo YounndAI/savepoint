@@ -44,7 +44,7 @@ const problems = []
 const why = r => r.error ? r.error.message : r.status === null ? `no exit status (signal ${r.signal ?? 'none'})` : String(r.stderr ?? '').trim() || `exit ${r.status}`
 const stripCode = s => s.replace(/`[^`\n]*`/g, '')
 const PLACEHOLDER = /\/Users\/(me|you|user|username|name|example|someone|alice|bob)\b|[A-Za-z]:\\Users\\(me|you|user|username|name|example|someone|alice|bob)\b/i
-const isFixture = f => /^plugin\/tests\//.test(f)
+const isFixture = f => f.startsWith('tests/')
 const read = p => (existsSync(join(repo, p)) ? readFileSync(join(repo, p), 'utf8') : '')
 
 const versions = {}

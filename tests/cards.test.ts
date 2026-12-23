@@ -97,9 +97,9 @@ test('settle: an open overlap question lists both rulings word for word, newer a
 
 test('settle: the answer lands on the bullet, or under Open questions when the bullet is missing', () => {
   const t = doc('## Open questions', '- [Q1] [conflict] R3 and R1 overlap', '- [Q2] [decide] x')
-  expect(markAnswer(t, 'Q1', 'newer wins on this point')).toContain('- [Q1] [conflict] R3 and R1 overlap (answered: newer wins on this point)')
+  expect(markAnswer(t, 'Q1', 'newer wins on this point')).toContain('- [Q1] (answered: newer wins on this point)')
   const twice = markAnswer(markAnswer(t, 'Q1', 'older wins'), 'Q1', 'new wording: one (short) rule')
-  expect(twice).toContain('(answered: new wording: one short rule)')
+  expect(twice).toContain('(answered: new wording: one (short) rule)')
   expect(twice).not.toContain('older wins')
   expect(markAnswer(doc('## Rulings', '- [R1]'), 'Q4', 'older wins')).toContain(`## Open questions${NL}- [Q4] (answered: older wins)`)
 })
@@ -131,7 +131,7 @@ test('settle: the four choices, the chat question and the prompt-box words', () 
   expect('why' in parseSettleArgs('Q2 whatever')).toBe(true)
 })
 
-const SAVE = ['---', 'title: "Trip"', '---', '# Trip to Lisbon in March', '> **Now:** hotel picked, flights still open.', '', '## Facts', '- Folder: C:\\Users\\Sam\\trips', '', '## Intent', '- A week in Lisbon.', '', '## Next', '1. Book the 14 March flight', '2. Ask alex@example.com about the tram pass', '', '## Rulings', '- [R1] "Book the Baixa hotel" (2026-11-24)', '', '## Where', '| Path | What |', '|---|---|', '| D:/trips/plan.md | plan |', '', '## Notes', 'Pack light.', ''].join(NL)
+const SAVE = ['---', 'title: "Trip"', '---', '# Trip to Lisbon in March', '> **Now:** hotel picked, flights still open.', '', '## Facts', '- Folder: C:\\Users\\Sam\\trips', '', '## Intent', '- A week in Lisbon.', '', '## Next', '1. Book the 14 March flight', '2. Ask kim@example.com about the tram pass', '', '## Rulings', '- [R1] "Book the Baixa hotel" (2026-11-24)', '', '## Where', '| Path | What |', '|---|---|', '| D:/trips/plan.md | plan |', '', '## Notes', 'Pack light.', ''].join(NL)
 
 test('export: Facts and Where start off; private paths, names and emails are hidden; nothing outside the save', () => {
   const c = startChoice()
@@ -144,7 +144,7 @@ test('export: Facts and Where start off; private paths, names and emails are hid
   expect(b.text).toContain('## Next')
   expect(b.text).not.toContain('## Facts')
   expect(b.text).not.toContain('## Where')
-  expect(b.text).not.toContain('alex@example.com')
+  expect(b.text).not.toContain('kim@example.com')
   expect(b.text).not.toContain('title: "Trip"')
   expect(b.hidden).toEqual(['facts', 'where'])
   expect(b.privateHidden).toBeGreaterThan(0)

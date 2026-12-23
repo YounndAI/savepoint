@@ -69,7 +69,7 @@ test('an automatic save fallback goes in only while the person is still away', a
   let box = ''
   $.prompt = { read: async () => ({ text: box }) }
   const since = 1_000_000
-  await updateNow($, n => ({ ...n, turnStartedAt: null, waitingSince: null, idleSince: since - 120_000 }))
+  await updateNow($, n => ({ ...n, turnStartedAt: null, idleSince: since - 120_000 }))
   S.lastTypedAt = 0
   expect(await isStillAway($, since)).toBe(true)
   S.lastTypedAt = since + 5

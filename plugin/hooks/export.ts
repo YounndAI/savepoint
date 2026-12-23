@@ -169,17 +169,6 @@ export function exportWhich() {
   return saveLabel(exporting.text, exporting.savePath)
 }
 
-export async function loadExport($: any, savePath: string | null, latestPath: string | null = savePath) {
-  exporting.savePath = savePath
-  exporting.latestPath = latestPath
-  exporting.flash = null
-  exporting.text = savePath ? await $.fs.read(savePath).then((x: any) => String(x ?? '')).catch(() => null) : null
-  const home = String((await $.env.get('USERPROFILE').catch(() => undefined)) || (await $.env.get('HOME').catch(() => undefined)) || '')
-  const user = home.split(/[\\/]/).filter(Boolean).pop() ?? ''
-  const uname = String((await $.env.get('USERNAME').catch(() => undefined)) || (await $.env.get('USER').catch(() => undefined)) || '')
-  exporting.names = [...new Set([user, uname].filter(n => n.length >= 3))]
-}
-
 export function currentExport(): Built | null {
   return exporting.text ? buildExport(exporting.text, exporting.choice, exporting.names) : null
 }

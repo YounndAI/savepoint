@@ -15,7 +15,7 @@
  */
 
 import { fit, palette, Scene, textW } from './svg-kit'
-import { addGlow, drawCtl, Frame, GAP, languageTile, languageWords, layout, PAD, RAIL_MIN, RAIL_W, segOf, setting, wrapText, type Opt, type PaneData, type Tint } from './pane-scenes'
+import { addGlow, aheadRow, drawCtl, Frame, GAP, languageTile, languageWords, layout, PAD, RAIL_MIN, RAIL_W, segOf, setting, wrapText, type Opt, type PaneData, type Tint } from './pane-scenes'
 import { threadArtBody } from './art'
 import { percent, t } from './i18n/index'
 import { previewH, usagePreview } from './usage'
@@ -491,7 +491,7 @@ function stepWhen(f: Frame, d: SetupData, y: number) {
     { id: 'set:bankMode:auto-compact', icon: 'layers', tint: 'b', title: t('onboard.when.autoCompact'), desc: t('onboard.when.autoCompactDesc'), sel: o.bankMode === 'auto-compact' },
     { id: 'set:bankMode:off', icon: 'off', tint: 'n', title: t('onboard.when.off'), desc: t('onboard.when.offDesc'), sel: o.bankMode === 'off' },
   ])
-  return savePoint(f, y) + 8
+  return layout(f, savePoint(f, y), aheadRow(d)) + 8
 }
 
 function stepWho(f: Frame, _d: SetupData, y: number) {

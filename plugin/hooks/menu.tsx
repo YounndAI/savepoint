@@ -34,9 +34,10 @@ import { count, decimal, hasLanguage, langKey, percent, ref, requestLanguage, sn
 import { paneSeg, undoWords } from './pane-scenes'
 import { CELL, CELL as CELL_PX, ROW_PX, clickRegions, marksParts, palette, stillOf, withMarks, type Region, type VisBox } from './svg-kit'
 import { answerFor, askText, CHOICES, EXAMPLE_CONFLICT, markAnswer, openConflicts, parseSettleArgs, RECOMMENDED, settle, settleToolArgs, wordsPrompt, type ChoiceId, type SettleFail } from './settle'
-import { currentExport, defaultExportPath, exporting, exportWhich, exportSummary, loadExport, PARTS, startChoice, writeExport, type PartId } from './export'
+import { currentExport, defaultExportPath, exporting, exportWhich, exportSummary, PARTS, startChoice, writeExport, type PartId } from './export'
+import { loadExport } from './export-load'
 import { commitSave, ledgerRowsFor, splitFrontmatter, updateSessionNote } from './vault'
-import { DRAWER_H, DRAWER_H_COMPACT, menuScene, NOTES_PER_PAGE, sceneRows, segOf, warmWord, type ExportView, type MenuCache, type MenuData } from './menu-scenes'
+import { DRAWER_H, DRAWER_H_COMPACT, isAutoMode, menuScene, NOTES_PER_PAGE, sceneRows, segOf, warmWord, type ExportView, type MenuCache, type MenuData } from './menu-scenes'
 
 export const SETUP_CARDS = ['saving', 'newchat', 'warm', 'judge', 'models', 'look', 'about'] as const
 export type SetupCard = (typeof SETUP_CARDS)[number]
@@ -75,7 +76,7 @@ const BLOCK = rows(8)
 const CARD = rows(46)
 const NOTE_W = cells(560)
 
-type Field = { field: string; label: string; hint: string; options: [string, string][]; isNumber?: boolean }
+type Field = { field: string; label: string; hint: string; options: [string, string][]; isNumber?: boolean; isWrapped?: boolean }
 const pct = (n: number) => t('native.opt.full', { pct: percent(n) })
 function exactPercent(n: number) {
   if (Number.isInteger(n) || !Number.isFinite(n)) return percent(n)
@@ -86,6 +87,7 @@ export const SECTION_FIELDS: Record<string, Field[]> = {
   saving: [
     { field: 'bankMode', get label() { return t('opt.bankMode.label') }, get hint() { return t('native.bankMode.hint') }, get options(): [string, string][] { return [['remind', t('opt.bankMode.remind')], ['auto', t('opt.bankMode.auto')], ['auto-compact', t('native.bankMode.autoCompact')], ['off', t('native.off')]] } },
     { field: 'autoBankAt', get label() { return t('opt.autoBankAt.label') }, get hint() { return t('native.autoBankAt.hint') }, isNumber: true, get options(): [string, string][] { return [['60', pct(60)], ['70', pct(70)], ['75', pct(75)], ['80', pct(80)], ['90', pct(90)]] } },
+    { field: 'saveAhead', get label() { return t('settings.saving.ahead') }, get hint() { return t('settings.hint.saveAhead') }, isWrapped: true, get options(): [string, string][] { return [['on', t('settings.on')], ['off', t('settings.off')]] } },
     { field: 'saveModel', get label() { return t('native.saveModel.label') }, get hint() { return t('native.saveModel.hint') }, options: [['sonnet', 'Sonnet'], ['haiku', 'Haiku']] },
   ],
   warm: [
@@ -289,10 +291,11 @@ export type RecordOutcome = { outcome: 'recorded' } | { outcome: 'refused'; reas
 export async function recordAnswer($: any, savePath: string, qid: string, answer: string): Promise<RecordOutcome> {
   const text = await $.fs.read(savePath).then((s: any) => String(s ?? '')).catch(() => null)
   if (text === null || splitFrontmatter(text).body.trim() === '') return { outcome: 'refused', reason: 'unreadable' }
-  const r: any = await commitSave($, savePath, markAnswer(text, qid, answer), text, []).catch(() => null)
+  const r: any = await commitSave($, savePath, now => markAnswer(now, qid, answer), text, []).catch(() => null)
   if (!r || !r.ok) return { outcome: 'refused', reason: 'unwritten' }
   await updateSessionNote($, savePath).catch(() => undefined)
   await stampSave($, savePath, { onlyIfCurrent: true, turns: 'keep' }).catch(() => undefined)
+  if (!r.fin.rows.some((x: any) => x.id === qid && x.status === 'answered')) return { outcome: 'refused', reason: 'unwritten' }
   noteCompact('menu', `settle ${qid} answered`)
   return { outcome: 'recorded' }
 }
@@ -784,7 +787,7 @@ export function drawerBody($: any, ui: any, tn: Tone, look: Look) {
     )
   }
   const s = S.opts
-  const settingsSummary = t('native.card.settingsSummary', { mode: s.bankMode === 'remind' ? t('native.card.remind') : t('native.card.auto'), pct: exactPercent(Number(s.autoBankAt)), warm: warmWord(s.keepWarm) })
+  const settingsSummary = t('native.card.settingsSummary', { mode: s.bankMode === 'remind' ? t('native.card.remind') : t('native.card.auto'), pct: exactPercent(Number(s.autoBankAt)), warm: warmWord(s.keepWarm, cacheOfModel()?.ttl) })
   return (
     <Box key="sp-drawer" flexDirection="column">
       {k.vsp('d-top', BLOCK)}
@@ -802,7 +805,7 @@ export function drawerBody($: any, ui: any, tn: Tone, look: Look) {
 
 export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
   const k = kit($, ui, tn, look)
-  const { Box } = k
+  const { Box, Text } = k
   const { Select } = ui
   const view = S.menuView ?? ''
   const now = Date.now()
@@ -834,7 +837,7 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
   }
   const name = view.slice(6).replace(/:armed$/, '')
   const isArmed = view.endsWith(':armed')
-  const fields = SECTION_FIELDS[name] ?? []
+  const fields = (SECTION_FIELDS[name] ?? []).filter(f => f.field !== 'saveAhead' || isAutoMode(S.opts.bankMode))
   const info = sectionInfo(name)
   const control = (f: Field) =>
     Select ? (
@@ -860,7 +863,17 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
       : []
   const rowsOut = [
     ...info.map(([label, value, hint], i) => k.row(`i-${name}-${i}`, label, k.txt(value), hint)),
-    ...fields.map(f => k.row(f.field, f.label, control(f), f.hint, S.applied === f.field ? t('native.applied') : null)),
+    ...fields.map(f => {
+      const tag = S.applied === f.field ? t('native.applied') : null
+      if (!f.isWrapped) return k.row(f.field, f.label, control(f), f.hint, tag)
+      return (
+        <Box key={`rw-${f.field}`} flexDirection="column">
+          <Text color={tn.dim} wrap="wrap">{f.label}</Text>
+          {k.line(`r-${f.field}`, [k.fixed(`${f.field}-c`, COL_CONTROL, control(f)), tag ? <Text key={`tag-${f.field}`} color={look.ok}>{tag}</Text> : null])}
+          <Text color={tn.dim} wrap="wrap">{f.hint}</Text>
+        </Box>
+      )
+    }),
     ...about,
   ]
   return (
@@ -879,7 +892,7 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
 }
 
 
-export const MENU_VERSION = '1.1.0'
+export const MENU_VERSION = '1.2.0'
 
 function menuData(width: number, scheme: 'dark' | 'light', stateTag: string, stateKey: string): MenuData {
   const o = S.opts as any

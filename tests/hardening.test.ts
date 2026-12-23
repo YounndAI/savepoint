@@ -34,7 +34,7 @@ test('macOS and Linux paths keep their slashes in every line savepoint writes', 
 })
 
 test('Windows paths still get backslashes, drive and network share alike', () => {
-  expect(winPath('D:/agent-spaces/.claude/savepoints/a.md')).toBe(['D:', 'agent-spaces', '.claude', 'savepoints', 'a.md'].join(BS))
+  expect(winPath('D:/work/demo/.claude/savepoints/a.md')).toBe(['D:', 'work', 'demo', '.claude', 'savepoints', 'a.md'].join(BS))
   expect(winPath(`${BS}${BS}server${BS}share/a.md`)).toBe(`${BS}${BS}server${BS}share${BS}a.md`)
   expect(winPath('//srv/a.md')).toBe('//srv/a.md')
 })

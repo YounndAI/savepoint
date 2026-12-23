@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
-import { BANK_MARK, baseName, cleanText, normPath, parentDir, winPath } from './core'
+import { baseName, cleanText, GIT_ENV, normPath, parentDir, winPath } from './core'
 import { noteCompact } from './diag'
 import { linkInChain } from './folders'
-import { activeBlock, assembleBody, checkSave, countersOf, countersText, foldRows, guard, hashOf, isActive, itemsOf, ledgerDamage, ledgerPathOf, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, type Counters, type Facts, type Row } from './ledger'
+import { isPersonTurn } from './handoff'
+import { activeBlock, assembleBody, checkSave, closedBlock, countersOf, countersText, doneToAsk, fitSave, foldRows, guard, hashOf, isActive, itemsOf, ledgerDamage, ledgerPathOf, LINEAGE_RE, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, straysOf, withoutKnownItems, type Counters, type Facts, type Row } from './ledger'
+import { CAPS } from './protocol'
 import { notesForSave, notesPathOf, readNotes } from './save'
 import { getBank, S } from './shared'
 import { hopDisk } from './views'
@@ -265,7 +267,7 @@ async function readLedgerText($: any, path: string) {
   return t
 }
 
-export type SaveCtx = { id8: string; folder: string; lineage: string; ledgerPath: string; disk: Row[]; carried: Row[]; promptPrev: string; active: string; metaIds: Counters }
+export type SaveCtx = { isCarried?: boolean; id8: string; folder: string; lineage: string; ledgerPath: string; disk: Row[]; carried: Row[]; promptPrev: string; active: string; closed: string; asked: string[]; metaIds: Counters }
 
 let lastDamage: string | null = null
 
@@ -291,7 +293,8 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   }
   let carried: Row[] = []
   if (disk.length === 0) {
-    const fromDirs = [S.folderMovedFrom ? parentDir(S.folderMovedFrom) : null].filter((d): d is string => !!d && normPath(d) !== normPath(folder))
+    const from = (await getBank($).catch(() => null))?.carriedFrom
+    const fromDirs = [S.folderMovedFrom, from].map(p => (p ? parentDir(p) : null)).filter((d): d is string => !!d && normPath(d) !== normPath(folder))
     for (const d of fromDirs) {
       await recoverStaged($, ledgerPathOf(d, lineage)).catch(() => false)
       const t = await readNote($, ledgerPathOf(d, lineage))
@@ -303,8 +306,9 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   const hasIds = (['R', 'D', 'L', 'Q'] as const).some(k => metaIds[k] > 0)
   if (disk.length === 0 && carried.length === 0 && hasIds) throw new Error('the ledger of this save is missing; refusing to start a fresh one')
   metaIds = countersOf(carried, metaIds)
-  const promptPrev = cleanText(splitFrontmatter(prevText).body)
-  return { id8, folder, lineage, ledgerPath, disk, carried, promptPrev, active: activeBlock([...disk, ...carried]), metaIds }
+  const rows = [...disk, ...carried]
+  const promptPrev = cleanText(withoutKnownItems(splitFrontmatter(sources[0] ?? '').body, rows))
+  return { isCarried: prevText.trim() === '' && sources.length > 0, id8, folder, lineage, ledgerPath, disk, carried, promptPrev, active: activeBlock(rows), closed: closedBlock(rows, Date.now()), asked: doneToAsk(rows), metaIds }
 }
 
 export function touchedPaths(paths: readonly string[], root: string): string[] {
@@ -320,33 +324,32 @@ export async function gatherFacts($: any): Promise<Facts> {
   const root = String(S.sessionRoot ?? (await $.session.root().catch(() => '')) ?? '').replace(/[\\/]+$/, '')
   if (root !== '') f.folder = winPath(root)
   const msgs: any = await $.session.messages().catch(() => null)
-  if (Array.isArray(msgs)) f.messages = msgs.filter((m: any) => m?.role === 'user' && typeof m.text === 'string' && !m.text.includes(BANK_MARK)).length
+  if (Array.isArray(msgs)) f.messages = msgs.filter(isPersonTurn).length
   if (S.lastCheck) f.tests = S.lastCheck
   if (S.touched.length > 0) f.touched = touchedPaths(S.touched, root)
   if (lastDamage !== null) f.ledger = lastDamage
   if (S.background && S.background.length > 0) f.agents = S.background.slice(0, 6)
   if (root === '') return f
-  const git = async (args: string[]) => {
-    const r: any = await Promise.resolve()
-      .then(() => $.process.run(['git', '-C', root, ...args], { env: { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }, timeoutMs: 3000 }))
-      .catch(() => null)
-    return r && Number(r.code ?? r.exitCode ?? 1) === 0 ? String(r.stdout ?? '').trim() : null
+  const at = { env: GIT_ENV, timeoutMs: 3000 }
+  const told = async (run: () => Promise<unknown>) => {
+    const r: any = await Promise.resolve().then(run).catch(() => null)
+    return r && Number(r.code ?? r.exitCode ?? 1) === 0 ? String(r.stdout ?? '').trimEnd() : null
   }
-  const branch = await git(['rev-parse', '--abbrev-ref', 'HEAD'])
+  const branch = await told(() => $.process.run(['git', '-C', root, 'rev-parse', '--abbrev-ref', 'HEAD'], at))
   if (!branch) return f
   f.branch = branch
-  const head = await git(['rev-parse', '--short', 'HEAD'])
+  const head = await told(() => $.process.run(['git', '-C', root, 'rev-parse', '--short', 'HEAD'], at))
   if (head) {
-    const ahead = await git(['rev-list', '--count', '@{u}..HEAD'])
+    const ahead = await told(() => $.process.run(['git', '-C', root, 'rev-list', '--count', '@{u}..HEAD'], at))
     f.commit = ahead && ahead !== '0' ? `${head}, ${ahead} ahead` : head
   }
-  const st = await git(['status', '--porcelain'])
+  const st = await told(() => $.process.run(['git', '-C', root, 'status', '--porcelain'], at))
   if (st !== null) f.uncommitted = st.split(/\r?\n/).filter(Boolean).map(l => l.slice(3).trim()).slice(0, 8)
   return f
 }
 
 export type Finished = { text: string; id8: string; rows: Row[]; archived: string[]; ledgerPath: string; notePath: string; checks: string[]; log: string[]; minted: string[] }
-export type FinishOpts = { at?: number; saveId?: string; facts?: Facts; notes?: string }
+export type FinishOpts = { at?: number; saveId?: string; facts?: Facts; notes?: string; asked?: readonly string[] }
 
 export async function finalizeSave($: any, path: string, modelText: string, prevText: string, earlier: readonly string[], opts: FinishOpts = {}): Promise<Finished> {
   const at = opts.at ?? Date.now()
@@ -359,7 +362,8 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   const { tags: lineTags, body: noTags } = takeTagsLine(splitFrontmatter(modelText).body)
   const facts = opts.facts ?? (await gatherFacts($).catch(() => ({}) as Facts))
   const rows0 = [...ctx.disk, ...ctx.carried]
-  const g = guard({ draft: noTags, rows: rows0, metaIds: ctx.metaIds, saveId, session: id8, day: localDay(at), updated: isoLocal(at), by: 'person', personMessages: facts.messages ?? null, prevRules: rulesOf(splitFrontmatter(prevText).body) })
+  const base = splitFrontmatter([prevText, ...earlier].find(t => t.trim() !== '') ?? '').body
+  const g = guard({ draft: noTags, rows: rows0, metaIds: ctx.metaIds, saveId, session: id8, day: localDay(at), updated: isoLocal(at), by: 'person', personMessages: facts.messages ?? null, prevRules: rulesOf(base), asked: opts.asked, strays: straysOf(base, rows0) })
   const glog = [...g.log.filter(l => l === RULES_CARRIED), ...g.log.filter(l => l !== RULES_CARRIED)]
   if (glog.length > 0) noteCompact('history', `save guard: ${glog.slice(0, 6).join('; ')}`)
   const notePath = `${folder}/session-${id8}.md`
@@ -369,7 +373,7 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
     const queued = new Set(archived.map(a => /^- \[([RDLQ]\d+)\]/.exec(a)?.[1] ?? ''))
     for (const it of itemsOf([...rows0, ...g.newRows]).values()) {
       if (isActive(it.status) || it.location !== 'archive' || held.has(it.id) || queued.has(it.id)) continue
-      archived.push(`- [${it.id}] ${it.text} (${it.status}${it.target ? ` ${it.target}` : ''}) (archived ${localDay(at)})`)
+      archived.push(`- [${it.id}] ${it.text} ${it.status === 'done' && it.mark?.startsWith('(done') ? it.mark : `(${it.status}${it.target ? ` ${it.target}` : ''})`} (archived ${localDay(at)})`)
     }
   }
   const total = (folder && id8 ? await archiveCount($, notePath) : 0) + archived.length
@@ -397,10 +401,12 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
     after: [['format', '2'], ['save', String(saveN)]],
   })
   const rows = [...ctx.carried, ...g.newRows]
-  const checks = checkSave(body, [...rows0, ...g.newRows], g.counters)
+  const fitted = fitSave(body, [...rows0, ...g.newRows], CAPS.save_chars - fm.length, ctx.lineage)
+  if (fitted !== body) noteCompact('history', `save of ${fm.length + body.length} characters: its oldest rulings are shown short, full words stay in the ledger`)
+  const checks = checkSave(fitted, [...rows0, ...g.newRows], g.counters)
   const known = new Set(ctx.disk.map(r => r.id))
   const minted = [...new Set(rows.map(r => r.id))].filter(id => !known.has(id))
-  return { text: `${fm}${body}`, id8, rows, archived, ledgerPath: ctx.ledgerPath, notePath, checks, log: g.log, minted }
+  return { text: `${fm}${fitted}`, id8, rows, archived, ledgerPath: ctx.ledgerPath, notePath, checks, log: g.log, minted }
 }
 
 async function archivedIds($: any, notePath: string) {
@@ -561,10 +567,18 @@ export async function recoverSave($: any, path: string) {
     }
     return false
   }
-  if (!(await pending(path)) && !(await pending(notes))) return
+  const ledgerPath = async () => {
+    const text = String((await $.fs.read(path).catch(() => '')) ?? '')
+    const lineage = metaValue(splitFrontmatter(text).yaml, 'lineage')
+    return LINEAGE_RE.test(lineage) ? ledgerPathOf(folder, lineage) : null
+  }
+  const ledger = await ledgerPath()
+  if (!(await pending(path)) && !(await pending(notes)) && !(ledger !== null && (await pending(ledger)))) return
   await saveLocked(() => withFolderLock($, folder, async () => {
     await recoverStaged($, notes)
     await recoverStaged($, path)
+    const own = await ledgerPath()
+    if (own !== null) await recoverStaged($, own)
   })).catch((err: any) => noteCompact('history', `recovery of ${baseName(path)} did not run: ${String(err?.message ?? err).slice(0, 120)}`))
 }
 
@@ -730,7 +744,9 @@ async function readLock($: any, lockPath: string): Promise<{ owner: string; at: 
   }
 }
 
-export function commitSave($: any, path: string, modelText: string, prevText: string, earlier: readonly string[], opts: FinishOpts & { lockOwner?: string } = {}) {
+export type DraftText = string | ((now: string) => string)
+
+export function commitSave($: any, path: string, modelText: DraftText, prevText: string, earlier: readonly string[], opts: FinishOpts & { lockOwner?: string } = {}) {
   return saveLocked(async () => {
     const refusal = await saveWriteRefusal($, path)
     if (refusal !== null) {
@@ -741,7 +757,7 @@ export function commitSave($: any, path: string, modelText: string, prevText: st
   })
 }
 
-async function commitUnlocked($: any, path: string, modelText: string, prevText: string, earlier: readonly string[], opts: FinishOpts) {
+async function commitUnlocked($: any, path: string, modelText: DraftText, prevText: string, earlier: readonly string[], opts: FinishOpts) {
   {
     await recoverStaged($, notesPathOf(path))
     await recoverStaged($, path)
@@ -749,7 +765,7 @@ async function commitUnlocked($: any, path: string, modelText: string, prevText:
     for (let attempt = 0; ; attempt++) {
       const now = await $.fs.read(path).then((t: any) => String(t ?? '')).catch(() => null)
       if (now !== null && now.trim() !== '') prev = now
-      const fin = await finalizeSave($, path, modelText, prev, earlier, opts)
+      const fin = await finalizeSave($, path, typeof modelText === 'function' ? modelText(prev) : modelText, prev, earlier, opts)
       const ok = await writeFinished($, path, fin, prev)
       if (ok === 'collision' && attempt < 2) {
         noteCompact('history', 'id collision with another writer; ids minted again')
@@ -1054,6 +1070,26 @@ async function writeHop($: any, fromSavePath: string, toId8: string, kind: strin
   await $.fs.write(notePath, lines.join('\n')).catch(() => undefined)
   noteCompact('history', `hop ${fromId8} -> ${toId8}${kind ? ` (${kind})` : ''}`)
   await writeSessionNote($, fromSavePath).catch(() => undefined)
+}
+
+export async function continuedFrom($: any, path: string): Promise<string | null> {
+  const folder = parentDir(path)
+  const me = id8OfSave(path)
+  if (!folder || me === '') return null
+  const list: any = await $.fs.list(folder).catch(() => [])
+  const names = (Array.isArray(list) ? list : []).map((x: any) => String(x?.name ?? ''))
+  let last = { at: '', id8: '' }
+  for (const name of names) {
+    const id8 = /^session-([^.]+)\.md$/i.exec(name)?.[1]
+    if (!id8 || id8 === me) continue
+    const { body } = splitFrontmatter(String(await $.fs.read(`${folder}/${name}`).catch(() => '')))
+    for (const l of bulletsOf(body, 'Continued in')) {
+      const at = /· (\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*$/.exec(l)?.[1] ?? ''
+      if (l.includes(`[[session-${me}]]`) && at >= last.at) last = { at, id8 }
+    }
+  }
+  const save = last.id8 === '' ? undefined : names.filter(n => id8OfSave(n) === last.id8).sort().pop()
+  return save === undefined ? null : `${folder}/${save}`
 }
 
 export async function noteSaveDeleted($: any, savePath: string) {

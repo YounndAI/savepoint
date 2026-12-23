@@ -19,12 +19,13 @@ import { CHOICES, RECOMMENDED, topicOf, whyText, type ChoiceId, type Conflict } 
 import { hideTip, PARTS, type PartId } from './export'
 import { CELL, fit, palette, ROW, Scene, textW, wrapLines } from './svg-kit'
 import { clock as hhmm, count, date, decimal, percent, snapshot, t, tr, ts, type MessageRef } from './i18n/index'
+import { isAutoMode } from './core'
 import { isDoneFlash, isSameFlash, type FlashKind } from './flash'
-import { keptWarmShort, keptWarmWords } from './state'
+import { isShortCache, keptWarmShort, keptWarmWords, SHORT_KEEP_MS } from './state'
 export const SCOPES_OF = (): [string, string][] => [['project', t('drawer.scope.project')], ['all', t('drawer.scope.all')]]
 export const NOTES_PER_PAGE = 3
 
-export type MenuOpts = { bankMode: string; autoBankAt: number; saveModel: string; keepWarm: string; compactModel: string; motion: string; hopContinue?: string; continueBy?: string; effortMode?: string; routeMode?: string; judge?: string; language?: string; usagePrompt?: string }
+export type MenuOpts = { bankMode: string; autoBankAt: number; saveModel: string; keepWarm: string; compactModel: string; motion: string; hopContinue?: string; continueBy?: string; effortMode?: string; routeMode?: string; judge?: string; language?: string; usagePrompt?: string; saveAhead?: string }
 export type MenuSave = { path: string; title: string; mtimeMs: number; bytes: number; project: string; tags?: string[] }
 export type MenuNote = { stamp: string; text: string; line: string }
 export type MenuData = {
@@ -117,10 +118,13 @@ const pcts = (...ns: number[]): [string, string][] => ns.map(n => [String(n), pe
 const nums = (...ns: number[]): [string, string][] => ns.map(n => [String(n), count(n)])
 const shows = (...ids: ('always' | 'needed' | 'hidden')[]): [string, string][] => ids.map(id => [id, id === 'always' ? t('opt.show.always') : id === 'needed' ? t('opt.show.needed') : t('opt.show.hidden')])
 
+export { isAutoMode }
+
 export const SEGMENTS: Record<string, SegDef> = {
   bankMode: seg(() => t('opt.bankMode.label'), () => t('opt.bankMode.hint'), () => [['remind', t('opt.bankMode.remind')], ['auto', t('opt.bankMode.auto')], ['auto-compact', t('opt.bankMode.autoCompact')], ['off', t('settings.off')]], { tint: 'b', icon: 'save' }),
   savesPerPage: seg(() => t('opt.savesPerPage.label'), () => t('opt.savesPerPage.hint'), () => nums(5, 10, 20, 50), { isNumber: true, tint: 'g', icon: 'folder' }),
   autoBankAt: seg(() => t('opt.autoBankAt.label'), () => t('opt.autoBankAt.hint'), () => pcts(60, 70, 75, 80, 90), { isNumber: true, tint: 'b', icon: 'gauge' }),
+  saveAhead: seg(() => t('settings.saving.ahead'), () => t('settings.hint.saveAhead'), onOff, { tint: 'b', icon: 'clock' }),
   saveModel: seg(() => t('opt.saveModel.label'), () => t('opt.saveModel.hint'), () => [['sonnet', SONNET], ['haiku', HAIKU]], { tint: 'b', icon: 'bot' }),
   keepWarm: seg(() => t('opt.keepWarm.label'), () => t('opt.keepWarm.hint'), () => [['off', t('settings.off')], ['1h', t('opt.keepWarm.1h')], ['3h', t('opt.keepWarm.3h')], ['8h', t('opt.keepWarm.8h')], ['24h', t('opt.keepWarm.24h')], ['inf', t('opt.keepWarm.inf')]], { tint: 'a', icon: 'flame' }),
   continueBy: seg(() => t('opt.continueBy.label'), () => t('opt.continueBy.hint'), () => [['clear', t('opt.continueBy.clear')], ['compact', t('opt.continueBy.compact')]], { tint: 'g', icon: 'refresh' }),
@@ -277,6 +281,7 @@ function autoWords(d: MenuData): { line: string; word: string } {
   if (o.bankMode === 'remind') return { line: t('drawer.auto.remind', { pct }), word: ts('drawer.auto.remind', { pct }) }
   if (o.bankMode === 'off' && o.keepWarm === 'off') return { line: t('drawer.auto.byHand'), word: ts('drawer.auto.byHand') }
   if (o.bankMode === 'off') return { line: t('drawer.auto.off'), word: ts('drawer.auto.off') }
+  if (o.saveAhead === 'on') return { line: t('settings.saving.ahead'), word: t('settings.saving.ahead') }
   if (o.bankMode === 'auto-compact') return { line: t('drawer.auto.compact', { pct }), word: ts('drawer.auto.compact', { pct }) }
   return { line: t('drawer.auto.save', { pct }), word: ts('drawer.auto.save', { pct }) }
 }
@@ -424,12 +429,12 @@ function drawerWide(s: Scene, d: MenuData, prev: MenuData | null, colA: number, 
   at(s, X + 44, T + 29 + sy, t('drawer.settings'), { size: 12.5, bold: true })
   s.icon('right', X + SET_W - 28, T + 16 + sy, 16, p.t3)
   const cl = coolsWords(d.cache)
-  const kw = keptWarmWords(d.opts.keepWarm)
+  const kw = keptWarmWords(d.opts.keepWarm, d.cache?.ttl)
   if (cl) {
     clockGlyph(s, d, X + 17, T + 52 + ly, 5)
     at(s, X + 26, T + 56 + ly, firstFit([cl], SET_W - 26 - 12), { size: 11.5, color: p.t2, maxW: SET_W - 26 - 12 })
   }
-  const kws = [kw, keptWarmShort(d.opts.keepWarm)]
+  const kws = [kw, keptWarmShort(d.opts.keepWarm, d.cache?.ttl)]
   if (!cl) at(s, X + 12, T + 56 + ly, firstFit(kws, SET_W - 24), { size: 11.5, color: p.t2, maxW: SET_W - 24 })
   else if (!d.isCompact) at(s, X + 12, T + 71 + ly, firstFit(kws, SET_W - 24), { size: 11.5, color: p.t2, maxW: SET_W - 24 })
   s.hit('settings', X, T, SET_W, SH, { x: X, y: T, w: SET_W, h: SH, r: 12 })
@@ -471,7 +476,8 @@ function drawerNarrow(s: Scene, d: MenuData, prev: MenuData | null) {
   })
   const y = T + 2 * (ah + g.narrowGap)
   const sh = g.sumH
-  const aw = d.isPaused === true ? 184 : 140
+  const isAhead = d.isPaused !== true && isAutoMode(d.opts.bankMode) && d.opts.saveAhead === 'on'
+  const aw = d.isPaused === true ? 184 : isAhead ? Math.min(Math.max(184, W - GAP * 2 - 340), 68 + Math.ceil(textW(autoWords(d).line, 11.5))) : 140
   const sw = (W - aw - GAP * 2) / 2
   const sv = d.saves
   const newest = sv?.rows[0] ? clock(sv.rows[0].mtimeMs, d.now) : ''
@@ -482,7 +488,7 @@ function drawerNarrow(s: Scene, d: MenuData, prev: MenuData | null) {
   const isPaused = d.isPaused === true
   const o = d.opts
   const cn = coolsWords(d.cache)
-  const kw = keptWarmWords(o.keepWarm)
+  const kw = keptWarmWords(o.keepWarm, d.cache?.ttl)
   summaryTile(s, 'settings', sw + GAP, y, sw, 'sliders', t('drawer.settings'), cn ? [t('drawer.pair', { a: cn, b: kw }), cn] : [kw], false, cn ? d : null, sh)
   const ax = W - aw
   const sd = (sh - 48) / 2
@@ -1107,7 +1113,8 @@ export function exportScene(d: MenuData, prev: MenuData | null) {
   return s
 }
 
-export function warmWord(v: string) {
+export function warmWord(v: string, ttl?: number | null) {
+  if (v !== 'off' && isShortCache(ttl)) return t('dur.minutes', { n: SHORT_KEEP_MS / 60_000 })
   switch (v) {
     case 'off': return t('native.card.warm.off')
     case '1h': return t('native.card.warm.1h')

@@ -22,31 +22,32 @@ The examples below use sample values: a chat 50% full, a save point of 75%, a sa
 - **Clears:** either button.
 
 ### Ready, new chat
-- **You see:** **Ready** Nothing to keep yet; saving starts with your first change. / Chat 8% full · saves at 75%
-- **Narrow:** **Ready** Saves from your first change. / 8% · saves at 75%
+- **You see:** **Ready** Nothing to keep yet; saving starts with your first change. / Chat 8% full
+- **Narrow:** **Ready** Saves from your first change. / 8%
 - **Means:** a new chat with nothing to keep yet.
 - **Do:** work as usual.
 - **Clears:** your first change turns it into Unsaved.
-- **When to save is Off:** line 1 reads "Nothing to keep yet." at every width and no state shows "saves at 75%" or "next save at 75%".
+- **When to save is Off:** line 1 reads "Nothing to keep yet." at every width.
+- **Without Save as you go**, or with Remind me, line 2 of the Ready, Restored and first Unsaved states also says where the next save is: "saves at 75%", or "next save at 75%" after a restore.
 
 ### Ready, size not known yet
-- **You see:** **Ready** Watching this chat; its size shows after the next reply. / saves at 75%
-- **Narrow:** **Ready** Size shows after the next reply. / saves at 75%
+- **You see:** **Ready** Watching this chat; its size shows after the next reply.
+- **Narrow:** **Ready** Size shows after the next reply.
 - **Means:** the chat has not had a reply yet, so its size is unknown.
 - **Do:** nothing.
 - **Clears:** the next reply.
 
 ### Ready after a restore
-- **You see:** **Ready** Continuing from your save of 2h ago. / Chat 8% full · saves at 75%
-- **Narrow:** **Ready** From your save of 2h ago. / 8% · saves at 75%
+- **You see:** **Ready** Continuing from your save of 2h ago. / Chat 8% full
+- **Narrow:** **Ready** From your save of 2h ago. / 8%
 - **Button:** Open save
 - **Means:** this chat began from an earlier save and nothing has changed since.
 - **Do:** press Open save to read it, or carry on.
 - **Clears:** your first change.
 
 ### Restored
-- **You see:** **Restored** Back where you left off, from your save of 2h ago. / Chat 31% full · next save at 75%
-- **Narrow:** **Restored** Back, from your save of 2h ago. / 31% · next save at 75%
+- **You see:** **Restored** Back where you left off, from your save of 2h ago. / Chat 31% full
+- **Narrow:** **Restored** Back, from your save of 2h ago. / 31%
 - **Button:** Open save
 - **Means:** a save was just brought into this chat. If the save's age is not known, the sentence reads "Back where you left off, from your save."
 - **Do:** carry on.
@@ -75,7 +76,7 @@ The examples below use sample values: a chat 50% full, a save point of 75%, a sa
 - **Narrow:** **Unsaved** 12 changes in 14m. / 3 not committed · 50%
 - **Button:** Save
 - **Means:** you have changes that are not in the last save.
-- **Do:** press Save, or keep working; savepoint saves on its own at the save point.
+- **Do:** press Save, or keep working; savepoint saves on its own at the save point, or at an earlier pause with [Save as you go](guide-saving-and-handoff.md#save-as-you-go).
 - **Clears:** a save.
 
 ### Unsaved, agent changes only
@@ -95,11 +96,11 @@ The examples below use sample values: a chat 50% full, a save point of 75%, a sa
 - **Clears:** a save.
 
 ### Unsaved, before the first save
-- **You see:** **Unsaved** 2 changes to keep in your first save. / Chat 18% full · saves at 75%
-- **Narrow:** **Unsaved** 2 changes for your first save. / 18% · saves at 75%
+- **You see:** **Unsaved** 2 changes to keep in your first save. / Chat 18% full
+- **Narrow:** **Unsaved** 2 changes for your first save. / 18%
 - **Button:** Save
 - **Means:** this chat has changes and no save yet.
-- **Do:** press Save. With Save for me or Save + compact, savepoint also saves on its own past the save point.
+- **Do:** press Save. With Save for me or Save + compact, savepoint also saves on its own past the save point, and with Save as you go at earlier pauses.
 - **Clears:** the first save.
 
 Counts above 99 show as "99+".
@@ -140,7 +141,7 @@ These states have no button. They end on their own. Steps show as "step 2 of 5".
 ### Saving, quiet chat
 - **You see:** **Saving** The chat went quiet, so a lighter model writes the save. / 16 changes going in
 - **Narrow:** **Saving** Quiet chat: lighter model writes. / 16 changes
-- **Means:** the cache has under 2 minutes left, or its time left is not known, so the quick-save model (Sonnet or Haiku, as set in Settings) writes the save from the transcript instead of a fork of the chat. Idle time only decides when an automatic save starts, not who writes it.
+- **Means:** the cache has under 2 minutes left, or its time left is not known (for a Save as you go save, more than 3 minutes after the last request when the cache's lifetime is not known), so the quick-save model (Sonnet or Haiku, as set in Settings) writes the save from the transcript instead of a fork of the chat. Idle time only decides when an automatic save starts, not who writes it.
 
 ### Saving, short chat
 - **You see:** **Saving** Short chat, so a lighter model writes the save. / 2 changes going in

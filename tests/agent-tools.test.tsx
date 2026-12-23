@@ -16,6 +16,7 @@
 
 import { expect, mock, test } from 'claude-code/testing'
 
+import { itemsOf, parseLedger } from '../hooks/ledger'
 import { settleToolArgs } from '../hooks/settle'
 
 
@@ -97,6 +98,23 @@ test('turn save: the prompt asks for save_draft (no draft file); the tool commit
   expect(seen.writes.get(file!)).toContain('- [R1] "No car, we walk and take trams" (2026-11-24)')
   expect([...seen.writes.keys()].some(p => p.endsWith('.draft.md'))).toBe(false)
   expect(seen.toasts.join(' ')).not.toContain('not saved')
+})
+
+test('turn save: Claude is asked once about a ruling that says done, and the id alone keeps it', async ($, on) => {
+  const seen = fresh()
+  const clock = engine(on, seen)
+  await $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true } as any)
+  await clock.settle()
+  await turnSave($ as any, clock, seen, body('## Rulings', '- [new] "Tram passes are bought" (2026-11-24)'), 't1')
+  const ledger = [...seen.writes.keys()].find(p => !p.includes('/.staging/') && p.endsWith(`/ledger/${SID.slice(0, 8)}.jsonl`))!
+  seen.writes.set(ledger, seen.writes.get(ledger)!.replace('(2026-11-24)"', '(2026-11-24) (done)."'))
+  await clock.advance(60_000)
+  const second = await turnSave($ as any, clock, seen, body('## Rulings', '- [R1]'), 't2')
+  expect(String(second.sub.text)).toContain('Answer each on its own line under ## Rulings: R1')
+  expect(itemsOf(parseLedger(seen.writes.get(ledger)!)).get('R1')).toMatchObject({ status: 'active', mark: 'kept' })
+  await clock.advance(60_000)
+  const third = await turnSave($ as any, clock, seen, body(), 't3')
+  expect(String(third.sub.text)).not.toContain('Answer each on its own line')
 })
 
 test('save_draft with no save waiting is refused and writes nothing; a turn that never calls it fails plainly', async ($, on) => {

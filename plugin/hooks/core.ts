@@ -37,6 +37,7 @@ export type Options = {
   routeMode: 'off' | 'haiku'
   language: string
   usagePrompt: 'on' | 'off'
+  saveAhead: 'on' | 'off'
 }
 
 const LANGUAGE_TAG = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/
@@ -45,7 +46,7 @@ export function readLanguage(v: unknown) {
   return v === 'auto' || (typeof v === 'string' && LANGUAGE_TAG.test(v)) ? v : 'auto'
 }
 
-export const DEFAULT_OPTIONS: Options = { bankMode: 'auto', autoBankAt: 75, reprimePath: 'auto', keepWarm: 'off', motion: 'on', saveModel: 'sonnet', compactModel: 'same', hopContinue: 'auto', continueBy: 'clear', bandDetail: 'always', bandVerdict: 'needed', bandUncommitted: 'needed', bandArt: 'on', appearance: 'auto', savesPerPage: 5, effortMode: 'off', routeMode: 'off', judge: 'haiku', language: 'auto', usagePrompt: 'on' }
+export const DEFAULT_OPTIONS: Options = { bankMode: 'auto', autoBankAt: 75, reprimePath: 'auto', keepWarm: 'off', motion: 'on', saveModel: 'sonnet', compactModel: 'same', hopContinue: 'auto', continueBy: 'clear', bandDetail: 'always', bandVerdict: 'needed', bandUncommitted: 'needed', bandArt: 'on', appearance: 'auto', savesPerPage: 5, effortMode: 'off', routeMode: 'off', judge: 'haiku', language: 'auto', usagePrompt: 'on', saveAhead: 'on' }
 
 export const CACHE_MIN_TOKENS = 50_000
 export const TICK_MS = 15_000
@@ -89,6 +90,7 @@ export function readOptions(raw: any): Options {
     judge: pick(raw?.judge, ['haiku', 'jev'] as const, 'haiku'),
     language: readLanguage(raw?.language),
     usagePrompt: pick(raw?.usagePrompt, ['on', 'off'] as const, 'on'),
+    saveAhead: pick(raw?.saveAhead, ['on', 'off'] as const, 'on'),
   }
 }
 
@@ -136,6 +138,14 @@ export function cacheLeft(cache: CacheClock, at: number) {
   return (cache.ttlMs ?? ONE_HOUR) - (at - cache.lastMainAt)
 }
 
+export function isMostRead(read: number, write: number, ctxTokens: number) {
+  return read > (ctxTokens > 0 ? ctxTokens : read + write) / 2
+}
+
+export function resetClock(cache: CacheState, at: number): CacheState {
+  return { ...cache, lastMainAt: null, firstRead: 0, firstWrite: 0, resetAt: at }
+}
+
 export function cacheShownLeft(cache: CacheClock, at: number) {
   if (cache.lastMainAt === null) return null
   if (isSeededClock(cache)) {
@@ -156,9 +166,19 @@ export function saveFolder(setting: string, root: string, home: string) {
   return (isAbs || r === '' ? setting : `${r}/${setting}`).replace(/[\\/]+$/, '')
 }
 
+const OWN_FILE = /^(?:\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(?:\.(?:notes|tail|draft))?\.md|session-[0-9a-f]{8}\.md|[^/]*savepoints-map\.md|history\/[0-9a-f]{8}\/[^/]+\.md|ledger\/[^/]+\.jsonl|\.staging\/.+)$/
+function isOwnFile(path: string, folder: string | null) {
+  const dir = folder === null ? '' : `${normPath(folder).replace(/\/+$/, '')}/`
+  return dir !== '' && normPath(path).startsWith(dir) && OWN_FILE.test(normPath(path).slice(dir.length))
+}
+
 export function isBankFile(path: string, myReprime: string | null, reprimePath: string) {
-  if (myReprime !== null && normPath(path) === normPath(myReprime)) return true
+  if (myReprime !== null && (normPath(path) === normPath(myReprime) || isOwnFile(path, parentDir(myReprime)))) return true
   return /[\\/]\.claude[\\/]savepoints[\\/]/i.test(path) || (/\.md$/i.test(reprimePath) && baseName(path).toLowerCase() === baseName(reprimePath).toLowerCase())
+}
+
+export function isAutoMode(bankMode: string) {
+  return bankMode === 'auto' || bankMode === 'auto-compact'
 }
 
 export const EDITS_MAX = 99
@@ -175,7 +195,8 @@ export const CTX_GROWTH_MIN = 15_000
 
 export function needsSave(bank: BankState, ctxTokens: number) {
   if (!isBanked(bank)) return true
-  if (bank.lastBankAt === null || typeof bank.bankedCtx !== 'number') return true
+  if (bank.lastBankAt === null || bank.bankedCtx === undefined) return true
+  if (bank.bankedCtx === null) return false
   return ctxTokens - bank.bankedCtx >= CTX_GROWTH_MIN
 }
 

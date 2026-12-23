@@ -8,4 +8,4 @@ PLAN.md
 
 # Generated, over the plugin directory size limit; rebuild with the commands in design/README.md and scripts/pseudo-locale.mjs
 design/boards/band-sheet-*.svg
-plugin/tests/fixtures/pseudo/
+tests/fixtures/pseudo/

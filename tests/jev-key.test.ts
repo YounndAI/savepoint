@@ -15,7 +15,7 @@
  */
 
 import { expect, test } from 'claude-code/testing'
-import { setJevOptionKey, forgetJevKey, jevKey, jevKeySource, askJev, jevUrlOf, JEV_URL, jevBody, jevFailure, parseJevPick, testJudge, hasOldJevEnv, noteOldJevEnv, openJevConfigure, JEV_ENV_NOTED_KEY } from '../hooks/effort'
+import { setJevOptionKey, forgetJevKey, jevKey, jevKeySource, askJev, jevBody, jevFailure, parseJevPick, testJudge, hasOldJevEnv, noteOldJevEnv, openJevConfigure, JEV_ENV_NOTED_KEY } from '../hooks/effort'
 import { DEFAULT_OPTIONS, readOptions } from '../hooks/core'
 import { jevKeyButtons, judgeWhoList, jevKeyLine, jevKeyState, paneScene, type PaneData } from '../hooks/pane-scenes'
 import { messageBlock, redactKeys } from '../hooks/transcript'
@@ -137,12 +137,6 @@ test('Jev key card: one button, the get link only while empty, no file path draw
   expect(empty.regions.filter(r => r.id === 'jev-key:get').length).toBe(1)
 })
 
-test('JEV_URL only on a typesafe https host', () => {
-  expect(jevUrlOf('http://api.typesafe.ai/v1/systemone')).toBe(JEV_URL)
-  expect(jevUrlOf('https://evil.example/collect')).toBe(JEV_URL)
-  expect(jevUrlOf('https://staging.typesafe.ai/v1/systemone')).toBe('https://staging.typesafe.ai/v1/systemone')
-})
-
 test('a key Jev refuses is read again on the next ask', async () => {
   const $ = { env: { get: async () => '' }, fs: { read: async () => '' }, http: { fetch: async () => ({ ok: false, status: 401, text: '' }) }, clock: { sleep: () => new Promise(() => undefined) } }
   const was = S.opts.judge
@@ -184,7 +178,7 @@ test('Jev judge: request body, answers, failures, the option key, no file read',
   expect(h.fetches[0].init.headers.authorization).toBe('Bearer ts_test')
   h.setReply({ ok: false, status: 401, text: '' })
   expect((await testJudge(h.$)).text).toContain('rejected the key (401)')
-  expect(h.fetches.every((f: any) => f.url === JEV_URL)).toBe(true)
+  expect(h.fetches.every((f: any) => f.url === 'https://api.typesafe.ai/v1/systemone')).toBe(true)
   expect(h.reads).toEqual([])
   expect(h.writes).toEqual([])
   setJevOptionKey('')

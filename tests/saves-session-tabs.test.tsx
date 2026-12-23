@@ -17,7 +17,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { paneScene, tipFor } from '../hooks/pane-scenes'
 import { scopeFolders } from '../hooks/saves'
-import { SAVES_QUERY, SESSION_QUERY, type SaveItem, type SessionInfo, type TimeEvent } from '../hooks/views'
+import { dayLabel, dayOf, SAVES_QUERY, SESSION_QUERY, type SaveItem, type SessionInfo, type TimeEvent } from '../hooks/views'
 
 const at = (s: string) => new Date(s).getTime()
 
@@ -26,25 +26,25 @@ const NOW = at('2026-11-23T14:00')
 const save = (i: number, day: string, tags: string[], session: string, bytes = 1000 * i, title = `Save number ${i}`): SaveItem => ({ path: `D:/w/.claude/savepoints/${day}-${session}-${i}.md`, title, mtimeMs: at(`${day}T1${i % 10}:00`), bytes, project: 'demo', tags, session })
 
 const ROWS: SaveItem[] = [
-  save(1, '2026-11-23', ['band', 'saves-tab', 'savepoint'], '3ddd5926', 5000, 'band art squeezed'),
-  save(2, '2026-11-23', ['temp-mem', 'band'], '58852124', 4000, 'Clear and continue: 456DEF'),
-  save(3, '2026-11-22', ['band', 'svg-ui'], '926a41e3', 3000, 'Drawn menu verified'),
-  save(4, '2026-11-10', ['cache'], 'c6f27250', 9000, 'Aardvark first'),
-  ...Array.from({ length: 20 }, (_, k) => save(10 + k, `2026-11-${String(1 + (k % 9)).padStart(2, '0')}`, k % 3 === 0 ? ['handoff', 'safe-review', 'long-tag-name-here', 'demo'] : ['handoff'], '4b2e18aa', 1200)),
+  save(1, '2026-11-23', ['band', 'saves-tab', 'savepoint'], '3c3c3c01', 5000, 'band art squeezed'),
+  save(2, '2026-11-23', ['temp-mem', 'band'], '50505002', 4000, 'Clear and continue: 456DEF'),
+  save(3, '2026-11-22', ['band', 'svg-ui'], '9a9a9a03', 3000, 'Drawn menu verified'),
+  save(4, '2026-11-10', ['cache'], 'c0c0c004', 9000, 'Aardvark first'),
+  ...Array.from({ length: 20 }, (_, k) => save(10 + k, `2026-11-${String(1 + (k % 9)).padStart(2, '0')}`, k % 3 === 0 ? ['handoff', 'safe-review', 'long-tag-name-here', 'demo'] : ['handoff'], '4d4d4d05', 1200)),
 ]
 
 const INFOS: SessionInfo[] = [
-  { id8: '4b2e18aa', title: 'status-bar band rulings', start: at('2026-11-14T09:00'), end: at('2026-11-16T18:00'), kind: 'first', began: 'first', snaps: 8, isHere: false, lane: 4 },
-  { id8: '3ddd5926', title: 'band, Saves and Session tabs', start: at('2026-11-23T13:40'), end: NOW, kind: 'here', began: 'clear', snaps: 2, isHere: true, lane: 0 },
-  { id8: 'c6f27250', title: 'status-bar becomes savepoint', start: at('2026-11-17T09:00'), end: at('2026-11-20T18:00'), kind: 'new', began: 'new', snaps: 11, isHere: false, lane: 3 },
-  { id8: '58852124', title: 'Extend temp-mem', start: at('2026-11-23T11:51'), end: at('2026-11-23T13:38'), kind: 'clear', began: 'clear', snaps: 5, isHere: false, lane: 1 },
+  { id8: '4d4d4d05', title: 'status-bar band rulings', start: at('2026-11-14T09:00'), end: at('2026-11-16T18:00'), kind: 'first', began: 'first', snaps: 8, isHere: false, lane: 4 },
+  { id8: '3c3c3c01', title: 'band, Saves and Session tabs', start: at('2026-11-23T13:40'), end: NOW, kind: 'here', began: 'clear', snaps: 2, isHere: true, lane: 0 },
+  { id8: 'c0c0c004', title: 'status-bar becomes savepoint', start: at('2026-11-17T09:00'), end: at('2026-11-20T18:00'), kind: 'new', began: 'new', snaps: 11, isHere: false, lane: 3 },
+  { id8: '50505002', title: 'Extend temp-mem', start: at('2026-11-23T11:51'), end: at('2026-11-23T13:38'), kind: 'clear', began: 'clear', snaps: 5, isHere: false, lane: 1 },
 ]
 
 const EVENTS: TimeEvent[] = [
-  { at: at('2026-11-23T13:52'), kind: 'snap', session: '3ddd5926', reason: 'a compaction', text: 'three designers briefed', path: 'D:/w/h/a.md' },
-  { at: at('2026-11-23T13:40'), kind: 'hop', session: '3ddd5926', reason: '', text: '', path: null, from: '58852124', to: '3ddd5926', hop: 'clear' },
-  { at: at('2026-11-23T12:20'), kind: 'snap', session: '58852124', reason: 'a compaction', text: '456DEF added', path: 'D:/w/h/b.md' },
-  { at: at('2026-11-22T18:22'), kind: 'snap', session: 'c6f27250', reason: 'a new day', text: '', path: null },
+  { at: at('2026-11-23T13:52'), kind: 'snap', session: '3c3c3c01', reason: 'a compaction', text: 'three designers briefed', path: 'D:/w/h/a.md' },
+  { at: at('2026-11-23T13:40'), kind: 'hop', session: '3c3c3c01', reason: '', text: '', path: null, from: '50505002', to: '3c3c3c01', hop: 'clear' },
+  { at: at('2026-11-23T12:20'), kind: 'snap', session: '50505002', reason: 'a compaction', text: '456DEF added', path: 'D:/w/h/b.md' },
+  { at: at('2026-11-22T18:22'), kind: 'snap', session: 'c0c0c004', reason: 'a new day', text: '', path: null },
 ]
 
 const opts = { bankMode: 'auto', autoBankAt: 75, saveModel: 'sonnet', keepWarm: '8h', compactModel: 'same', motion: 'on' }
@@ -72,9 +72,9 @@ function checkScene(label: string, width: number, s: ReturnType<typeof paneScene
 }
 
 const SESSION = {
-  id8: '3ddd5926', title: 'savepoint band, Saves and Session tabs', now: 'three design takes on band, Saves and Session; pick one, then build round M2.', hasSave: true, hasNote: true, sessions: 4,
-  infos: INFOS, events: [...EVENTS, ...Array.from({ length: 14 }, (_, k): TimeEvent => ({ at: at('2026-11-21T10:00') - k * 3_600_000, kind: 'snap', session: 'c6f27250', reason: k % 2 ? 'a compaction' : 'a clear', text: `step ${k} of the drawn menu`, path: `D:/w/h/c${k}.md` }))],
-  archive: [{ day: '2026-11-23', kind: 'done' as const, text: 'Facts line made width aware (three parts)', session: '3ddd5926' }, { day: '2026-11-23', kind: 'superseded' as const, text: 'File name as a Button in the band; reverted to text because it split the line and did not open', session: '3ddd5926' }, { day: '2026-11-22', kind: 'question' as const, text: 'Three-line rows on narrow panes?', session: '58852124' }],
+  id8: '3c3c3c01', title: 'savepoint band, Saves and Session tabs', now: 'three design takes on band, Saves and Session; pick one, then build round M2.', hasSave: true, hasNote: true, sessions: 4,
+  infos: INFOS, events: [...EVENTS, ...Array.from({ length: 14 }, (_, k): TimeEvent => ({ at: at('2026-11-21T10:00') - k * 3_600_000, kind: 'snap', session: 'c0c0c004', reason: k % 2 ? 'a compaction' : 'a clear', text: `step ${k} of the drawn menu`, path: `D:/w/h/c${k}.md` }))],
+  archive: [{ day: '2026-11-23', kind: 'done' as const, text: 'Facts line made width aware (three parts)', session: '3c3c3c01' }, { day: '2026-11-23', kind: 'superseded' as const, text: 'File name as a Button in the band; reverted to text because it split the line and did not open', session: '3c3c3c01' }, { day: '2026-11-22', kind: 'question' as const, text: 'Three-line rows on narrow panes?', session: '50505002' }],
   dropped: [{ day: '2026-11-21', text: '"Sparkline of cost in the band" (2026-11-21)', line: '- x' }],
 }
 
@@ -88,19 +88,25 @@ const NL = String.fromCharCode(10)
 
 const fm = (title: string, tags: string[], created: string) => ['---', `title: "${title}"`, `created: ${created}`, `modified: ${created}`, `tags: [${tags.map(t => `"${t}"`).join(', ')}]`, '---', ''].join(NL)
 
+const daysAgo = (n: number) => {
+  const d = new Date(Date.now())
+  return dayOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).getTime())
+}
+const [D1, D2, D3, D6] = [daysAgo(1), daysAgo(2), daysAgo(3), daysAgo(6)]
+
 function fixture() {
   const files = new Map<string, { text: string; mtimeMs: number }>()
   const put = (name: string, text: string, when: string) => files.set(`${DIR}/${name}`, { text, mtimeMs: at(when) })
-  put('2026-11-20-abcdef12.md', `${fm('Band and saves', ['band', 'saves-tab'], '2026-11-19T10:05:00Z')}# Band and saves${NL}${NL}> **Now:** build M2${NL}${NL}## Dropped${NL}- "Sparkline of cost in the band" (2026-11-19)${NL}`, '2026-11-20T08:00')
-  put('2026-11-18-11112222.md', `${fm('Cache and band', ['band', 'cache'], '2026-11-18T09:00:00Z')}# Cache and band${NL}`, '2026-11-18T12:00')
-  put('2026-11-15-33334444.md', `${fm('Older cache work', ['cache'], '2026-11-15T09:00:00Z')}# Older cache work${NL}`, '2026-11-15T12:00')
-  put('session-abcdef12.md', `${fm('Session abcdef12: Band and saves', [], '2026-11-19T10:05:00Z')}# Session abcdef12: Band and saves${NL}${NL}## Timeline${NL}- 2026-11-20 07:00 · snapshot before a compaction: [[history/abcdef12/2026-11-20-070000|open]] · Now then: halfway${NL}${NL}## Came from${NL}- [[2026-11-18-11112222]] (session [[session-11112222]]) · clear and continue · 2026-11-19 10:00${NL}${NL}## Continued in${NL}- none yet${NL}${NL}## Archive${NL}- "use tabs" (superseded by "use the pane", 2026-11-19) (archived 2026-11-19, from Rulings)${NL}`, '2026-11-20T08:00')
-  put('session-11112222.md', `${fm('Session 11112222: Cache and band', [], '2026-11-18T09:00:00Z')}# Session 11112222: Cache and band${NL}${NL}## Timeline${NL}- 2026-11-18 11:00 · snapshot before a clear: [[history/11112222/2026-11-18-110000|open]]${NL}${NL}## Came from${NL}- none${NL}${NL}## Continued in${NL}- [[session-abcdef12]] · clear and continue · 2026-11-19 10:00${NL}`, '2026-11-19T10:00')
+  put(`${D1}-abcdef12.md`, `${fm('Band and saves', ['band', 'saves-tab'], `${D2}T10:05:00Z`)}# Band and saves${NL}${NL}> **Now:** build M2${NL}${NL}## Dropped${NL}- "Sparkline of cost in the band" (${D2})${NL}`, `${D1}T08:00`)
+  put(`${D3}-11112222.md`, `${fm('Cache and band', ['band', 'cache'], `${D3}T09:00:00Z`)}# Cache and band${NL}`, `${D3}T12:00`)
+  put(`${D6}-33334444.md`, `${fm('Older cache work', ['cache'], `${D6}T09:00:00Z`)}# Older cache work${NL}`, `${D6}T12:00`)
+  put('session-abcdef12.md', `${fm('Session abcdef12: Band and saves', [], `${D2}T10:05:00Z`)}# Session abcdef12: Band and saves${NL}${NL}## Timeline${NL}- ${D1} 07:00 · snapshot before a compaction: [[history/abcdef12/${D1}-070000|open]] · Now then: halfway${NL}${NL}## Came from${NL}- [[${D3}-11112222]] (session [[session-11112222]]) · clear and continue · ${D2} 10:00${NL}${NL}## Continued in${NL}- none yet${NL}${NL}## Archive${NL}- "use tabs" (superseded by "use the pane", ${D2}) (archived ${D2}, from Rulings)${NL}`, `${D1}T08:00`)
+  put('session-11112222.md', `${fm('Session 11112222: Cache and band', [], `${D3}T09:00:00Z`)}# Session 11112222: Cache and band${NL}${NL}## Timeline${NL}- ${D3} 11:00 · snapshot before a clear: [[history/11112222/${D3}-110000|open]]${NL}${NL}## Came from${NL}- none${NL}${NL}## Continued in${NL}- [[session-abcdef12]] · clear and continue · ${D2} 10:00${NL}`, `${D2}T10:00`)
   return files
 }
 
 function engine(on: any, files: Map<string, { text: string; mtimeMs: number }>, seen: { fills: string[]; copies: string[] }) {
-  const clock = mock.clock(on, { now: at('2026-11-20T09:00') })
+  const clock = mock.clock(on, { now: at(`${D1}T09:00`) })
   mock.store(on)
   const n = (p: string) => String(p).split(String.fromCharCode(92)).join('/')
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
@@ -195,18 +201,18 @@ test('Session tab: fits and keeps every target apart at 340, 520 and 760 px in e
   const cases: [string, Record<string, unknown>][] = [
     ['timeline', {}],
     ['hops', { sessQuery: { ...SESSION_QUERY, tl: 'hops' } }],
-    ['picked', { sessQuery: { ...SESSION_QUERY, pick: 'c6f27250', page: 1 } }],
+    ['picked', { sessQuery: { ...SESSION_QUERY, pick: 'c0c0c004', page: 1 } }],
     ['archive', { sessQuery: { ...SESSION_QUERY, sub: 'archive' } }],
-    ['archive done', { sessQuery: { ...SESSION_QUERY, sub: 'archive', arc: 'done', pick: '3ddd5926' } }],
+    ['archive done', { sessQuery: { ...SESSION_QUERY, sub: 'archive', arc: 'done', pick: '3c3c3c01' } }],
     ['dropped', { sessQuery: { ...SESSION_QUERY, sub: 'dropped' } }],
-    ['oldest', { sessQuery: { ...SESSION_QUERY, order: 'oldest' }, flash: { id: 'sess-copyid:58852124', label: 'Copied', kind: 'done' as const } }],
-    ['continues', { session: { ...SESSION, continues: '58852124', hasNote: false } }],
+    ['oldest', { sessQuery: { ...SESSION_QUERY, order: 'oldest' }, flash: { id: 'sess-copyid:50505002', label: 'Copied', kind: 'done' as const } }],
+    ['continues', { session: { ...SESSION, continues: '50505002', hasNote: false } }],
   ]
   for (const width of [340, 520, 760])
     for (const [label, extra] of cases) checkScene(`Session ${label}`, width, paneScene(paneData(width, 'Session', { session: SESSION, ...extra }) as any))
   const t = paneScene(paneData(760, 'Session', { session: SESSION }) as any)
   const svg = t.svg()
-  expect(svg).toContain('58852124 to 3ddd5926')
+  expect(svg).toContain('50505002 to 3c3c3c01')
   expect(svg).toContain('>TIMELINE<')
   expect(svg).toContain('>18<')
   expect(svg).toContain('clear and continue')
@@ -214,7 +220,7 @@ test('Session tab: fits and keeps every target apart at 340, 520 and 760 px in e
   expect(row.w).toBeGreaterThan(600)
   const d = paneScene(paneData(520, 'Session', { session: SESSION, sessQuery: { ...SESSION_QUERY, sub: 'dropped' } }) as any)
   expect(d.regions.map(r => r.id)).toContain('sess-bring:0')
-  expect(tipFor('sess-copyid:58852124', null, { id: 'sess-copyid:58852124', label: 'Copied', kind: 'done' as const })).toBe('Copied 58852124')
+  expect(tipFor('sess-copyid:50505002', null, { id: 'sess-copyid:50505002', label: 'Copied', kind: 'done' as const })).toBe('Copied 50505002')
 })
 
 test('Saves clicks: scope, sort, a day bar, a tag chip, Find and its chip, per page, Clear filters', async ($, on) => {
@@ -228,8 +234,8 @@ test('Saves clicks: scope, sort, a day bar, a tag chip, Find and its chip, per p
   await press('saves-sort:oldest')
   const p1 = await page()
   expect(p1.indexOf('Older cache work')).toBeLessThan(p1.indexOf('Band and saves'))
-  await press('saves-day:2026-11-18')
-  expect(await page()).toContain('day 18 Nov')
+  await press(`saves-day:${D3}`)
+  expect(await page()).toContain(`day ${dayLabel(D3, true)}`)
   expect(await page()).not.toContain('Older cache work')
   await press('saves-day-x')
   await press('saves-tag:cache')

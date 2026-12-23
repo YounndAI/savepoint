@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = fs.readFileSync(path.join(root, 'protocol.yon'), 'utf8').replace(/\r\n/g, '\n')
-const out = path.join(root, 'plugin', 'tests', 'fixtures', 'protocol-yon.ts')
+const out = path.join(root, 'tests', 'fixtures', 'protocol-yon.ts')
 
 function hashOf(s) {
   let h = 0x811c9dc5
@@ -61,7 +61,7 @@ const text = [
 if (process.argv.includes('--check')) {
   const have = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n') : ''
   if (have !== text) {
-    console.error('plugin/tests/fixtures/protocol-yon.ts is stale: run node scripts/protocol-fixture.mjs')
+    console.error('tests/fixtures/protocol-yon.ts is stale: run node scripts/protocol-fixture.mjs')
     process.exit(1)
   }
   console.log('protocol fixture matches protocol.yon')

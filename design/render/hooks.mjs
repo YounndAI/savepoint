@@ -16,11 +16,18 @@
 
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+
+const TESTS = new URL('../../tests/', import.meta.url).href
+const PLUGIN = new URL('../../plugin/tests/', import.meta.url).href
+const inPlugin = url => (url.startsWith(TESTS) ? PLUGIN + url.slice(TESTS.length) : url)
+
 export async function resolve(spec, ctx, next) {
   if ((spec.startsWith('./') || spec.startsWith('../')) && !/\.[cm]?[jt]sx?$/.test(spec) && ctx.parentURL) {
-    for (const tail of ['.ts', '/index.ts']) {
-      const u = new URL(spec + tail, ctx.parentURL)
-      if (existsSync(fileURLToPath(u))) return next(u.href, ctx)
+    for (const base of [ctx.parentURL, inPlugin(ctx.parentURL)]) {
+      for (const tail of ['.ts', '/index.ts']) {
+        const u = new URL(spec + tail, base)
+        if (existsSync(fileURLToPath(u))) return next(u.href, ctx)
+      }
     }
   }
   return next(spec, ctx)

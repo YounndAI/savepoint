@@ -16,28 +16,30 @@
 
 import type { Register } from 'claude-code'
 
+import { noteTick } from './ahead'
 import { noteUsage } from './usage'
 import { bandBody, bandIsText, bandMessage, runAction, statusText } from './band'
-import { BANK_MARK, baseName, CACHE_MIN_TOKENS, EDIT_TOOLS, fmtTokens, FIVE_MIN, HOLD_WINDOW_MS, isBanked, normPath, ONE_HOUR, readOptions, takeRedrawDue, TICK_MS, ttlOf } from './core'
+import { BANK_MARK, baseName, CACHE_MIN_TOKENS, EDIT_TOOLS, EDITS_MAX, fmtTokens, FIVE_MIN, HOLD_WINDOW_MS, isBanked, normPath, readOptions, resetClock, takeRedrawDue, TICK_MS, ttlOf } from './core'
 import { caught, diag, drawFailText, noteCompact, noteLang, safeReason, perfText, primeDiag, rec, resetJudge, writeDiag } from './diag'
 import { clearPick, hasOldJevEnv, JEV_CONFIGURE, noteOldJevEnv, setJevOptionKey, logStep, noteRouteRefused, peekJevKey, planStep, resetEffort, startJudge, testJudge, unroute } from './effort'
-import { backgroundList, checkLine, recordEdit, recordStep, refreshMeter, refreshUncommitted } from './edits'
+import { backgroundList, checkLine, noteClock, recordEdit, recordStep, refreshMeter, refreshUncommitted } from './edits'
 import { ownCompaction } from './compact'
-import { handoffCopy, handoffSkillsText, saveState, textHash } from './handoff'
+import { handoffCopy, handoffSkillsText, isPersonTurn, saveState, textHash } from './handoff'
 import { busyAgents, compactSettled, dropDueSave, hopLand, namedSave, newSessionLand, savePathOf } from './hop'
 import { SETTLE_SPEC } from './settle'
 import { exportCommand, menuMessage, menuPress, openOnboard, settleCommand, settleTool, SETTINGS_KEY, toggleMenu } from './menu'
 import { refreshSession } from './refresh'
-import { addNote, listNotes, notesForSave, canCompactText, checkAfterCompact, compactInstructions, matchBankTurn, maybeAutoBank, readNotes, refreshShortChat, reprimeName, reprimeTarget, SAVE_DRAFT_SPEC, saveDraftTool, setDraftToolReady, settleBank, submitBank } from './save'
+import { addNote, listNotes, notePerson, notesForSave, canCompactText, checkAfterCompact, compactInstructions, matchBankTurn, maybeAutoBank, queuedCompactSkip, readNotes, refreshShortChat, reprimeName, reprimeTarget, SAVE_DRAFT_SPEC, saveDraftTool, setDraftToolReady, settleBank, submitBank } from './save'
 import { bumpTick, enqueue, getBank, getCache, getMeter, getTick, S, SEND_CHOICE_KEY, setBank, setCache, setRepos, setTheme, getTheme, getAppScheme } from './shared'
 import { AGENT_POLL_MS, backgroundOf, emptyTrack, onPoll, onStop, onSubagent, workingCount } from './working'
 import { getModel, noteAppScheme, refreshModel, refreshTheme, setCompacting, setNow, setPreview, stateChanged, TIP_MS } from './model'
 import { age as ageWords, RESTORED_MS } from './state'
 import { maybeKeepWarm } from './warm'
-import { lastAssistantAt, redactKeys, TRANSCRIPT_TAIL, TRANSCRIPT_TAIL_WIDE } from './transcript'
+import { lastAssistantAt, TRANSCRIPT_TAIL, TRANSCRIPT_TAIL_WIDE } from './transcript'
 
 async function seedLastReply($: any) {
-  if ((await getCache($)).lastMainAt !== null) return
+  const kept = await getCache($)
+  if (kept.lastMainAt !== null) return
   const info: any = await $.session.info().catch(() => null)
   const path = typeof info?.transcriptPath === 'string' ? info.transcriptPath : ''
   if (path === '') return
@@ -52,14 +54,14 @@ async function seedLastReply($: any) {
   let r = await tailAt(TRANSCRIPT_TAIL)
   if (r.at === null && !r.isWhole) r = await tailAt(TRANSCRIPT_TAIL_WIDE)
   const at = r.at
-  if (at === null || at > Date.now()) return
+  if (at === null || at > Date.now() || at <= (kept.resetAt ?? 0)) return
   noteCompact('cache', `seeded last reply from the transcript: ${new Date(at).toISOString()}`)
   await setCache($, c => (c.lastMainAt === null ? ({ ...c, lastMainAt: at, seededAt: at, lastReplyAt: at } as any) : c))
   await stateChanged($)
 }
 import { adoptFolderOf, checkFolder, readProjectFolder, setProjectFolder, setSessionFolder } from './folders'
-import { ledgerRowsFor, linkHop, recoverSave, snapshot } from './vault'
-import { restoreText } from './ledger'
+import { linkHop, recoverSave, snapshot } from './vault'
+import { sentSave, type SaveKind } from './sent'
 import { footerBody, restoreFooter, showBand } from './footer'
 import { refreshSessionView } from './session-view'
 import { findSaves, openPane, PANE_ID, paneBody, paneMessage, refreshSaveLists, redrawNow, reloadIfStale, reviewSession, setupStepNow } from './pane'
@@ -105,20 +107,25 @@ function onSub($: any, isStart: boolean) {
   if (S.work !== before) enqueue(() => stateChanged($))
 }
 
+export function tick($: any) {
+  noteTick(Date.now())
+  enqueue(() => onTick($))
+}
+
 async function onTick($: any) {
   rec('tick', 0)
-  void maybeKeepWarm($).catch(() => undefined)
   void writeDiag($).catch(() => undefined)
   langTicks = (langTicks + 1) % LANG_SYNC_TICKS
   if (langTicks === 0) void syncLanguage($).then(isChanged => void (isChanged && enqueue(() => stateChanged($))), () => undefined)
   void pollWorkAgents($).catch(() => undefined)
-  await stateChanged($)
+  await stateChanged($).catch(() => undefined)
   void refreshUncommitted($).catch(() => undefined)
   if (S.isSavesStale) {
     S.isSavesStale = false
     await refreshSaveLists($).catch(() => undefined)
   }
-  if (!S.isPaused) await maybeAutoBank($)
+  if (!S.isPaused) await maybeAutoBank($).catch(() => undefined)
+  void maybeKeepWarm($).catch(() => undefined)
 }
 
 async function takeDueSave($: any): Promise<{ name: string; text: string }[] | null> {
@@ -136,38 +143,19 @@ async function takeDueSave($: any): Promise<{ name: string; text: string }[] | n
   return saveBlocks($, file, text, kind, kept ? 'checked text' : 'read from file')
 }
 
-type SaveKind = 'hop' | 'compact' | 'reprime' | 'named'
-
 async function saveBlocks($: any, file: string, text: string, kind: SaveKind, how: string): Promise<{ name: string; text: string }[]> {
   const at = Date.now()
   const st: any = await $.fs.stat(file).catch(() => null)
   const savedAt = Number(st?.mtimeMs)
   const restoredSaveAt = Number.isFinite(savedAt) && savedAt > 0 ? savedAt : null
-  enqueue(() => setBank($, b => ({ ...b, reprimedAt: at, restoredSaveAt, ...(kind === 'named' ? { carriedFrom: file } : {}) })))
+  const sent = await sentSave($, file, text, kind)
+  enqueue(() => setBank($, b => ({ ...b, ...(sent.isTooLong ? {} : { reprimedAt: at }), restoredSaveAt, ...(kind === 'named' ? { carriedFrom: file } : {}) })))
   $.clock.after(RESTORED_MS + 100, () => enqueue(() => stateChanged($)))
   noteCompact('restore', `save block attached (${how}, ${text.length} chars)`)
-  $.ui.toast(t('cmd.restored', { name: baseName(file) }))
-  const why =
-    kind === 'hop'
-      ? `Your save, carried into this cleared or new session (${file}). Continue from it.`
-      : kind === 'named'
-        ? `Your save, named in your message (${file}). Continue from it.`
-        : kind === 'compact'
-          ? `Your save, put back after Compact and continue (${file}). Continue from it; the compaction summary above is Claude's, the save is yours.`
-          : `Re-primer written before the last compaction (${file}). Resume from it.`
-  const rows = await ledgerRowsFor($, file, text).catch(() => null)
-  if (rows === null) noteCompact('restore', `ledger of ${baseName(file)} unreadable; restore says so`)
-  const sent = restoreText(text, rows ?? [], { isLedgerUnread: rows === null })
-  const whyAll = why
-  const notes = kind !== 'reprime' ? await readNotes($, file).catch(() => '') : ''
-  const withNotes = notes ? `${sent}
-
-## Notes (as of the handoff, word for word)
-
-${notesForSave(notes)}` : sent
-  const blocks = [{ name: 'savepoint save', text: `${whyAll}
-
-${redactKeys(withNotes)}` }]
+  $.ui.toast(sent.isTooLong ? t('cmd.hop.tooLarge', { n: sent.text.length }) : t('cmd.restored', { name: baseName(file) }))
+  if (sent.isLedgerUnread) noteCompact('restore', `ledger of ${baseName(file)} unreadable; restore says so`)
+  if (sent.isTooLong) noteCompact('restore', `${baseName(file)} is ${sent.text.length} characters as sent; the restore says its end may be missing`)
+  const blocks = [{ name: 'savepoint save', text: sent.text }]
   if (S.tailFile !== null && kind !== 'named') {
     const tailFile = S.tailFile
     const tail = await $.fs.read(tailFile).catch(() => null)
@@ -221,7 +209,7 @@ export const register: Register = (on, options) => {
     const choice: any = await $.store.get(SEND_CHOICE_KEY).catch(() => null)
     if (choice === 'auto' || choice === 'wait') S.opts = { ...S.opts, hopContinue: choice }
     S.ticker?.cancel()
-    S.ticker = $.clock.every(TICK_MS, () => enqueue(() => onTick($)))
+    S.ticker = $.clock.every(TICK_MS, () => tick($))
     S.tipTicker?.cancel()
     S.tipTicker = $.clock.every(1_000, () => {
       themeTicks = (themeTicks + 1) % THEME_POLL_TICKS
@@ -242,8 +230,8 @@ export const register: Register = (on, options) => {
         })
       }
     })
-    // Only the engine may set a 5 minute TTL: see docs/adr/0005-ui.md "Only the engine sets a 5 minute TTL".
-    enqueue(() => setCache($, c => (c.ttlMs === FIVE_MIN && !c.ttlFromEngine ? { ...c, ttlMs: ONE_HOUR } : c)).then(() => stateChanged($)))
+    // A 5 minute lifetime counts only when Claude Code said so: see docs/adr/0005-ui.md "The cache lifetime comes from Claude Code".
+    enqueue(() => setCache($, c => (c.ttlMs === FIVE_MIN && !c.ttlFromEngine ? { ...c, ttlMs: null } : c)).then(() => stateChanged($)))
     enqueue(() => seedLastReply($).catch(() => undefined))
     enqueue(() => noteOldJevEnv($).then(() => undefined).catch(() => undefined))
     enqueue(async () => void (await noteUsage($, S.opts.usagePrompt !== 'off').catch(() => false) && (await stateChanged($))))
@@ -294,10 +282,18 @@ export const register: Register = (on, options) => {
     const isPerson = kind === undefined || kind === 'composer' || kind === 'bridge' || kind === 'sdk'
     const named = e?.agentId === undefined && isPerson ? savePathOf(text) : null
     if (e?.agentId === undefined && isPerson && named === null && !text.includes(BANK_MARK)) startJudge($, text)
+    const askedAt = Date.now()
+    if (e?.agentId === undefined) notePerson(text, askedAt)
+    const pass = async (x: any) => {
+      const r = await next(x)
+      const isCounted = e?.agentId === undefined && isPerson && isPersonTurn({ role: 'user', text })
+      if (isCounted && r?.drop === undefined) enqueue(() => setBank($, b => ({ ...b, workSince: b.workSince ?? askedAt, asks: [...(b.asks ?? []), askedAt].slice(-(EDITS_MAX + 1)) })))
+      return r
+    }
     if (named !== null) {
       S.namedAt = Date.now()
       const landed = await newSessionLand($, text).catch(() => 'none' as const)
-      if (landed === 'declined') return next(e)
+      if (landed === 'declined') return pass(e)
       let blocks: { name: string; text: string }[] | null = null
       if (landed === 'landed' || (S.isReprimeDue && S.reprimeFile !== null && normPath(S.reprimeFile) === normPath(named))) {
         blocks = await takeDueSave($).catch(() => null)
@@ -320,9 +316,9 @@ export const register: Register = (on, options) => {
           }
         }
       }
-      if (blocks) return next({ ...e, context: [...(e?.context ?? []), ...blocks.map(b => b.text)] })
+      if (blocks) return pass({ ...e, context: [...(e?.context ?? []), ...blocks.map(b => b.text)] })
     }
-    return next(e)
+    return pass(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
   on('prompt.edit', ($: any, e: any, next: any) => {
@@ -335,6 +331,8 @@ export const register: Register = (on, options) => {
       const at = Date.now()
       const turnId = String(e?.turnId ?? '')
       const text = String(e?.text ?? '')
+      S.turnSince = at
+      notePerson(text, at)
       enqueue(() => setNow($, n => ({ ...n, turnStartedAt: at, idleSince: null })))
       enqueue(() => matchBankTurn($, turnId, text))
     }
@@ -409,7 +407,6 @@ export const register: Register = (on, options) => {
       const check = checkLine(e.command, r?.isError !== true, endedAt, typeof code === 'number' ? code : null)
       if (check) S.lastCheck = check
     }
-    if (isMain) enqueue(() => setNow($, n => (n.waitingSince === null ? n : { ...n, waitingSince: null })))
     return r
   }).catch(($: any, e: any, next: any) => next(e))
 
@@ -431,14 +428,6 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
-  on('classic.PermissionRequest', ($: any, e: any, next: any) => {
-    if (!e?.agent_id) {
-      const at = Date.now()
-      enqueue(() => setNow($, n => ({ ...n, waitingSince: at })))
-    }
-    return next(e)
-  }).catch(($: any, e: any, next: any) => next(e))
-
   on('turn.complete', async ($: any, e: any, next: any) => {
     const r = await next(e)
     const at = Date.now()
@@ -446,7 +435,8 @@ export const register: Register = (on, options) => {
       const durationMs: number | null = e?.durationMs ?? null
       const turnId = String(e?.turnId ?? '')
       const isAborted = e?.isAborted === true
-      enqueue(() => setNow($, n => ({ ...n, turnStartedAt: null, idleSince: at, waitingSince: null, lastTurnMs: durationMs })))
+      S.turnSince = null
+      enqueue(() => setNow($, n => ({ ...n, turnStartedAt: null, idleSince: at, lastTurnMs: durationMs })))
       enqueue(() => refreshMeter($, false))
       enqueue(async () => void (await noteUsage($, S.opts.usagePrompt !== 'off').catch(() => false) && (await stateChanged($))))
       enqueue(() => refreshShortChat($).catch(() => undefined))
@@ -464,6 +454,7 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($: any, e: any, next: any) => {
     const r = await next(e)
+    if (e?.agentId === undefined && e?.promptCache) enqueue(() => noteClock($, e.promptCache).then(() => stateChanged($)))
     if (e?.agentId === undefined) enqueue(async () => void (await noteUsage($, S.opts.usagePrompt !== 'off', e?.rateLimits ? e : undefined).catch(() => false) && (await stateChanged($))))
     return r
   })
@@ -483,7 +474,8 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     const ttl = ttlOf(e?.cache_ttl)
     const isNewModel = e?.from_model !== e?.to_model
-    enqueue(() => setCache($, c => ({ ...c, ttlMs: ttl ?? c.ttlMs, ttlFromEngine: ttl !== null || c.ttlFromEngine, lastMainAt: isNewModel ? null : c.lastMainAt })))
+    const at = Date.now()
+    enqueue(() => setCache($, c => ({ ...c, ttlMs: ttl ?? c.ttlMs, ttlFromEngine: ttl !== null || c.ttlFromEngine, lastMainAt: isNewModel ? null : c.lastMainAt, resetAt: isNewModel ? at : c.resetAt })))
     enqueue(() => refreshMeter($, true))
     return r
   }).catch(($: any, e: any, next: any) => next(e))
@@ -494,6 +486,10 @@ export const register: Register = (on, options) => {
       resetEffort()
       S.bandHover = null
       S.queuedAction = null
+      S.chatGen += 1
+      S.heldSave = null
+      S.queuedCompactAt = null
+      S.aheadFails = 0
       diag.turns = []
       resetJudge()
       S.myReprime = null
@@ -513,8 +509,9 @@ export const register: Register = (on, options) => {
       S.hopKind = null
       S.preSaveText = null
       dropDueSave()
-      enqueue(() => setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 })))
-      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, lastReprimeHash: null, savedTurns: null, savedLast: null, savedAnchor: null, banks: [], edits: [], agentEdits: [] })))
+      const at = Date.now()
+      enqueue(() => setCache($, c => resetClock(c, at)))
+      enqueue(() => setBank($, b => ({ ...b, carriedFrom: null, lastBankAt: null, lastBankPath: null, lastEditAt: null, lastEditPath: null, heldAt: null, heldForEditAt: null, bankPendingAt: null, reprimedAt: null, restoredSaveAt: null, file: null, lastReprimeAt: null, lastReprimePath: null, lastReprimeHash: null, savedTurns: null, savedLast: null, savedAnchor: null, readTurns: null, readLast: null, banks: [], edits: [], agentEdits: [], asks: [], workSince: null, isCompactLeft: false })))
       enqueue(() => setRepos($, () => ({ roots: [], dirty: 0, unchecked: 0, checkedAt: null })))
       enqueue(() => stateChanged($))
       enqueue(() => hopLand($))
@@ -541,6 +538,11 @@ export const register: Register = (on, options) => {
       } finally {
         setCompacting($, false)
       }
+    }
+    const queuedWhy = e?.trigger === 'manual' ? await queuedCompactSkip($).catch(() => null) : null
+    if (queuedWhy !== null) {
+      noteCompact('hook manual', 'skipped: queued for an automatic save, and the person came back or the save is not usable')
+      return { skip: queuedWhy }
     }
     const bank = await getBank($).catch(() => null)
     const at = Date.now()
@@ -605,8 +607,9 @@ export const register: Register = (on, options) => {
     if (r?.skip !== undefined) {
       dropDueSave()
     } else {
-      enqueue(() => setCache($, c => ({ ...c, lastMainAt: null, firstRead: 0, firstWrite: 0 })))
-      enqueue(() => checkAfterCompact($))
+      const doneAt = Date.now()
+      enqueue(() => setCache($, c => resetClock(c, doneAt)))
+      enqueue(() => checkAfterCompact($, r?.tokensAfter))
     }
     return r
   }).catch(($: any, e: any, next: any) => next(e))

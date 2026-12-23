@@ -19,7 +19,10 @@ import { atom, read, update } from 'claude-code'
 import type { BankState, CacheState, MeterState, NowState, ReposState } from '../types'
 import { DEFAULT_OPTIONS, type Options } from './core'
 import type { Flash } from './flash'
-import type { HopId } from './views'
+import type { Note } from './save'
+import type { SaveRow, SavesView } from './saves'
+import type { SessionView } from './session-view'
+import type { HopId, SavesQuery, SavesScope, SessionQuery } from './views'
 import { emptyTrack, type WorkTrack } from './working'
 
 const meterAtom = atom({ plugin: 'savepoint', key: 'meter' } as const, null)
@@ -36,7 +39,6 @@ const nowAtom = atom({ plugin: 'savepoint', key: 'now' } as const, {
   turnStartedAt: null,
   idleSince: null,
   lastTurnMs: null,
-  waitingSince: null,
 })
 const bankAtom = atom({ plugin: 'savepoint', key: 'bank' } as const, {
   lastBankAt: null,
@@ -57,6 +59,8 @@ const reposAtom = atom({ plugin: 'savepoint', key: 'repos' } as const, { roots: 
 const themeAtom = atom({ plugin: 'savepoint', key: 'theme' } as const, null)
 const appSchemeAtom = atom({ plugin: 'savepoint', key: 'appScheme' } as const, null)
 
+export type ChatJob = 'save' | 'refresh' | 'warm'
+
 export const S: {
   opts: Options
   ticker: { cancel: () => void } | undefined
@@ -67,6 +71,14 @@ export const S: {
   isReprimeDue: boolean
   autoPausedUntilBelow: boolean
   lastTypedAt: number
+  turnSince: number | null
+  chatJob: ChatJob | null
+  chatJobAt: number
+  chatGen: number
+  heldSave: string | null
+  aheadFails: number
+  tickAt: number
+  wokeAt: number
   myReprime: string | null
   sessionRoot: string | null
   sessionFolder: string | null
@@ -79,9 +91,9 @@ export const S: {
   paneDeleteArmedAt: number
   paneArmedAt: number
   namedAt: number | null
-  paneSession: import('./session-view').SessionView | null
-  sessQuery: import('./views').SessionQuery
-  paneQuery: import('./views').SavesQuery
+  paneSession: SessionView | null
+  sessQuery: SessionQuery
+  paneQuery: SavesQuery
   longRun: string | null
   paneFolders: { id: string; label: string; path: string; isUsed: boolean; isSettings: boolean }[] | null
   isSessionFolderRead: boolean
@@ -111,11 +123,11 @@ export const S: {
   isBandHidden: boolean
   paneHover: string | null
   paneArmed: boolean
-  paneSaves: { rows: import('./saves').SaveRow[]; count: number; folder: string; page: number; pages: number; latestMs: number | null; isUnreadable?: boolean; rev: number; scope?: import('./views').SavesScope; counts?: Partial<Record<import('./views').SavesScope, number>>; folders?: Partial<Record<import('./views').SavesScope, string>> } | null
+  paneSaves: { rows: SaveRow[]; count: number; folder: string; page: number; pages: number; latestMs: number | null; isUnreadable?: boolean; rev: number; scope?: SavesScope; counts?: Partial<Record<SavesScope, number>>; folders?: Partial<Record<SavesScope, string>> } | null
   isSavesStale: boolean
   paneTab: string | null
   notesPage: number
-  undo: { kind: 'setting' | 'note'; label: string; at: number; field?: string; old?: string; value?: string; first?: string; note?: import('./save').Note; index?: number } | null
+  undo: { kind: 'setting' | 'note'; label: string; at: number; field?: string; old?: string; value?: string; first?: string; note?: Note; index?: number } | null
   isTabsFailed: boolean
   projectFolder?: { root: string; path: string | null }
   isShortChat: boolean | null
@@ -124,7 +136,7 @@ export const S: {
   background: string[] | null
   work: WorkTrack
   isMenuRestored: boolean
-  saves: import('./saves').SavesView | null
+  saves: SavesView | null
   isHopSeed: boolean
   isCompactSeed: boolean
   hopCheckedPath: string | null
@@ -132,6 +144,8 @@ export const S: {
   reprimeText: string | null
   compactPending: { at: number; result: 'done' | 'skip' | null; why: string; whyLog?: string } | null
   hopNonce: string | null
+  queuedCompactAt: number | null
+  personAt: number
   isModelSave: boolean
   modelSaveWhy: 'cold' | 'short' | null
 } = {
@@ -144,6 +158,14 @@ export const S: {
   isReprimeDue: false,
   autoPausedUntilBelow: false,
   lastTypedAt: 0,
+  turnSince: null,
+  chatJob: null,
+  chatJobAt: 0,
+  chatGen: 0,
+  heldSave: null,
+  aheadFails: 0,
+  tickAt: 0,
+  wokeAt: 0,
   myReprime: null,
   sessionRoot: null,
   sessionFolder: null,
@@ -210,6 +232,38 @@ export const S: {
   reprimeText: null,
   compactPending: null,
   hopNonce: null,
+  queuedCompactAt: null,
+  personAt: 0,
+}
+
+const PING_MAX_MS = 3 * 60_000
+export function isPingRunning() {
+  return (S.isWarming || S.chatJob === 'warm') && Date.now() - S.chatJobAt < PING_MAX_MS
+}
+export function isChatBusy(job: ChatJob) {
+  const isSaveReading = S.isForking && !(job === 'warm' && S.isModelSave)
+  return S.chatJob === 'save' || S.chatJob === 'refresh' || isSaveReading || S.refreshStep !== null || isPingRunning()
+}
+export function claimChat(job: ChatJob) {
+  if (isChatBusy(job)) return false
+  S.chatJob = job
+  S.chatJobAt = Date.now()
+  return true
+}
+export function freeChat(job: ChatJob) {
+  if (S.chatJob === job) S.chatJob = null
+}
+export function isTurnOpen(now: Pick<NowState, 'turnStartedAt'>) {
+  return S.turnSince !== null || now.turnStartedAt !== null
+}
+
+export async function chatNow($: any) {
+  return `${S.chatGen}:${String(await Promise.resolve().then(() => $.session.id()).catch(() => ''))}`
+}
+export async function isSameChat($: any, chat: string | undefined) {
+  if (chat === undefined) return true
+  const now = await chatNow($)
+  return now === chat || (now.split(':')[0] === chat.split(':')[0] && (now.endsWith(':') || chat.endsWith(':')))
 }
 
 export function enqueue(job: () => Promise<unknown>) {

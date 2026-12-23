@@ -27,16 +27,20 @@ Load your checkout:
 claude --plugin-dir ./savepoint/plugin
 ```
 
+Do this once in a fresh clone before the type check: Claude Code writes the types it needs into `plugin/.claude-plugin/types/` when it loads the mod.
+
 Before sending a change, run these checks from the repository root:
 
 ```text
-claude plugin test plugin                # tests in plugin/tests/ (run first: it generates the types tsc needs)
+node scripts/test.mjs                 # tests in tests/
 tsc --noEmit -p .                     # type check (TypeScript installed outside the repo)
 claude plugin validate plugin            # plugin manifest and hooks
 node scripts/protocol-fixture.mjs --check   # save protocol fixture matches protocol.yon
 node scripts/release-check.mjs        # versions, links, private paths
 node scripts/i18n-check.mjs           # language files, price words, text guards
 ```
+
+The tests live in `tests/`, outside `plugin/`, so an install holds only the plugin. `claude plugin test` needs both in one folder: `scripts/test.mjs` copies them into a temporary folder, runs the tests there and removes it. Add part of a file name to run fewer tests: `node scripts/test.mjs keep-warm`.
 
 `node scripts/sync-check.mjs` compares an installed copy with the checkout. Read [AGENTS.md](AGENTS.md) for the repository rules: docs follow the code, and [privacy](docs/privacy.md) changes with any new read, write or request.
 

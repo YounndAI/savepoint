@@ -25,7 +25,7 @@ import { keptWarmOf, pauseWarmUntil, resetWarmPause } from '../hooks/warm'
 const M = 60_000
 const H = 60 * M
 const AT = Date.UTC(2026, 10, 26, 9, 0)
-const idle2h = { turnStartedAt: null, waitingSince: null, idleSince: AT - 2 * H }
+const idle2h = { turnStartedAt: null, idleSince: AT - 2 * H }
 
 const base: Snapshot = { ctx: 40, ctxTokens: 300_000, cacheLeft: 30 * M, cacheTtl: H, isWarming: false, edits: 0, agentEdits: 0, uncommitted: 0, savedAt: AT - 14 * M, step: null, stepIndex: null, stepCount: null, isCold: false, heldEdits: null, paused: null, failed: null, restoredAt: null, restoredFile: null, suggest: false, savePoint: 75, at: AT }
 const held = (o: Partial<Snapshot> = {}): Snapshot => ({ ...base, keptWarm: keptWarmOf('3h', idle2h, base.cacheLeft, AT), ...o })

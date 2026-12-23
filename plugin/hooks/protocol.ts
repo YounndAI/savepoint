@@ -35,6 +35,7 @@ export const MARKS: [string, string][] = [
   ['(done)', 'ruling carried out; status done; to Archive'],
   ['(superseded by [R#])', 'status superseded; to Archive'],
   ['(reinstated by [R#])', 'archived ruling back to active'],
+  ['(reinstated)', 'ruling closed as done holds again; back to active'],
   ['(lifted by [R#])', 'dropped item no longer holds; to Archive'],
   ['(overlaps [R#])', 'new ruling wins on the shared point, both stay active, code opens a conflict question'],
   ['(revives [D#])', 'bullet would bring back a dropped item; code opens a conflict question'],
@@ -50,7 +51,9 @@ export const OVERLAP_ANSWERS: [string, string][] = [
   ["new wording", "a [new] ruling with the person's words; both old ones get (superseded by [new])"],
 ]
 
-export const CAPS = { dropped_full: 30, learned: 5, decide: 3, archive_note: 200, save_bytes: 12000, now_chars: 240, map_now_chars: 60 } as const
+export const CAPS = { dropped_full: 30, learned: 5, decide: 3, archive_note: 200, save_chars: 80000, restore_chars: 100000, draft_tokens: 20000, ask_done: 80, closed_hours: 24, closed_lines: 60, closed_chars: 100, now_chars: 240, map_now_chars: 60 } as const
+
+export const SHORT_WIDTHS = [160, 100, 60] as const
 
 export const FACT_SOURCES: [string, string][] = [
   ['folder', 'working folder from the session; omitted when not known'],
@@ -78,12 +81,12 @@ export const SHORT_WORK_MESSAGES = 12
 export const READING_LINE = 'Reading: ids are stable; marks decide status; Dropped stays dropped; Archive is history.'
 
 export const DRAFT_SPEC = [
-  'A fresh agent, or the person, resumes this work from this file alone. Write only what changes what they do next. Write the whole body.',
+  'A fresh agent, or the person, resumes this work from this file alone. Write only what changes what they do next. Write every part below in full, except items with ids that stay as they are.',
   '',
-  'Ids: every active item is shown to you in full with its id, like [R12]. To keep an item unchanged, write just "- [R12]". Write full text only for an item you add ("- [new] …") or an item whose mark changes ("- [R12] … (done)"). Never invent an id. Never write an id directly before "(".',
-  'Marks, written in English exactly: (done) · (superseded by [R#]) · (reinstated by [R#]) · (lifted by [R#]) · (overlaps [R#]) · (revives [D#]) · (answered: <answer>) · (passed over). A new item can be the target as [new].',
+  'Ids: every active item is shown to you in full with its id, like [R12]. An item you leave out stays exactly as it is, so write only the items that change. Write full text only for an item you add ("- [new] …") or a lesson or question you correct. To change a mark, write the id and the mark alone, with nothing after it: "- [R12] (done)". Never invent an id. Never write an id directly before "(".',
+  'Marks, written in English exactly: (done) · (superseded by [R#]) · (reinstated by [R#]) · (reinstated) · (lifted by [R#]) · (overlaps [R#]) · (revives [D#]) · (answered: <answer>, with no round brackets inside) · (passed over). A new item can be the target as [new].',
   '',
-  'Write these parts, in this order. Leave out a section that would be empty; never write "none".',
+  'Write these parts, in this order. Leave out a section that would be empty; never write "none". Keep every part of State, Next and Where that nothing changed; never point to an earlier save for the details.',
   '',
   '# <what this work is about, 3 to 7 words>',
   'Tags: 3 to 8 short lowercase tags separated by " · ", most important first.',
@@ -99,7 +102,8 @@ export const DRAFT_SPEC = [
   'Numbered steps in the order they must happen. Put anything a step needs before that step. A step that waits on someone starts "Waiting on <who>:" and names the question id. Leave Next out when nothing is pending.',
   '',
   '## Rulings',
-  'Standing decisions, in the words of whoever made them (the person, an editor, a client), quoted, dated, newest first. If a new ruling replaces an older one, mark the older (superseded by [R#]). If it conflicts only in part, mark the newer (overlaps [R#]). A one-off instruction now carried out: (done).',
+  'Standing decisions, in the words of whoever made them (the person, an editor, a client), quoted, dated, newest first. If a new ruling replaces an older one, mark the older (superseded by [R#]). If it conflicts only in part, mark the newer (overlaps [R#]). Write only bullets, no closing remark.',
+  '(done) closes a ruling: it leaves the save, and only the Archive keeps it. Ask: would a fresh agent do anything differently because of this line? Close it only when the answer is no, as for a request, approval or go-ahead already carried out, like "yes, send it" or "show me both versions". Never close a rule, a limit, a preference, a wording, a "not now", something still owed, or a choice later work must respect, even when the first work it led to is finished. If a finished ruling also holds something lasting, add that part as [new] in the same words and mark the old one (superseded by [new]) on the next line. When unsure, leave it open.',
   '',
   '## Dropped',
   'What was ruled out, quoted and dated, one line each. Never bring a dropped item back in another section. If a bullet anywhere would bring one back, keep it and mark it (revives [D#]).',
@@ -118,7 +122,7 @@ export const DRAFT_SPEC = [
   '',
   'State each fact once. Bold only the one fact per section that matters most. No em dashes, no filler.',
   'Do not write frontmatter, the session line, Facts, Notes or Changed since last save; code writes them.',
-  'Short work (fewer than 12 messages from the person): write Now, Intent, State, Next and Where, plus any section you were given items for.',
+  'Short work (fewer than 12 messages from the person): write Now, Intent, State, Next and Where, plus any item that changes.',
 ].join('\n')
 
 export const RESTORE_LINES = {

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { AHEAD_FAILS_MAX, type AheadWhy, aheadDue, hasNewWork, isJustAwake, isLikelyCold } from './ahead'
 import { type FailKey, SAVE_FORK_MIN_MS } from './state'
 import { duration, ref, t } from './i18n/index'
 import type { BankState } from '../types'
@@ -32,22 +33,25 @@ import {
   fileBody,
   fmtTokens,
   hm,
+  isAutoMode,
   isBanked,
+  isMostRead,
   needsSave,
   isBankPending,
   normPath,
+  readOptions,
   saveFolder,
   stampLocal,
 } from './core'
 import { noteCompact, noteFork, writeDiag } from './diag'
-import { refreshMeter, refreshUncommitted, rootsOf } from './edits'
-import { redactKeys, transcriptText } from './transcript'
+import { noteClock, refreshMeter, refreshUncommitted, rootsOf } from './edits'
+import { redactKeys, transcriptParts, transcriptText } from './transcript'
 import { readProjectFolder, readSessionFolder } from './folders'
 import { reloadIfStale } from './pane'
-import { commitSave, withSaveFolder, writeStaged, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
-import { factsLines, RULES_CARRIED } from './ledger'
-import { currentMark, readMarked, stampSave, type TurnMark } from './handoff'
-import { DRAFT_SPEC } from './protocol'
+import { commitSave, continuedFrom, localDay, withSaveFolder, writeStaged, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
+import { askDoneBlock, factsLines, RULES_CARRIED } from './ledger'
+import { currentMark, readMark, readMarked, saveState, type StampTurns, stampSave, type TurnMark, unreadTurns, verifiedSave } from './handoff'
+import { CAPS, DRAFT_SPEC } from './protocol'
 
 export const SHORT_CHAT_CHARS = 30_000
 
@@ -59,8 +63,8 @@ export async function refreshShortChat($: any) {
   const msgs: any = await $.session.messages().catch(() => null)
   if (msgs !== null) S.isShortChat = isShortChatOf(msgs)
 }
-import { getBank, getCache, getMeter, getNow, getRepos, S, setBank } from './shared'
-import { setFailed, setFlash, setNow, stateChanged } from './model'
+import { chatNow, claimChat, freeChat, getBank, getCache, getMeter, getNow, getRepos, isChatBusy, isPingRunning, isSameChat, isTurnOpen, S, setBank, setCache, SETTINGS_KEY } from './shared'
+import { isCompactingNow, setFailed, setFlash, setNow, stateChanged } from './model'
 
 export function reprimeName() {
   return S.myReprime ? baseName(S.myReprime) : S.opts.reprimePath
@@ -114,10 +118,24 @@ export function draftPathOf(path: string) {
   return path.replace(/\.md$/i, '.draft.md')
 }
 
+const PREV_MAX = 200_000
+export function prevSave(ctx: Pick<SaveCtx, 'promptPrev' | 'active'>) {
+  const text = ctx.promptPrev.length > PREV_MAX ? `${ctx.promptPrev.slice(0, PREV_MAX)}\n[... ${ctx.promptPrev.length - PREV_MAX} more characters of the save not shown]` : ctx.promptPrev
+  return ctx.active === '' ? text : `${text.trimEnd()}\n\n(Its unchanged items are not repeated here; each is listed once below. A line still shown above under Rulings, Dropped, Learned or Open questions was added or edited in the file by hand: carry it over. If it changes a ruling, write it as [new] and mark the old one (superseded by [new]) on the next line.)`
+}
+
+export function todayLine() {
+  return `Today is ${localDay(Date.now())}, the person's local day. Date an item only when you know its day: never guess one, and never write that a date is missing.`
+}
+
 export function draftContext(ctx: SaveCtx | null, facts: string[]) {
+  const lead = ctx?.isCarried ? 'This chat continues from the save below and has no save of its own yet. Write its first save by updating that one' : 'The current save, to update'
   return redactKeys([
-    ctx && ctx.promptPrev.trim() !== '' ? `The current save, to update (keep what is still true, update what changed, delete what is stale):\n\n${ctx.promptPrev.slice(0, 90_000)}` : 'There is no save yet.',
+    todayLine(),
+    ctx && ctx.promptPrev.trim() !== '' ? `${lead} (keep what is still true, update what changed, delete what is stale):\n\n${prevSave(ctx)}` : 'There is no save yet.',
     ctx && ctx.active !== '' ? ctx.active : '',
+    ctx ? askDoneBlock(ctx.asked ?? []) : '',
+    ctx?.closed ?? '',
     facts.length > 0 ? `Facts savepoint will write itself (read-only context):\n${facts.join('\n')}` : '',
   ].filter(Boolean).join('\n\n'))
 }
@@ -324,78 +342,159 @@ export function rulingKey(ruling: string) {
   return raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
-async function earlierSaves($: any, path: string, id8: string) {
-  const prev = String(await $.fs.read(path).catch(() => ''))
-  if (prev.trim() !== '') return [prev]
-  return hopSources($, id8)
+type Source = { path: string; text: string }
+
+async function readSource($: any, path: string): Promise<Source> {
+  for (let tries = 0; tries < 2; tries++) {
+    const text = await $.fs.read(path).then((x: any) => String(x ?? '')).catch(() => '')
+    if (text.trim() !== '') return { path, text }
+  }
+  noteCompact('bank', `the save this chat continues from could not be read: ${baseName(path)}; saved without it`)
+  return { path, text: '' }
 }
 
-async function hopSources($: any, id8: string) {
-  const b = await getBank($).catch(() => null)
-  const from = typeof b?.carriedFrom === 'string' ? String(await $.fs.read(b.carriedFrom).catch(() => '')) : ''
-  const moved = S.folderMovedFrom ? String(await $.fs.read(S.folderMovedFrom).catch(() => '')) : ''
-  return [moved, from]
+async function hopSources($: any, path: string): Promise<Source[]> {
+  let from = (await getBank($).catch(() => null))?.carriedFrom ?? null
+  if (from === null && !S.folderMovedFrom) {
+    from = await continuedFrom($, path).catch(() => null)
+    if (from !== null) await setBank($, b => ({ ...b, carriedFrom: from }))
+  }
+  const out: Source[] = []
+  for (const p of [S.folderMovedFrom, from]) if (typeof p === 'string' && p !== '') out.push(await readSource($, p))
+  return out
 }
 
-async function contextFor($: any, path: string) {
+async function carryNotes($: any, path: string, sources: readonly Source[]) {
+  const from = sources.find(s => s.text.trim() !== '')
+  if (!from) return
+  const theirs = parseNotes(await readNotesForWrite($, from.path))
+  if (theirs.length === 0) return
+  await withSaveFolder($, path, async () => {
+    const mine = parseNotes(await readNotesForWrite($, path))
+    const add = theirs.filter(n => !mine.some(m => m.id === n.id && m.text === n.text))
+    if (add.length > 0) await writeNotes($, path, [...mine, ...add])
+  })
+}
+
+async function commitOver($: any, path: string, body: string, prevFile: string, sources: readonly Source[], opts: { at: number; saveId: string; asked: readonly string[] }) {
+  if (prevFile.trim() !== '') return commitSave($, path, body, prevFile, [], opts)
+  await carryNotes($, path, sources).catch((err: any) => noteCompact('bank', `notes of the save this chat continues from not carried: ${String(err?.message ?? err).slice(0, 120)}`))
+  return commitSave($, path, body, prevFile, sources.map(s => s.text), opts)
+}
+
+async function isHaikuChat($: any) {
+  return /haiku/i.test(String(await Promise.resolve().then(() => $.session.model()).catch(() => '')))
+}
+
+async function contextFor($: any, path: string, isHaiku: boolean) {
   const prevFile = String(await $.fs.read(path).catch(() => ''))
-  const earlier = prevFile.trim() !== '' ? [] : await hopSources($, S.sessionId8 ?? '')
-  const ctx = await saveContext($, path, prevFile, earlier).catch(() => null)
+  const sources = prevFile.trim() !== '' ? [] : await hopSources($, path)
+  const ctx = await saveContext($, path, prevFile, sources.map(s => s.text)).catch(() => null)
+  if (ctx !== null && isHaiku) ctx.asked = []
   const facts = factsLines(await gatherFacts($).catch(() => ({})))
-  return { ctx, facts }
+  return { ctx, facts, sources }
 }
 
-export async function forkBank($: any, path: string, at: number, isNoCompact = false) {
-  const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
+export type SaveRun = { isNoCompact?: boolean; isAuto?: boolean; isAhead?: boolean; chat?: string }
+type DraftRead = { ctxAt: number | null; mark: TurnMark | null; asked: readonly string[]; sources: readonly Source[]; left?: number }
+
+async function sizeAt($: any) {
+  return (await getMeter($).catch(() => null))?.ctxTokens || null
+}
+
+export async function isForkReady($: any, run: SaveRun = {}) {
+  await noteClock($)
+  const at = Date.now()
+  const cache = await getCache($)
+  const left = cacheLeft(cache, at)
+  if (left === null || left < SAVE_FORK_MIN_MS) return false
+  return !((run.isAuto && isJustAwake(at)) || (run.isAhead && isLikelyCold(cache, at)))
+}
+
+export async function forkBank($: any, path: string, at: number, run: SaveRun = {}) {
+  const ctxAt = await sizeAt($)
   const read = await readMarked($)
   const msgs: any = read.msgs ?? []
   const mark = read.mark
   const lastReply = Array.isArray(msgs)
     ? redactKeys(cleanText(String([...msgs].reverse().find((m: any) => m?.role === 'assistant' && typeof m.text === 'string' && m.text.trim() !== '')?.text ?? ''))).slice(0, 6_000)
     : ''
-  const { ctx, facts } = await contextFor($, path)
+  const { ctx, facts, sources } = await contextFor($, path, await isHaikuChat($))
   const prompt = [
     `${BANK_MARK} Draft this session's save. Output ONLY the Markdown body, nothing before or after it.`,
     DRAFT_SPEC,
     lastReply !== '' ? `Your latest reply (it may not be in the context above):\n\n${lastReply}` : '',
     draftContext(ctx, facts),
   ].filter(Boolean).join('\n\n')
+  const isReady = await isForkReady($, run)
+  if (!(await isSameChat($, run.chat))) return 'refused' as const
+  if (!isReady) {
+    noteCompact('bank', 'the cache ran out before the chat was sent')
+    if (run.isNoCompact) return 'cold' as const
+    S.isModelSave = true
+    S.modelSaveWhy = 'cold'
+    freeChat('save')
+    await stateChanged($)
+    return coldBank($, path, at, run)
+  }
   const started = Date.now()
   const r: any = await $.model.fork({ prompt }).catch(() => null)
   const body = fileBody(r)
   const readTok = Number(r?.usage?.cache_read_input_tokens ?? 0)
-  noteFork({ ok: body.length > 200, read: readTok, write: Number(r?.usage?.cache_creation_input_tokens ?? 0), note: `fork-bank ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
+  const writeTok = Number(r?.usage?.cache_creation_input_tokens ?? 0)
+  noteFork({ ok: body.length > 200, read: readTok, write: writeTok, note: `fork-bank ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
+  if (isMostRead(readTok, writeTok, ctxAt ?? 0)) await setCache($, c => (started > Math.max(c.lastMainAt ?? 0, c.resetAt ?? 0) ? { ...c, lastMainAt: started, readAt: started } : c))
   if (body.length < 200) return false
   const kept = body
-  return writeSaved($, path, at, kept, 'conversation', isNoCompact, ctxAt, mark)
+  return writeSaved($, path, at, kept, 'conversation', run, { ctxAt, mark, asked: ctx?.asked ?? [], sources })
 }
 
-async function writeSaved($: any, path: string, at: number, body0: string, how: SaveHow, isNoCompact: boolean, ctxAt: number | null, mark: TurnMark | null) {
+async function writeSaved($: any, path: string, at: number, body0: string, how: SaveHow, run: SaveRun, read: DraftRead) {
   if (!(await snapshotIfNewDay($, path).catch(() => false))) {
-    await refuseSave($, 'history-copy')
+    await refuseSave($, 'history-copy', run)
     return 'refused' as const
   }
   const prevFile = String(await $.fs.read(path).catch(() => ''))
-  const earlier = prevFile.trim() !== '' ? [] : await hopSources($, S.sessionId8 ?? '')
-  const r = await commitSave($, path, body0, prevFile, earlier, { at, saveId: `s${at}` }).catch(() => null)
+  const r = await commitOver($, path, body0, prevFile, read.sources, { at, saveId: `s${at}`, asked: read.asked }).catch(() => null)
   if (r === null || !r.ok) {
-    await refuseSave($, 'not-finished')
+    await refuseSave($, 'not-finished', run)
     return 'refused' as const
   }
   const body = r.text
   await updateSessionNote($, path).catch(() => undefined)
   const done = Date.now()
-  S.heldAtMem = null
-  S.failed = null
-  await setBank($, b => ({ ...b, bankedCtx: ctxAt, bankPendingAt: null, heldAt: null, lastBankAt: at, lastBankPath: path, lastReprimeAt: done, lastReprimePath: path, banks: [...(b.banks ?? []), at].slice(-8), edits: (b.edits ?? []).filter(x => x > at), agentEdits: (b.agentEdits ?? []).filter(x => x > at) }))
-  await stampSave($, path, { turns: mark }).catch(() => undefined)
   await indexSave($, path, body, done).catch(() => undefined)
   S.isSavesStale = true
+  if (!(await isSameChat($, run.chat))) {
+    noteCompact('bank', 'saved, but the chat was cleared or switched meanwhile: the new chat is not marked as saved')
+    return 'refused' as const
+  }
+  S.heldAtMem = null
+  S.failed = null
+  S.aheadFails = 0
+  const left = read.left ?? 0
+  let turns: StampTurns = read.mark
+  if (left > 0) {
+    noteCompact('bank', `${left} unsaved messages did not fit in the text sent: they still count as new work`)
+    if (run.isAuto) turns = typeof (await getBank($)).savedTurns === 'number' ? 'keep' : { n: 0, last: null, anchor: null }
+  }
+  await setBank($, b => ({ ...b, bankedCtx: read.ctxAt, bankPendingAt: null, heldAt: null, lastBankAt: at, lastBankPath: path, lastReprimeAt: done, lastReprimePath: path, isCompactLeft: true, banks: [...(b.banks ?? []), at].slice(-8), ...(left > 0 ? readMark(b) : { readTurns: null, readLast: null }), ...workAfter(b, at, left) }))
+  await stampSave($, path, { turns, chat: run.chat }).catch(() => undefined)
   if (S.flash?.id === 'save') setFlash('save', ref('flash.savedAt', { time: hm(done) }), 'done')
   await stateChanged($)
   $.ui.toast(saveToast(hm(done), body.split('\n').length, howText(how), (r.fin?.log.includes(RULES_CARRIED) ?? false)))
-  if (S.opts.bankMode === 'auto-compact' && !isNoCompact) await autoCompact($)
+  if (S.opts.bankMode !== 'auto-compact' || run.isNoCompact || run.isAhead) return true
+  if (run.isAuto) await compactIfAway($, () => isStillAway($, at))
+  else await autoCompact($)
   return true
+}
+
+function workAfter(b: BankState, at: number, unread = 0) {
+  const later = (xs: number[] | undefined) => (xs ?? []).filter(x => x > at)
+  const kept = (b.asks ?? []).filter(x => x <= at).slice(0, unread)
+  const work = { edits: later(b.edits), agentEdits: later(b.agentEdits), asks: [...kept, ...later(b.asks)] }
+  const times = [...work.edits, ...work.agentEdits, ...work.asks]
+  return { ...work, workSince: times.length > 0 ? Math.min(...times) : null }
 }
 
 export type SaveHow = 'conversation' | 'haiku' | 'sonnet' | 'chat'
@@ -416,11 +515,19 @@ export function saveToast(at: string, lines: number, how: string, isCarried: boo
   return isCarried ? t('msg.save.toastCarried', { time: at, n: lines, how }) : t('msg.save.toast', { time: at, n: lines, how })
 }
 
-async function refuseSave($: any, reason: 'history-copy' | 'not-finished') {
+async function refuseSave($: any, reason: 'history-copy' | 'not-finished', run: SaveRun = {}) {
   noteCompact('bank', `refused: ${reason}`)
+  if (!(await isSameChat($, run.chat))) return
   await setBank($, b => ({ ...b, bankPendingAt: null }))
+  if (run.isAhead) return aheadFailed($, reason)
   $.ui.toast(failToast(reason))
   await setFailed($, reason)
+}
+
+async function aheadFailed($: any, reason: 'history-copy' | 'not-finished') {
+  S.aheadFails += 1
+  noteCompact('bank', `save as you go failed (${S.aheadFails}): no turn taken${S.aheadFails < AHEAD_FAILS_MAX ? ', the next pause tries again' : ', no more early saves until one succeeds'}`)
+  if (S.aheadFails === AHEAD_FAILS_MAX) await setFailed($, reason)
 }
 
 function failToast(reason: Extract<FailKey, 'history-copy' | 'not-finished' | 'no-start' | 'nothing-handed' | 'not-stored' | 'could-not-finish'>) {
@@ -440,40 +547,46 @@ function failToast(reason: Extract<FailKey, 'history-copy' | 'not-finished' | 'n
   }
 }
 
-export async function coldBank($: any, path: string, at: number) {
-  const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
+export async function coldBank($: any, path: string, at: number, run: SaveRun = {}) {
+  const ctxAt = await sizeAt($)
   const read = await readMarked($)
   const msgs: any = read.msgs ?? []
   const mark = read.mark
   if (!Array.isArray(msgs) || msgs.length === 0) return false
-  const { ctx, facts } = await contextFor($, path)
+  if (!(await isSameChat($, run.chat))) return 'refused' as const
+  const said = transcriptParts(msgs)
+  const left = unreadTurns(msgs, said.from, await getBank($))
   const model = S.opts.saveModel
+  const { ctx, facts, sources } = await contextFor($, path, model === 'haiku')
   const started = Date.now()
   const r: any = await $.model
     .complete({
       model,
       system: 'You read a conversation between a person and Claude Code, an AI agent, and draft the save a fresh agent will resume from. You did not take part in it; write only what the conversation shows, and mark anything you infer as (inferred).',
       prompt: [
-        `<conversation>\n${cleanText(transcriptText(msgs))}\n</conversation>`,
+        `<conversation>\n${cleanText(said.text)}\n</conversation>`,
         `${BANK_MARK} Draft this session's save. Output ONLY the Markdown body, nothing before or after it.`,
         DRAFT_SPEC,
         'Rulings: quote the person\'s own words exactly as they appear under "## You" above.',
         draftContext(ctx, facts),
       ].filter(Boolean).join('\n\n'),
-      maxTokens: 8_000,
+      maxTokens: CAPS.draft_tokens,
       timeoutMs: 180_000,
     })
     .catch(() => null)
   const body = fileBody(r)
   const u = r?.usage ?? {}
-  noteFork({ ok: body.length > 200, read: Number(u.cache_read_input_tokens ?? 0), write: Number(u.cache_creation_input_tokens ?? 0), note: `cold-bank ${model} ${Number(u.input_tokens ?? 0)} in ${Number(u.output_tokens ?? 0)} out ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
-  if (body.length < 200) return false
+  const isCut = Number(u.output_tokens ?? 0) >= CAPS.draft_tokens
+  noteFork({ ok: body.length > 200 && !isCut, read: Number(u.cache_read_input_tokens ?? 0), write: Number(u.cache_creation_input_tokens ?? 0), note: `cold-bank ${model} ${Number(u.input_tokens ?? 0)} in ${Number(u.output_tokens ?? 0)} out ${Math.round((Date.now() - started) / 1000)}s ${body.length} chars${isCut ? ' used every output token, not kept' : ''}${r?.isAnswered ? '' : ` ${r?.reason ?? 'failed'}`}` })
+  if (body.length < 200 || isCut) return false
   const kept = body
-  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', false, ctxAt, mark)
+  return writeSaved($, path, at, kept, model === 'haiku' ? 'haiku' : 'sonnet', run, { ctxAt, mark, asked: ctx?.asked ?? [], sources, left })
 }
 
 export async function promptBank($: any, path: string, why: string, isPerson: boolean, at: number) {
   S.bankTurnId = null
+  draftAt = at
+  isPersonDraft = isPerson
   draftMark = await currentMark($)
   if (!(await snapshotIfNewDay($, path).catch(() => false))) {
     await refuseSave($, 'history-copy')
@@ -483,7 +596,9 @@ export async function promptBank($: any, path: string, why: string, isPerson: bo
   S.turnSavePath = path
   await setBank($, b => ({ ...b, bankPendingAt: at }))
   await stateChanged($)
-  const { ctx } = await contextFor($, path)
+  const { ctx, sources } = await contextFor($, path, await isHaikuChat($))
+  draftAsked = ctx?.asked ?? []
+  draftSources = sources
   turnToolSavedAt = null
   turnRoute = isDraftToolReady ? 'tool' : 'file'
   const ask = turnRoute === 'tool' ? bankToolPrompt : bankPrompt
@@ -497,102 +612,195 @@ export async function promptBank($: any, path: string, why: string, isPerson: bo
   }
 }
 
-export async function submitBank($: any, why: string, isPerson: boolean) {
+function isPersonBack(at: number) {
+  return S.turnSince !== null || at - S.lastTypedAt < AUTO_IDLE_MS
+}
+
+let isPressKept = false
+
+export async function runHeldSave($: any, isJustSaved = false) {
+  const why = S.heldSave
+  if (why === null || (!isJustSaved && isChatBusy('save'))) return
+  S.heldSave = null
+  const [bank, now] = await Promise.all([getBank($), getNow($)])
+  const isCovered = isJustSaved && isBanked(bank) && (bank.asks ?? []).length === 0 && !isTurnOpen(now)
+  if (!isCovered) return submitBank($, why, true)
+  if (S.opts.bankMode === 'auto-compact') await autoCompact($)
+}
+
+export async function submitBank($: any, why: string, isPerson: boolean, ahead: AheadWhy | null = null) {
   const at = Date.now()
-  const now0 = await getNow($)
-  if (now0.turnStartedAt !== null || now0.waitingSince !== null) {
+  if (isPerson) S.aheadFails = 0
+  else if (isPersonBack(at)) return
+  if (!claimChat('save')) {
+    const isPing = isPingRunning()
+    noteCompact('bank', `refused: ${isPing ? 'a keep-warm ping' : 'a save'} is running`)
+    void writeDiag($).catch(() => undefined)
+    if (!isPerson) return
+    if (isPing || isPressKept) S.heldSave = why
+    if (!isPing) $.ui.toast(t('msg.save.running'))
+    return
+  }
+  isPressKept = ahead !== null
+  let isStarted = false
+  try {
+    isStarted = await startBank($, why, { isAuto: !isPerson, isAhead: ahead !== null }, at, ahead)
+  } finally {
+    if (!isStarted) await bankEnded($)
+  }
+}
+
+async function bankEnded($: any, isJustSaved = false) {
+  S.isForking = false
+  S.isModelSave = false
+  isPressKept = false
+  freeChat('save')
+  await stateChanged($).catch(() => undefined)
+  await runHeldSave($, isJustSaved).catch(() => undefined)
+}
+
+async function startBank($: any, why: string, run: SaveRun, at: number, ahead: AheadWhy | null) {
+  if (isTurnOpen(await getNow($))) {
     noteCompact('bank', 'held: Claude is working')
-    if (isPerson) {
+    if (!run.isAuto) {
       S.queuedAction = 'save'
       $.ui.toast(t('msg.save.queued'))
       void stateChanged($).catch(() => undefined)
     }
-    return
+    return false
   }
   const bank = await getBank($)
-  if (S.isForking || isBankPending(bank, at)) {
-    noteCompact('bank', `refused: ${S.isForking ? 'a fork is running' : `pending since ${new Date(bank.bankPendingAt ?? 0).toISOString()}`}`)
+  if (isBankPending(bank, at)) {
+    noteCompact('bank', `refused: pending since ${new Date(bank.bankPendingAt ?? 0).toISOString()}`)
     void writeDiag($).catch(() => undefined)
-    $.ui.toast(t('msg.save.running'))
-    return
+    if (!run.isAhead) $.ui.toast(t('msg.save.running'))
+    return false
   }
   S.isForking = true
   void stateChanged($).catch(() => undefined)
-  let path: string
-  let isModel: boolean
-  try {
-    path = await reprimeTarget($)
-    if (!isPerson) await setBank($, b => ({ ...b, lastAutoBankAt: at }))
-    const left = cacheLeft(await getCache($), at)
-    const isCold = left === null || left < SAVE_FORK_MIN_MS
-    const msgs: any = await $.session.messages().catch(() => [])
-    const isShort = isShortChatOf(msgs)
-    S.isShortChat = isShort
-    isModel = isCold || isShort
-    noteCompact('bank', `${isCold ? `cache cold: ${S.opts.saveModel} save` : isShort ? `short chat: ${S.opts.saveModel} save` : 'fork from cache'} (prep ${Date.now() - at} ms)`)
-    void writeDiag($).catch(() => undefined)
-    S.isModelSave = isModel
-    S.modelSaveWhy = isCold ? 'cold' : isShort ? 'short' : null
-    await setBank($, b => ({ ...b, bankPendingAt: at }))
-    await stateChanged($)
-    $.ui.toast(isCold ? t('msg.save.startCold') : isShort ? t('msg.save.startShort') : t('msg.save.startFork'))
-  } catch (err) {
-    S.isForking = false
-    S.isModelSave = false
-    await stateChanged($).catch(() => undefined)
-    throw err
-  }
+  run.chat = await chatNow($)
+  if (run.isAuto) await setBank($, b => ({ ...b, lastAutoBankAt: at }))
+  const path = await reprimeTarget($)
+  const cache = await getCache($)
+  const left = cacheLeft(cache, at)
+  const isCold = left === null || left < SAVE_FORK_MIN_MS || (run.isAhead === true && isLikelyCold(cache, at))
+  const msgs: any = await $.session.messages().catch(() => [])
+  const isShort = isShortChatOf(msgs)
+  S.isShortChat = isShort
+  const isModel = isCold || isShort
+  noteCompact('bank', `${ahead ? `save as you go (${ahead}), ` : ''}${isCold ? `cache cold: ${S.opts.saveModel} save` : isShort ? `short chat: ${S.opts.saveModel} save` : 'fork from cache'} (prep ${Date.now() - at} ms)`)
+  void writeDiag($).catch(() => undefined)
+  S.isModelSave = isModel
+  S.modelSaveWhy = isCold ? 'cold' : isShort ? 'short' : null
+  if (isModel) freeChat('save')
+  await setBank($, b => ({ ...b, bankPendingAt: at }))
+  await stateChanged($)
+  if (!run.isAhead) $.ui.toast(isCold ? t('msg.save.startCold') : isShort ? t('msg.save.startShort') : t('msg.save.startFork'))
   void (async () => {
+    let isSaved = false
     try {
-      const r = await (isModel ? coldBank($, path, at) : forkBank($, path, at)).catch(() => false as const)
-      if (r === false) {
-        await setBank($, b => ({ ...b, bankPendingAt: null }))
-        if (!isPerson && !(await isStillAway($, at))) {
-          noteCompact('bank', 'fallback dropped: the person came back')
-          return
-        }
-        await promptBank($, path, why, isPerson, Date.now())
-      }
+      isSaved = await writeBank($, path, why, run, at, isModel)
     } finally {
-      S.isForking = false
-      S.isModelSave = false
-      await stateChanged($).catch(() => undefined)
+      await bankEnded($, isSaved)
       await reloadIfStale($).catch(() => undefined)
     }
   })()
+  return true
 }
 
-export async function isStillAway($: any, since: number) {
-  const now = await getNow($).catch(() => null)
-  if (!now || now.turnStartedAt !== null || now.waitingSince !== null) return false
-  if (now.idleSince === null || now.idleSince > since) return false
-  if (S.lastTypedAt >= since) return false
+async function canWriteSave($: any, path: string) {
+  return withSaveFolder($, path, async () => true).catch(() => false)
+}
+
+async function writeBank($: any, path: string, why: string, run: SaveRun, at: number, isModel: boolean): Promise<boolean> {
+  if (run.isAhead && !(await canWriteSave($, path))) {
+    await refuseSave($, 'not-finished', run)
+    return false
+  }
+  const r = await (isModel ? coldBank($, path, at, run) : forkBank($, path, at, run)).catch(() => false as const)
+  if (r !== false || !(await isSameChat($, run.chat))) return r === true
+  await setBank($, b => ({ ...b, bankPendingAt: null }))
+  if (run.isAhead) await aheadFailed($, 'not-finished')
+  else if (run.isAuto && !(await isStillAway($, at))) noteCompact('bank', 'fallback dropped: the person came back')
+  else await promptBank($, path, why, !run.isAuto, Date.now())
+  return false
+}
+
+export async function isStillAway($: any, since: number, isOwnTurn = false) {
   const box = await $.prompt.read().catch(() => null)
-  return !!box && box.text === ''
+  const now = await getNow($).catch(() => null)
+  if (!now || isTurnOpen(now)) return false
+  if (now.idleSince === null || (!isOwnTurn && now.idleSince > since)) return false
+  return S.lastTypedAt < since && !!box && box.text === ''
+}
+
+async function isAheadStillOn($: any) {
+  const kept: any = await $.store.get(SETTINGS_KEY).catch(() => false)
+  if (kept === false) return false
+  if (kept && typeof kept === 'object') {
+    const { bankMode, saveAhead } = readOptions({ ...S.opts, ...kept })
+    S.opts = { ...S.opts, bankMode, saveAhead }
+  }
+  return isAutoMode(S.opts.bankMode) && S.opts.saveAhead !== 'off'
 }
 
 export async function maybeAutoBank($: any) {
-  if (S.opts.bankMode !== 'auto' && S.opts.bankMode !== 'auto-compact') return
-  if (S.autoPausedUntilBelow) return
+  if (!isAutoMode(S.opts.bankMode) || S.autoPausedUntilBelow) return
   const [meter, now, bank] = await Promise.all([getMeter($), getNow($), getBank($)])
   const at = Date.now()
+  if (isChatBusy('save') || isCompactingNow(at)) return
+  const ctx = meter?.ctxTokens ?? 0
   const share = ctxShare(meter) ?? 0
-  if (share < S.opts.autoBankAt || !needsSave(bank, meter?.ctxTokens ?? 0) || isBankPending(bank, at)) return
-  if (now.turnStartedAt !== null || now.waitingSince !== null) return
-  if (now.idleSince === null || at - now.idleSince < AUTO_IDLE_MS) return
-  if (at - S.lastTypedAt < AUTO_IDLE_MS) return
+  const isDue = needsSave(bank, ctx)
+  const isAtPoint = share >= S.opts.autoBankAt && (isDue || (S.opts.bankMode === 'auto-compact' && bank.isCompactLeft === true))
+  if (isBankPending(bank, at) || (!isAtPoint && (S.opts.saveAhead === 'off' || !hasNewWork(bank, ctx)))) return
+  if (isTurnOpen(now) || now.idleSince === null || at - now.idleSince < AUTO_IDLE_MS || isPersonBack(at)) return
   if (typeof bank.lastAutoBankAt === 'number' && at - bank.lastAutoBankAt < AUTO_BANK_COOLDOWN_MS) return
+  if (!(isAtPoint && isDue) && typeof bank.lastAutoBankAt === 'number' && bank.lastAutoBankAt >= now.idleSince) return
+  let ahead: AheadWhy | null = null
+  if (!isAtPoint) {
+    if (isJustAwake(at) || S.aheadFails >= AHEAD_FAILS_MAX) return
+    await noteClock($)
+    ahead = aheadDue(bank, await getCache($), ctx, at)
+    if (ahead === null || !(await isAheadStillOn($))) return
+  }
   const box = await $.prompt.read().catch(() => null)
   if (!box || box.text !== '') return
-  await submitBank($, `Auto-save: context at ${share}% of the compact point.`, false)
+  if (isAtPoint && !isDue && (bank.asks ?? []).length === 0 && (await isSaveReady($, bank))) return compactLeft($)
+  await submitBank($, ahead ? 'Save as you go.' : `Auto-save: context at ${share}% of the compact point.`, false, ahead)
 }
 
-export async function checkAfterCompact($: any) {
+async function isSaveReady($: any, bank: BankState) {
+  const path = bank.lastReprimePath
+  return typeof path === 'string' && normPath(path) === normPath(await reprimeTarget($)) && (await saveState($, bank, path)) === 'ok'
+}
+
+function compactLeft($: any) {
+  const at = Date.now()
+  if (isPersonBack(at) || !claimChat('save')) return
+  isPressKept = true
+  void (async () => {
+    try {
+      await setBank($, b => ({ ...b, lastAutoBankAt: at }))
+      await compactIfAway($, () => isStillAway($, at))
+    } finally {
+      await bankEnded($)
+    }
+  })().catch(() => undefined)
+}
+
+export async function checkAfterCompact($: any, tokensAfter?: unknown) {
   await refreshMeter($, true)
+  await noteCompacted($, tokensAfter)
   const meter = await getMeter($)
   const share = ctxShare(meter) ?? 0
-  S.autoPausedUntilBelow = S.opts.bankMode.startsWith('auto') && share >= S.opts.autoBankAt
+  S.autoPausedUntilBelow = isAutoMode(S.opts.bankMode) && share >= S.opts.autoBankAt
   if (S.autoPausedUntilBelow) $.ui.toast(t('msg.save.autoPaused'))
+}
+
+async function noteCompacted($: any, tokensAfter: unknown) {
+  const size = Number(tokensAfter) > 0 ? Number(tokensAfter) : null
+  await setBank($, b => ({ ...b, isCompactLeft: false, ...(b.lastBankAt === null ? {} : { bankedCtx: size }) }))
 }
 
 export async function matchBankTurn($: any, turnId: string, text: string) {
@@ -611,6 +819,7 @@ export async function settleBank($: any, turnId: string, isAborted: boolean) {
   S.bankTurnId = null
   const b = await getBank($)
   const pendingAt = b.bankPendingAt
+  const thenCompact = () => (isPersonDraft ? autoCompact($) : compactIfAway($, () => isStillAway($, pendingAt ?? Date.now(), true)))
   if (turnRoute === 'tool') {
     const isSaved = turnToolSavedAt !== null
     turnToolSavedAt = null
@@ -627,7 +836,7 @@ export async function settleBank($: any, turnId: string, isAborted: boolean) {
     S.isSavesStale = true
     S.heldAtMem = null
     S.failed = null
-    if (S.opts.bankMode === 'auto-compact' && !isAborted) await autoCompact($)
+    if (S.opts.bankMode === 'auto-compact' && !isAborted) await thenCompact()
     return
   }
   const draft = draftPathOf(S.turnSavePath ?? (await reprimeTarget($)))
@@ -660,9 +869,7 @@ export async function settleBank($: any, turnId: string, isAborted: boolean) {
   S.isSavesStale = true
   S.heldAtMem = null
   S.failed = null
-  if (S.opts.bankMode === 'auto-compact' && !isAborted) {
-    await autoCompact($)
-  }
+  if (S.opts.bankMode === 'auto-compact' && !isAborted) await thenCompact()
 }
 
 async function finishTurnSave($: any): Promise<boolean> {
@@ -673,21 +880,32 @@ async function finishTurnSave($: any): Promise<boolean> {
 }
 
 let draftMark: TurnMark | null | undefined
+let draftAsked: readonly string[] = []
+let draftSources: readonly Source[] = []
+let draftAt: number | null = null
+let isPersonDraft = true
 
 async function commitTurnDraft($: any, text: string): Promise<{ ok: true; lines: number } | { ok: false; why: string }> {
   const path = S.turnSavePath ?? (await reprimeTarget($))
   const prev = String(await $.fs.read(path).catch(() => S.preSaveText ?? ''))
-  const earlier = prev.trim() !== '' ? [] : await hopSources($, S.sessionId8 ?? '')
   const at = Date.now()
-  const r = await commitSave($, path, text, prev, earlier, { at, saveId: `s${at}` }).catch(() => null)
+  const r = await commitOver($, path, text, prev, draftSources, { at, saveId: `s${at}`, asked: draftAsked }).catch(() => null)
   if (r === null || !r.ok) return { ok: false, why: 'the save check refused it or the file could not be written' }
   const st: any = await $.fs.stat(path).catch(() => null)
   const mt = Number(st?.mtimeMs) || Date.now()
-  const ctxAt = (await getMeter($).catch(() => null))?.ctxTokens ?? null
-  await setBank($, b => ({ ...b, bankedCtx: ctxAt, lastBankAt: mt, lastBankPath: path, lastReprimeAt: mt, lastReprimePath: path, edits: [], agentEdits: [] }))
+  const ctxAt = await sizeAt($)
+  const from = draftAt ?? mt
+  draftAt = null
+  await setBank($, b => {
+    const work = workAfter(b, from)
+    return { ...b, bankedCtx: ctxAt, lastBankAt: work.edits.length + work.agentEdits.length > 0 ? Math.min(mt, from) : mt, lastBankPath: path, lastReprimeAt: mt, lastReprimePath: path, isCompactLeft: true, readTurns: null, readLast: null, ...work }
+  })
+  S.aheadFails = 0
   await updateSessionNote($, path).catch(() => undefined)
   await stampSave($, path, { turns: draftMark === undefined ? 'now' : draftMark }).catch(() => undefined)
   draftMark = undefined
+  draftAsked = []
+  draftSources = []
   const lines = String(r.text ?? '').split('\n').length
   $.ui.toast(saveToast(hm(mt), lines, howText('chat'), (r.fin?.log.includes(RULES_CARRIED) ?? false)))
   return { ok: true, lines }
@@ -696,6 +914,17 @@ async function commitTurnDraft($: any, text: string): Promise<{ ok: true; lines:
 async function autoCompact($: any) {
   const r: any = await compactOrSlash($, undefined).catch((e: any) => ({ skip: String(e?.message ?? e) }))
   if (r?.skip !== undefined) $.ui.toast(t('msg.save.noAutoCompact'))
+}
+
+async function compactIfAway($: any, isAway: () => Promise<boolean>) {
+  if (!(await isAway())) {
+    noteCompact('bank', 'saved, not compacted: the person came back')
+    return
+  }
+  const r: any = await compactOrSlash($, undefined, isAway).catch((e: any) => ({ skip: String(e?.message ?? e) }))
+  if (r?.skip === undefined || r.isLeft) return
+  await setBank($, b => ({ ...b, isCompactLeft: false }))
+  $.ui.toast(t('msg.save.noAutoCompact'))
 }
 
 export function compactInstructions(path: string) {
@@ -764,19 +993,38 @@ export function alignRows(rows: [string, string, string][]): string[] {
   return rows.map(([mark, name, text]) => `${pad(mark, markW)}  ${pad(name, nameW)} ${text}`)
 }
 
-export async function compactOrSlash($: any, instructions: string | undefined) {
+const OWN_TURN = /^\s*(?:\/compact\b|<command-(?:name|message)>\/?compact\b)/i
+export function notePerson(text: string, at: number) {
+  if (text.trim() !== '' && !text.includes(BANK_MARK) && !OWN_TURN.test(text)) S.personAt = at
+}
+
+export async function queuedCompactSkip($: any): Promise<string | null> {
+  const at = S.queuedCompactAt
+  S.queuedCompactAt = null
+  if (at === null) return null
+  if (S.personAt >= at || S.lastTypedAt >= at) return t('band.fail.compactSkipped.l1')
+  return (await verifiedSave($, false)).why
+}
+
+const NO_DIRECT_COMPACT = /headless|\bSDK\b/i
+
+export async function compactOrSlash($: any, instructions: string | undefined, isAway?: () => Promise<boolean>) {
   try {
     const r: any = await $.session.compact(instructions ? { instructions } : undefined)
     noteCompact('plugin', r?.skip !== undefined ? `skip: ${String(r.skip).slice(0, 160)}` : 'done')
     void writeDiag($).catch(() => undefined)
+    if (r?.skip === undefined) await noteCompacted($, r?.tokensAfter).catch(() => undefined)
     return r
   } catch (err: any) {
     const why = String(err?.message ?? err).slice(0, 160)
     noteCompact('plugin', `rejected: ${why}`)
+    if (isAway && !(NO_DIRECT_COMPACT.test(why) && (await isAway()))) return { skip: why, isLeft: true }
+    S.queuedCompactAt = isAway ? Date.now() : null
     const slashWhy = await $.command
       .run({ command: 'compact', args: instructions ?? '' })
       .then(() => null)
       .catch((e2: any) => String(e2?.message ?? e2))
+    S.queuedCompactAt = null
     noteCompact('slash', slashWhy === null ? '/compact ran' : `rejected: ${slashWhy.slice(0, 160)}`)
     void writeDiag($).catch(() => undefined)
     return slashWhy === null ? { via: 'slash' } : { skip: slashWhy }

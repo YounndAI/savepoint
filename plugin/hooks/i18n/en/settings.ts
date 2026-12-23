@@ -77,6 +77,8 @@ export const SETTINGS = {
   'settings.hint.bankMode': 'Remind me shows a Save now button at your save point. Save for me saves on its own past the save point, once you are idle. Save + compact also compacts the chat after the save, when Claude allows it.',
   // Hint for Save point.
   'settings.hint.autoBankAt': 'How full the chat may get before savepoint saves or reminds you, counted up to the point where Claude would compact it.',
+  // Hint for Save as you go: the three moments it saves at.
+  'settings.hint.saveAhead': 'Also saves when you pause: after 10 edits or messages, after two hours, or before the chat goes cold.',
   // Hint for Quick saves (Sonnet and Haiku are model names).
   'settings.hint.saveModel': 'When the chat is short or has gone cold, a small model writes the save from the chat record instead of the chat itself. Sonnet is thorough; Haiku is quicker.',
   // Hint for Keep warm while idle.
@@ -147,6 +149,8 @@ export const SETTINGS = {
   'settings.saving.when': 'When to save',
   // Setting: the save point.
   'settings.saving.point': 'Save point',
+  // Setting: saving before the save point too, a switch.
+  'settings.saving.ahead': 'Save as you go',
   // Setting: the quick save model.
   'settings.saving.quick': 'Quick saves',
   // Setting: where saves go.

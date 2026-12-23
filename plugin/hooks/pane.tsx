@@ -29,7 +29,7 @@ import { reprimeName, submitBank } from './save'
 import { openPath, openUrl, trashPath } from './open'
 import { folderRows, scopeRoots, setProjectFolder, setSessionFolder } from './folders'
 import { commitSave, ledgerRowsFor, noteSaveDeleted, updateSessionNote } from './vault'
-import { itemsOf } from './ledger'
+import { isActive, itemsOf, type Row } from './ledger'
 import { refreshSessionView, reviewPrompt } from './session-view'
 import { newSessionPrompt } from './hop'
 import { stampSave } from './handoff'
@@ -151,11 +151,18 @@ export async function bringBack($: any, savePath: string, it: DroppedItem): Prom
   if (text === null || text.trim() === '') return 'unread'
   const rows = await ledgerRowsFor($, savePath, text).catch(() => [])
   const did = droppedIdOf(it)
-  const words = (did ? itemsOf(rows).get(did)?.text : undefined) ?? it.text
+  const items = itemsOf(rows)
+  const own = did ? items.get(did) : undefined
+  if (did && rows.length > 0 && !(own && isActive(own.status))) return 'missing'
+  const words = own?.text ?? it.text
   const next = liftDropped(text, it, words)
   if (next === null) return 'missing'
-  const r: any = await commitSave($, savePath, next, text, []).catch(() => null)
+  const r: any = await commitSave($, savePath, now => liftDropped(now, it, words) ?? now, text, []).catch(() => null)
   if (!r || !r.ok) return 'unwritten'
+  if (!r.fin.rows.some((x: Row) => x.status === 'lifted' && (did === null || x.id === did))) {
+    noteCompact('pane', `bring back ${did ?? 'dropped item'}: not lifted`)
+    return 'unwritten'
+  }
   await updateSessionNote($, savePath).catch(() => undefined)
   await stampSave($, savePath, { onlyIfCurrent: true, turns: 'keep' }).catch(() => undefined)
   noteCompact('pane', `bring back ${did ?? 'dropped item'}`)

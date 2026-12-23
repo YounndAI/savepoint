@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-import { cacheLeft, ONE_HOUR } from './core'
-import { noteFork } from './diag'
+import { cacheLeft, isMostRead, ONE_HOUR, resetClock } from './core'
+import { noteCompact, noteFork } from './diag'
 import { t } from './i18n/index'
-import { getCache, getNow, S, setCache } from './shared'
+import { runHeldSave } from './save'
+import { claimChat, freeChat, getCache, getMeter, getNow, isTurnOpen, S, setCache } from './shared'
 import { stateChanged } from './model'
-import { coolLeadMs } from './state'
+import { coolLeadMs, isShortCache, SHORT_KEEP_MS } from './state'
 import { isCacheSafe } from './effort'
 
 const WARM_HOURS: Record<string, number> = { off: 0, '1h': 1, '3h': 3, '8h': 8, '24h': 24, '2d': 48, '3d': 72, '1w': 168, inf: Number.POSITIVE_INFINITY }
@@ -58,44 +59,62 @@ export function isWarmPaused(now = Date.now()) {
   return now < pausedUntil
 }
 
-export function keptWarmOf(keepWarm: string, now: { turnStartedAt: number | null; waitingSince: number | null; idleSince: number | null } | null, left: number | null, at = Date.now()): string | null {
-  const hours = WARM_HOURS[keepWarm] ?? 0
-  if (hours === 0 || isWarmPaused(at)) return null
-  if (!now || now.turnStartedAt !== null || now.waitingSince !== null || now.idleSince === null) return null
-  if (at - now.idleSince > hours * ONE_HOUR) return null
+function warmWindowMs(keepWarm: string, ttl: number | null | undefined) {
+  const ms = (WARM_HOURS[keepWarm] ?? 0) * ONE_HOUR
+  return isShortCache(ttl) ? Math.min(ms, SHORT_KEEP_MS) : ms
+}
+
+export function keptWarmOf(keepWarm: string, now: { turnStartedAt: number | null; idleSince: number | null } | null, left: number | null, at = Date.now(), ttl: number | null = null): string | null {
+  const windowMs = warmWindowMs(keepWarm, ttl)
+  if (windowMs === 0 || isWarmPaused(at)) return null
+  if (!now || now.turnStartedAt !== null || now.idleSince === null) return null
+  if (at - now.idleSince > windowMs) return null
   return left !== null && left > 0 ? keepWarm : null
 }
 
-let isChecking = false
+let isStopLogged = false
+
+async function warmEnded($: any) {
+  freeChat('warm')
+  await runHeldSave($).catch(() => undefined)
+}
 
 export async function maybeKeepWarm($: any) {
-  const hours = WARM_HOURS[S.opts.keepWarm] ?? 0
-  if (hours === 0 || S.isWarming || isChecking) return
-  isChecking = true
+  if (warmWindowMs(S.opts.keepWarm, null) === 0 || !claimChat('warm')) return
   try {
     await loadWarmPause($)
-    if (S.isWarming || isWarmPaused()) return
+    if (isWarmPaused()) return
     const [cache, now] = await Promise.all([getCache($), getNow($)])
     const at = Date.now()
-    if (now.turnStartedAt !== null || now.waitingSince !== null || now.idleSince === null) return
-    if (at - now.idleSince > hours * ONE_HOUR) return
-    if (at - S.lastTypedAt < 30_000) return
+    if (isTurnOpen(now) || now.idleSince === null) return
     const left = cacheLeft(cache, at)
     if (left === null || left <= 0) return
-    if (left > coolLeadMs(cache.ttlMs)) return
+    const isPastWindow = at - now.idleSince > warmWindowMs(S.opts.keepWarm, cache.ttlMs)
+    if (!isPastWindow) isStopLogged = false
+    else {
+      if (isShortCache(cache.ttlMs) && !isStopLogged) {
+        isStopLogged = true
+        noteCompact('warm', `stopped after ${SHORT_KEEP_MS / 60_000} idle minutes: on a 5 minute cache more pings cost more than one full re-read`)
+      }
+      return
+    }
+    if (at - S.lastTypedAt < 30_000 || left > coolLeadMs(cache.ttlMs)) return
     await ping($)
   } finally {
-    isChecking = false
+    await warmEnded($)
   }
 }
 
 export async function warmNow($: any) {
-  if (S.isWarming || isChecking) return
-  isChecking = true
+  if (S.isWarming || S.chatJob === 'warm') return
+  if (!claimChat('warm')) {
+    $.ui.toast(t('msg.warm.waits'))
+    return
+  }
   try {
     const [cache, now] = await Promise.all([getCache($), getNow($)])
     const left = cacheLeft(cache, Date.now())
-    if (now.turnStartedAt !== null || now.waitingSince !== null) {
+    if (isTurnOpen(now)) {
       $.ui.toast(t('msg.warm.waits'))
       return
     }
@@ -105,7 +124,7 @@ export async function warmNow($: any) {
     }
     if (await ping($)) $.ui.toast(t('msg.warm.kept'))
   } finally {
-    isChecking = false
+    await warmEnded($)
   }
 }
 
@@ -125,14 +144,15 @@ async function ping($: any): Promise<boolean> {
     const readTok = Number(u.cache_read_input_tokens ?? 0)
     const writeTok = Number(u.cache_creation_input_tokens ?? 0)
     noteFork({ kind: 'warm', ok: r?.isAnswered === true, read: readTok, write: writeTok, note: r?.isAnswered ? '' : String(r?.reason ?? '') })
-    if (readTok > 0) {
+    const ctx = (await getMeter($).catch(() => null))?.ctxTokens ?? 0
+    if (isMostRead(readTok, writeTok, ctx)) {
       warmStats.pings++
       warmStats.readTokens += readTok
-      await setCache($, c => ({ ...c, lastMainAt: sentAt }))
+      await setCache($, c => (sentAt > (c.resetAt ?? 0) ? { ...c, lastMainAt: sentAt, readAt: sentAt } : c))
       return true
     } else if (r?.isAnswered === true) {
       $.ui.toast(t('msg.warm.lapsed'))
-      await setCache($, c => ({ ...c, lastMainAt: null }))
+      await setCache($, c => resetClock(c, Date.now()))
     }
   } catch (err: any) {
     noteFork({ kind: 'warm', ok: false, read: 0, write: 0, note: String(err?.message ?? err).slice(0, 120) })

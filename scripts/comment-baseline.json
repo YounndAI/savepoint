@@ -4,7 +4,7 @@
   "plugin/hooks/menu.tsx": 6,
   "plugin/hooks/pane.tsx": 4,
   "plugin/hooks/register.tsx": 15,
-  "plugin/tests/drawer-flow.test.tsx": 10,
-  "plugin/tests/onboarding-flow.test.tsx": 1,
-  "plugin/tests/state.test.ts": 1
+  "tests/drawer-flow.test.tsx": 10,
+  "tests/onboarding-flow.test.tsx": 1,
+  "tests/state.test.ts": 1
 }

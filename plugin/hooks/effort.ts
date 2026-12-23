@@ -113,7 +113,6 @@ export function unroute(turnId: string) {
   if (S.lastPick?.isRouted) S.lastPick = null
 }
 
-export const JEV_URL = 'https://api.typesafe.ai/v1/systemone'
 export const JEV_TIMEOUT_MS = 3_000
 const JEV_EFFORTS: Record<string, string> = {
   low: 'quick answer, no tools, no planning',
@@ -128,17 +127,6 @@ const JEV_TASK =
   'Choose the reasoning effort an AI agent should use for the next user message. It reads files, runs tools and edits things, not only code. ' +
   'Pick the cheapest that still does the job well; judge the scope and amount of work. A short follow-up (yes, go, ok, in any language) keeps the current effort. ' +
   'Think hard or be thorough means high; quick question means low.'
-
-export function jevUrlOf(env: string) {
-  const v = env.trim()
-  if (v === '') return JEV_URL
-  try {
-    const u = new URL(v)
-    return u.protocol === 'https:' && (u.hostname === 'api.typesafe.ai' || u.hostname.endsWith('.typesafe.ai')) ? v : JEV_URL
-  } catch {
-    return JEV_URL
-  }
-}
 
 export function jevBody(text: string) {
   return {
@@ -259,10 +247,9 @@ export type JevResult = { pick: Pick | null; why: string | null; fail?: JevFail;
 
 export async function askJev($: any, key: string, text: string): Promise<JevResult> {
   const started = Date.now()
-  const url = JEV_URL
   try {
     const res: any = await Promise.race([
-      $.http.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(jevBody(text)) }),
+      $.http.fetch('https://api.typesafe.ai/v1/systemone', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(jevBody(text)) }),
       $.clock.sleep(JEV_TIMEOUT_MS).then(() => {
         throw new Error('jev timeout')
       }),

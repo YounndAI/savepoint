@@ -8,11 +8,12 @@ Open the settings from the drawer's Settings tile, or with `/savepoint settings`
 |---|---|---|
 | When to save | Remind me · Save for me · Save + compact · Off | Save for me |
 | Save point | 60% · 70% · 75% · 80% · 90% of the way to compaction | 75% |
+| Save as you go (shown for Save for me and Save + compact) | On · Off | On |
 | Quick saves (who writes a save from a short or cold chat) | Sonnet · Haiku | Sonnet |
 | Usage prompt | On · Off | On |
 | Where saves go | Open folder | `.claude/savepoints` in the project |
 
-The page also shows the last save and how full this chat is. **Remind me** asks you on the band; **Save for me** saves on its own at the save point; **Save + compact** saves, then compacts and carries on from the save; **Off** saves only when you press Save now. The Automatic saving card in the drawer shows when automatic saves are paused; Save now still works. The usage prompt is described in [Keep warm](guide-keep-warm.md#the-usage-prompt). To use another folder, run `/savepoint folder` for this session or `/savepoint project-folder` for the project ([commands](commands.md)).
+The page also shows the last save and how full this chat is. **Remind me** asks you on the band; **Save for me** saves on its own at the save point; **Save + compact** saves, then compacts and carries on from the save; **Off** saves only when you press Save now. **Save as you go** also saves at pauses before the save point: after 10 edits or messages (at most every 30 minutes), after two hours, or before a one-hour cache goes cold; the exact rules are in [Saving and continuing](guide-saving-and-handoff.md#save-as-you-go). The Automatic saving card in the drawer shows Save as you go while that is on, else the save point, and says when automatic saves are paused; Save now still works. The usage prompt is described in [Keep warm](guide-keep-warm.md#the-usage-prompt). To use another folder, run `/savepoint folder` for this session or `/savepoint project-folder` for the project ([commands](commands.md)).
 
 ## Continue
 

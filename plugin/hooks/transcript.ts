@@ -43,14 +43,20 @@ export function messageBlock(m: Msg, assistantMax = ASSISTANT_MAX) {
 }
 
 export function transcriptText(msgs: readonly Msg[], max = TRANSCRIPT_MAX, assistantMax = ASSISTANT_MAX) {
+  return transcriptParts(msgs, max, assistantMax).text
+}
+
+export function transcriptParts(msgs: readonly Msg[], max = TRANSCRIPT_MAX, assistantMax = ASSISTANT_MAX): { text: string; from: number } {
   const out: string[] = []
   let used = 0
   let dropped = 0
+  let from = 0
   for (let i = msgs.length - 1; i >= 0; i--) {
     const b = messageBlock(msgs[i] ?? {}, assistantMax)
     if (b === '') continue
     if (used + b.length > max && out.length > 0) {
       dropped = msgs.slice(0, i + 1).filter(m => messageBlock(m, assistantMax) !== '').length
+      from = i + 1
       break
     }
     out.push(b)
@@ -58,7 +64,7 @@ export function transcriptText(msgs: readonly Msg[], max = TRANSCRIPT_MAX, assis
   }
   out.reverse()
   if (dropped > 0) out.unshift(`[${dropped} older messages not included]`)
-  return out.join('\n\n')
+  return { text: out.join('\n\n'), from }
 }
 
 export function lastWithText<T extends Msg>(msgs: readonly T[], n: number): T[] {

@@ -29,7 +29,7 @@ held is green (the save-due family), never amber. There is no amber state colour
 
 - Band background: the hue mixed 90% toward white.
 - Band edge: the hue mixed 50% toward white.
-- Word and icon: the hue mixed 42% toward black (must reach 4.5:1 on the background). Exception: saved's near-white hue only reaches about 3.6:1 this way; use #4a4d55 (its dark edge colour) for the saved word and icon in light theme. Checked by `plugin/tests/state.test.ts`: checking reaches only 4.48:1 at 42%, so where 42% misses, the word darkens in 2% steps until it reaches 4.5:1 (`plugin/hooks/theme.ts`).
+- Word and icon: the hue mixed 42% toward black (must reach 4.5:1 on the background). Exception: saved's near-white hue only reaches about 3.6:1 this way; use #4a4d55 (its dark edge colour) for the saved word and icon in light theme. Checked by `tests/state.test.ts`: checking reaches only 4.48:1 at 42%, so where 42% misses, the word darkens in 2% steps until it reaches 4.5:1 (`plugin/hooks/theme.ts`).
 - Light band shadow: 0 1px 0 rgba(0,0,0,.08), 0 6px 18px rgba(0,0,0,.10).
 - Page background (canvas mocks only): #111113 dark, #f4f4f6 light.
 - Aura art: deeper inks of the same hue, never just dimmer.

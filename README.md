@@ -286,7 +286,7 @@ These previews are drawn by the band's own code with sample values. The [states 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/settings-saving-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/settings-saving-light.svg" />
-  <img alt="The Saving page of the settings dock: when to save, the save point and who writes quick saves." src="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/settings-saving-light.svg" width="720" />
+  <img alt="The Saving page of the settings dock: when to save, the save point, the Save as you go switch and who writes quick saves." src="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/settings-saving-light.svg" width="720" />
 </picture>
 
 The settings dock, Saving page.
@@ -294,7 +294,7 @@ The settings dock, Saving page.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/setup-when-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/setup-when-light.svg" />
-  <img alt="Setup step 3 of 7: when to save, with Save for me as the default and the save point at 75%." src="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/setup-when-light.svg" width="720" />
+  <img alt="Setup step 3 of 7: when to save, with Save for me as the default, the save point at 75% and Save as you go on." src="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/setup-when-light.svg" width="720" />
 </picture>
 
 Setup, step 3 of 7: when to save.
@@ -319,7 +319,7 @@ A save is a Markdown note of where the work stands: the goal, what is done, the 
 
 When the cache is warm, a fork of the chat writes the save from the cache. When it is cold, or the chat is short, Sonnet (or Haiku, if you choose) writes it, with your messages word for word.
 
-By default savepoint saves for you when an idle chat reaches 75% of the way to Claude Code's compaction point. You can set it to only remind you, to save and then compact, or to stay off. Near your usage limit, it can offer once to save.
+By default savepoint saves for you when an idle chat reaches 75% of the way to Claude Code's compaction point. With **Save as you go** on (the default), it also saves at earlier pauses: after 10 edits or messages (at most every 30 minutes), after two hours, or before a one-hour cache goes cold. You can set it to only remind you, to save and then compact, or to stay off. Near your usage limit, it can offer once to save.
 
 ### Continuing from a save
 
@@ -347,7 +347,7 @@ English, Română, Français, Deutsch, Español, Italiano, Português (Brasil), 
 
 | Feature | What it does | What it uses |
 |---|---|---|
-| Keep warm | While you are idle, one small request shortly before the cache lapses restarts its timer, for 1 h, 3 h, 8 h, 1 day or always (2 days, 3 days and 1 week are in the plugin options) | Each ping re-reads the cached chat and counts toward your plan limits |
+| Keep warm | While you are idle, one small request shortly before the cache lapses restarts its timer, for 1 h, 3 h, 8 h, 1 day or always (2 days, 3 days and 1 week are in the plugin options). On a 5-minute cache it pings about every 4 minutes and stops after about 45 minutes | Each ping re-reads the cached chat and counts toward your plan limits |
 | Effort per message | Haiku reads each message and picks low, medium or high effort, on Opus and Sonnet only | One small Haiku request per message |
 | Quicker model (experimental) | A message judged simple is answered by Haiku, only while the chat is short | The judging request; a weaker answer if the judgement is wrong |
 
@@ -380,7 +380,7 @@ The [installation guide](docs/installation.md) covers every route, what works wh
 
 1. Install savepoint with the two commands above.
 2. Open a new session. The band appears above the prompt.
-3. Type `/save`, or keep working and let automatic saving save at the save point.
+3. Type `/save`, or keep working and let automatic saving save at a pause.
 4. Open the drawer and pick **Clear and continue** or **New session** to carry on from the save.
 
 ## Updating

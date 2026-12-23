@@ -22,7 +22,7 @@ export function bandBase(now: number): Snapshot {
   return {
     ctx: 50, ctxTokens: 480_000, cacheLeft: 40 * 60_000, cacheTtl: 3_600_000, isWarming: false, edits: 16, agentEdits: 0, uncommitted: 3,
     savedAt: now - 14 * 60_000, step: null, stepIndex: null, stepCount: null, isCold: false, heldEdits: null, paused: null, failed: null,
-    restoredAt: null, restoredFile: null, suggest: false, savePoint: 75, at: now,
+    restoredAt: null, restoredFile: null, suggest: false, savePoint: 75, isAheadOn: true, at: now,
   }
 }
 
@@ -114,6 +114,8 @@ export function bandVariants(now: number): BandVariant[] {
     { id: 'working-cooling', row: 'working', state: 'working', snap: { ...calm, background: { n: 2, finished: 0 }, cacheLeft: 4 * 60_000 } },
     { id: 'unsaved-with-work', row: 'unsaved', state: 'unsaved', snap: { edits: 3, uncommitted: 0, background: { n: 2, finished: 0 } } },
     { id: 'ready-off', row: 'ready', state: 'saved', snap: { ...calm, savedAt: null, isSaveOff: true } },
+    { id: 'ready-save-point-only', row: 'ready', state: 'saved', snap: { ...calm, savedAt: null, isAheadOn: false } },
+    { id: 'restored-save-point-only', row: 'restored', state: 'restored', snap: { ...calm, restoredAt: now - 2000, restoredFile: 'save.md', isAheadOn: false } },
     { id: 'ready-restored-no-age', row: 'ready-restored', state: 'saved', snap: { ...calm, savedAt: null, carriedFrom: 'prev' } },
     { id: 'restored-no-age', row: 'restored', state: 'restored', snap: { ...calm, restoredAt: now - 2000, restoredFile: 'save.md' } },
     { id: 'save-due-at', row: 'save-due', state: 'save-due', snap: { ctx: 75 } },

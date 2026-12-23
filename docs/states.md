@@ -7,7 +7,7 @@ One state machine decides what the band shows: the state word, the sentence, the
 | Field | Meaning |
 |---|---|
 | `ctx` | percentage of the way to the compaction point, 0 to 100 and over, or null |
-| `cacheLeft`, `cacheTtl` | ms until the prompt cache cools (null when unknown), and its life (5 min or 1 h) |
+| `cacheLeft`, `cacheTtl` | ms until the prompt cache cools (null when unknown), and its life (5 min or 1 h, or null). Both come from Claude Code's own cache clock when it reports one, else from each reply's token counts by lifetime |
 | `isWarming` | a keep-warm ping is running |
 | `edits`, `agentEdits` | the chat's own edits and background agents' edits since the last save |
 | `uncommitted`, `unchecked` | uncommitted files in repos this session edited; repos whose git status failed |
@@ -20,6 +20,7 @@ One state machine decides what the band shows: the state word, the sentence, the
 | `restoredAt`, `restoredFile`, `carriedFrom` | a save was carried into this chat, by a restore or a session hop |
 | `suggest` | reserved; always false in this release |
 | `isSaveOff` | When to save is Off: no Save due, and no save point facts |
+| `isAheadOn` | an automatic mode with Save as you go on: no "saves at {pct}" or "next save at {pct}" fact, because the save point is not the next save |
 | `background` | background tasks still running after Claude's turn (`plugin/hooks/working.ts`): `n` running, `finished` the tasks that left the list while others run, counted while each task ends within 90 s of the last (0 otherwise); null when none |
 | `savePoint` | the percentage at which saving is due (setting, default 75) |
 | `at` | now |
@@ -73,7 +74,7 @@ Line 2 facts are composed per state in `view`; their wording is in the guide.
 
 ## Tests
 
-`plugin/tests/state.test.ts` checks:
+`tests/state.test.ts` checks:
 
 - every state is reachable from a snapshot, and each snapshot yields exactly one state;
 - priority: a higher group always wins when two triggers hold;

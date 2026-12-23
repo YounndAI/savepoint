@@ -13,6 +13,7 @@ Start with the [Doctor](guide-doctor.md) in Settings, About: it checks the saves
 | The band is too busy | Motion and art are on | Settings, Look: **Motion** Off or **Background art** Off |
 | "not committed" shows when you do not want it | The count is on | Settings, Look: **Not committed count** Hidden |
 | The band is plain text | You are in the terminal | Expected; use the [commands](commands.md) |
+| savepoint saves more often than you want | Save as you go also saves at pauses before the save point | Settings, Saving: switch **Save as you go** off |
 | Keep warm sends more than expected | A long window on chats you do not return to | Settings, Requests: shorten **Keep warm while idle** or turn it off |
 | Jev never answers | No key, a rejected key, an account that refuses the request, or no connection | `/savepoint judge test` gives the reason; Haiku decides in the meantime |
 | A save misses something | A save is a summary | Add a note with `/save-note`, or edit the file; it is plain Markdown |

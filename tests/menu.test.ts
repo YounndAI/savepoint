@@ -137,8 +137,8 @@ test('a continue ticket is taken only by the chat or new session it was meant fo
 })
 
 test('the new-session link is the documented claude://code/new form, values encoded', () => {
-  expect(newSessionUrl('C:/Projects/demo')).toBe('claude://code/new?folder=C%3A%2FProjects%2Fdemo')
-  expect(newSessionUrl('C:/Projects/demo', 'Continue from my save.')).toBe('claude://code/new?folder=C%3A%2FProjects%2Fdemo&q=Continue%20from%20my%20save.')
+  expect(newSessionUrl('C:/code/demo')).toBe('claude://code/new?folder=C%3A%2Fcode%2Fdemo')
+  expect(newSessionUrl('C:/code/demo', 'Continue from my save.')).toBe('claude://code/new?folder=C%3A%2Fcode%2Fdemo&q=Continue%20from%20my%20save.')
 })
 
 test('a handoff carries only the save that was checked', () => {
@@ -239,11 +239,11 @@ test('restore paths: a quote is a wrapper only when closed', () => {
 
 test('frontmatter: Lyt order with purpose and topic, hyphenated tags, foreign meta kept', () => {
   const NL = String.fromCharCode(10)
-  const fm = buildFrontmatter({ title: 'savepoint: "Exports"', created: '2026-11-23T10:00:00Z', modified: '2026-11-23T11:00:00Z', tags: ['code sequence', 'temp-mem'].map(tagSlug), purpose: 'Keep a running list.', topic: 'savepoint session', meta: [['map', '"[[session-abcd1234]]"'], ['session', '"abcd1234"'], ['carried-from', ''], ['owner', '"alex"']] })
+  const fm = buildFrontmatter({ title: 'savepoint: "Exports"', created: '2026-11-23T10:00:00Z', modified: '2026-11-23T11:00:00Z', tags: ['code sequence', 'temp-mem'].map(tagSlug), purpose: 'Keep a running list.', topic: 'savepoint session', meta: [['map', '"[[session-abcd1234]]"'], ['session', '"abcd1234"'], ['carried-from', ''], ['owner', '"kim"']] })
   const keys = fm.split(NL).filter(l => /^[a-z-]+:/.test(l)).map(l => l.split(':')[0])
   expect(keys).toEqual(['title', 'created', 'modified', 'tags', 'purpose', 'topic', 'mesh-visibility', 'weight', 'meta'])
   expect(fm).toContain('tags: ["code-sequence", "temp-mem"]')
-  expect(fm).toContain('meta: {map: "[[session-abcd1234]]", session: "abcd1234", owner: "alex"}')
+  expect(fm).toContain('meta: {map: "[[session-abcd1234]]", session: "abcd1234", owner: "kim"}')
   const { yaml, body } = splitFrontmatter(`${fm}# T${NL}x`)
   expect(fmTags(yaml)).toEqual(['code-sequence', 'temp-mem'])
   expect(body.startsWith('# T')).toBe(true)
@@ -270,9 +270,9 @@ test('session note: one timeline newest first, hops, archive; the map keeps its 
 
 test('Session tab: timeline rows from the note, linked sessions, and the review prompt keeps the rules', () => {
   const NL = String.fromCharCode(10)
-  const r = rowOf('- 2026-11-23 11:49 · snapshot before a compaction: [[history/926a41e3/2026-11-23-114937|open]] · Now then: add 456DEF', 'D:/s', '926a41e3', true)!
+  const r = rowOf('- 2026-11-23 11:49 · snapshot before a compaction: [[history/9a9a9a03/2026-11-23-114937|open]] · Now then: add 456DEF', 'D:/s', '9a9a9a03', true)!
   expect(r.when).toBe('2026-11-23 11:49')
-  expect(r.path).toBe('D:/s/history/926a41e3/2026-11-23-114937.md')
+  expect(r.path).toBe('D:/s/history/9a9a9a03/2026-11-23-114937.md')
   expect(r.text).toBe('snapshot before a compaction · Now then: add 456DEF')
   expect(rowOf('- none yet', 'D:/s', 'x', true)).toBe(null)
   const body = ['## Came from', '- [[2026-11-21-ffff0000]] (session [[session-ffff0000]]) · clear and continue · 2026-11-21 08:00', '## Continued in', '- [[session-eeee1111]] · new session · 2026-11-23 10:00'].join(NL)

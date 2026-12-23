@@ -146,8 +146,8 @@ test('facts: the drawer says each fact once (save point and paused on the Automa
   const paused = textsOf(menuScene(drawer(701, { isPaused: true }))!.svg())
   expect(paused).toContain('paused')
   expect(paused).toContain('save now still works')
-  expect(textsOf(menuScene(drawer(701))!.svg())).toContain('kept warm up to 1 day')
-  for (const at of [60, 80]) expect(menuScene(drawer(701, { opts: { ...DEFAULT_OPTIONS, bankMode: 'auto', autoBankAt: at } as any }))!.svg()).toContain(`Saves at ${at}%`)
+  expect(textsOf(menuScene(drawer(701, { cache: { ...WARM, ttl: 60 * MIN } as any }))!.svg())).toContain('kept warm up to 1 day')
+  for (const at of [60, 80]) expect(menuScene(drawer(701, { opts: { ...DEFAULT_OPTIONS, saveAhead: 'off', autoBankAt: at } as any }))!.svg()).toContain(`Saves at ${at}%`)
 })
 
 test('facts: each dock page says each fact once', () => {

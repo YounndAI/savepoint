@@ -15,6 +15,7 @@
  */
 
 import { clock, count, date, snapshot, t, ts } from './i18n/index'
+import { entryLength } from './ledger'
 
 export type SaveItem = { path: string; title: string; mtimeMs: number; bytes: number; project: string; tags?: string[]; session?: string }
 export type SavesSort = 'newest' | 'oldest' | 'largest' | 'az'
@@ -311,8 +312,10 @@ export function liftDropped(saveText: string, item: DroppedItem, words: string):
   const want = item.line.trim()
   const at = lines.findIndex(l => (id ? l.startsWith(`- [${id}]`) && /^(\s|$)/.test(l.slice(id.length + 4)) : l.trim() === want))
   if (at < 0) return null
-  lines[at] = `${lines[at]!.replace(/\s+$/, '')} (lifted by [new])`
-  const text = words.replace(/^\[D\d+\]\s*/, '').replace(/\s*\((?:lifted|archived)[^)]*\)/gi, '').replace(/[\r\n]+/g, ' ').trim()
+  const n = entryLength(lines, at)
+  if (id) lines.splice(at, n, `- [${id}] (lifted by [new])`)
+  else lines[at + n - 1] = `${lines[at + n - 1]!.trimEnd()} (lifted by [new])`
+  const text = words.replace(/^\[D\d+\]\s*/, '').replace(/\s*\((?:lifted|archived)[^)]*\)/gi, '').replace(/\s*[\r\n]+\s*/g, ' ').trim()
   const bullet = `- ${text || stubWords(item.text)} (brought back from ${id ?? 'Dropped'})`
   const h = lines.findIndex(l => /^##\s+Rulings\s*$/.test(l))
   if (h >= 0) lines.splice(h + 1, 0, bullet)

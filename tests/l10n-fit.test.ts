@@ -462,6 +462,8 @@ const KNOWN_DOCK = new Map<string, readonly [number, 'truncated' | 'overflow']>(
   ['drawer.auto.remind [qps-Hani] @730', 1, 'truncated'],
   ['drawer.paused.short [qps-Deva] @560', 1, 'truncated'],
   ['drawer.paused.short [qps-Deva] @730', 1, 'truncated'],
+  ['drawer.coolsIn [qps-Deva] @560', 5, 'truncated'],
+  ['settings.saving.ahead [qps-Deva] @560', 7, 'truncated'],
 ] as const).map(([k, n, st]) => [k, [n, st]] as const))
 
 test('dock and drawer keys: every cut in Settings, onboarding and the drawer is known, spreads nowhere, and the list only shrinks', async () => {

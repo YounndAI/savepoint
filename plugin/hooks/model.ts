@@ -16,7 +16,7 @@
 
 import { usageKey } from './usage'
 import type { NowState } from '../types'
-import { baseName, cacheShownLeft, ctxShare, HOLD_WINDOW_MS, isBanked, isBankPending, needsSave } from './core'
+import { baseName, cacheShownLeft, ctxShare, HOLD_WINDOW_MS, isAutoMode, isBanked, isBankPending, needsSave } from './core'
 import { keptWarmOf, warmPausedUntil } from './warm'
 import { flashOf, type Flash, type FlashKind } from './flash'
 import { bumpTick, getAppScheme, getBank, getCache, getMeter, getNow, getRepos, getTheme, S, setAppScheme, setTheme, updateNow } from './shared'
@@ -58,7 +58,7 @@ export async function snapshot($: any): Promise<Snapshot> {
     cacheTtl: cache.ttlMs ?? null,
     lastReplyAt: (cache as any).lastReplyAt ?? null,
     isWarming: S.isWarming,
-    keptWarm: keptWarmOf(S.opts.keepWarm, now, cacheShownLeft(cache, at), at),
+    keptWarm: keptWarmOf(S.opts.keepWarm, now, cacheShownLeft(cache, at), at, cache.ttlMs),
     edits,
     agentEdits,
     uncommitted: repos.dirty,
@@ -78,7 +78,8 @@ export async function snapshot($: any): Promise<Snapshot> {
     sourceSavedAt: typeof bank.restoredSaveAt === 'number' ? bank.restoredSaveAt : null,
     chatGrew: typeof meter?.ctxTokens === 'number' && needsSave(bank, meter.ctxTokens),
     warmPausedUntil: warmPausedUntil(),
-    isAutoSave: S.opts.bankMode === 'auto' || S.opts.bankMode === 'auto-compact',
+    isAutoSave: isAutoMode(S.opts.bankMode),
+    isAheadOn: isAutoMode(S.opts.bankMode) && S.opts.saveAhead !== 'off',
     isSaveOff: S.opts.bankMode === 'off',
     restoredFile: bank.lastReprimePath ? baseName(bank.lastReprimePath) : bank.carriedFrom ? baseName(bank.carriedFrom) : null,
     carriedFrom: bank.carriedFrom ? baseName(bank.carriedFrom) : null,

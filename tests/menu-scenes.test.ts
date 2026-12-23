@@ -237,6 +237,16 @@ test('drawer: bento at 701 px (three columns), tiles at 386 px; both keep every 
   }
 })
 
+test('drawer: with Save as you go on, the Automatic saving card names it instead of the save point', () => {
+  for (const width of [386, 560, 701]) {
+    for (const bankMode of ['auto', 'auto-compact', 'remind']) {
+      const shown = words(menuScene({ ...base('home', width), opts: { ...base('home').opts, bankMode, saveAhead: 'on' } })!.svg())
+      expect([width, bankMode, shown.includes('Save as you go')]).toEqual([width, bankMode, bankMode !== 'remind'])
+      expect(shown.some(x => x.includes('75%'))).toBe(bankMode === 'remind')
+    }
+  }
+})
+
 test('drawer: the Settings summary and the Automatic saving switch say what is on, and Paused when off', () => {
   const on = menuScene({ ...base('home', 701), opts: { ...base('home').opts, bankMode: 'auto', autoBankAt: 75, keepWarm: 'off' } })!.svg()
   expect(on).not.toContain('Save at 75%')
