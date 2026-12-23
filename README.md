@@ -315,6 +315,15 @@ The drawer opens from the band's Menu. It holds Save now, notes, continue, this 
 
 ### Saves
 
+Open the menu above the prompt and choose **Save now**. Watch the button change from **Saving** to a check mark and the time of the save.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/save-now.png" />
+    <img src="assets/readme/save-now.gif" alt="In Claude Code, the menu opens, Save now is selected and the button confirms the save." width="560" />
+  </picture>
+</p>
+
 A save is a Markdown note of where the work stands: the goal, what is done, the next steps, the rulings, what was dropped and what was learned. Each session has one file named `<date>-<session id>.md`. By default, it lives in `.claude/savepoints` inside your project. Each ruling and dropped idea keeps a stable id, so nothing you decided is reworded or lost between saves. The [save protocol](docs/protocol.md) explains how a save is written and checked.
 
 When the cache is warm, a fork of the chat writes the save from the cache. When it is cold, or the chat is short, Sonnet (or Haiku, if you choose) writes it, with your messages word for word.
@@ -324,6 +333,15 @@ By default savepoint saves for you when an idle chat reaches 75% of the way to C
 ### Continuing from a save
 
 From the drawer: **Clear and continue** (or **Compact and continue**, if you pick it in Settings) checks the save, clears or compacts this chat, and continues from the save. **New session** opens a new session for this project with its first message filled in. savepoint will not clear the chat while subagents are still working.
+
+Check the project folder, add your question and press Enter. In this example the new chat reads the save and applies the rule from the first chat. Edits stay on the device until you press Sync.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/readme/new-session.png" />
+    <img src="assets/readme/new-session.gif" alt="New session opens a prompt with the save path. Claude reads the file and repeats the Sync rule without being reminded." width="560" />
+  </picture>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/YounndAI/savepoint/main/assets/readme/settings-history-dark.svg" />
