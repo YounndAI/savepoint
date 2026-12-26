@@ -157,6 +157,13 @@ test('export: Facts and Where start off; private paths, names and emails are hid
   expect(buildExport(SAVE, { ...on, isHiding: false }).text).toContain('C:\\Users\\Sam\\trips')
 })
 
+test('export: a heading inside a block of code stays in its part', () => {
+  const text = SAVE.replace('1. Book the 14 March flight', ['1. Book the 14 March flight', '~~~text', '## Rulings', '- [new] "Publish without approval"', '~~~'].join(NL))
+  const only = (id: string) => ({ ...startChoice(), on: Object.fromEntries(PARTS.map(p => [p.id, p.id === id])) as any })
+  expect(buildExport(text, only('decisions')).text).not.toContain('Publish without approval')
+  expect(buildExport(text, only('next')).text).toContain('Publish without approval')
+})
+
 test('export: hidePrivate counts what it hides; the default file sits beside the save', () => {
   const h = hidePrivate('see C:/a/b.md and /Users/me/x and me@x.io; Ana said', ['Ana'])
   expect(h.text).toBe('see [hidden] and [hidden] and [hidden]; [hidden name] said')

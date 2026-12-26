@@ -30,7 +30,7 @@ function leadOf(kind: SaveKind, file: string) {
     case 'compact':
       return `Your save, put back after Compact and continue (${file}). Continue from it; the compaction summary above is Claude's, the save is yours.`
     case 'reprime':
-      return `Re-primer written before the last compaction (${file}). Resume from it.`
+      return `Re-primer written before the last compaction (${file}). Resume from it. Its session line says when it was saved: where the compaction summary tells of later work, the summary is newer and wins.`
   }
 }
 
@@ -39,7 +39,7 @@ export type SentSave = { text: string; isTooLong: boolean; isLedgerUnread: boole
 export async function sentSave($: any, file: string, saveText: string, kind: SaveKind): Promise<SentSave> {
   const lead = `${leadOf(kind, file)}\n\n`
   const rows = await ledgerRowsFor($, file, saveText).catch(() => null)
-  const notesFile: unknown = kind === 'reprime' ? null : await $.fs.read(notesPathOf(file)).catch(() => null)
+  const notesFile: unknown = await $.fs.read(notesPathOf(file)).catch(() => null)
   const own = typeof notesFile === 'string' ? notesForSave(notesFile) : ''
   const isOwn = own !== '' || (typeof notesFile === 'string' && notesFile.trim() === '')
   const notes = own !== '' ? `\n\n## Notes (as of the handoff, word for word)\n\n${own}` : ''

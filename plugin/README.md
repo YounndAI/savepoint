@@ -55,10 +55,11 @@ The save folder is `.claude/savepoints` in your project, `~/.claude/savepoints` 
 | `<save>.tail.md` | Up to the last 10 messages, kept before Refresh or Compact and continue |
 | `<save>.draft.md` | A draft Claude writes when savepoint's save tool is not available; emptied afterwards |
 | `ledger/<id>.jsonl`, `ledger/<id>.part-<n>.jsonl` | Every ruling, dropped item, lesson and question, and its older history once the file is large |
+| `history/<id>.md`, `history/<id>.part-<n>.md` | The session history: lines that left the save or were reworded, word for word |
 | `history/<session id>/` | Copies of the save from before a compaction, a clear, a new session or a new day |
 | `session-<session id>.md` | The session's timeline and archive |
 | `<folder name>-savepoints-map.md` | A list of the saves in the folder |
-| `.staging/` | A copy of the save, your notes or the ledger while it is written; emptied once the write is checked |
+| `.staging/`, `history/.staging/` | A copy of the save, your notes, the ledger or the session history while it is written; emptied once the write is checked |
 | `.savepoint.lock` | Keeps two chats from saving at the same moment; emptied after each save |
 | `.gitignore` | Keeps saves out of git. Added to `.claude/savepoints`, or to a project folder you pick inside a git repository, only when there is none |
 

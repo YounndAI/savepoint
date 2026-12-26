@@ -21,7 +21,7 @@ These are the slash commands savepoint registers. Type them at the Claude Code p
 | `/savepoint setup` | Opens the first-run welcome and the seven setup steps. `/savepoint setup next`, `back`, `finish`, `done` or `defaults` drive the steps from the prompt. |
 | `/savepoint refresh` | Saves, double-checks the save, keeps the last 10 messages and compacts. |
 | `/savepoint review` | Asks Claude to walk through this session's history and check that the save still matches what was decided. |
-| `/savepoint find <words>` | Opens History, Saves filtered to saves that match the words. `/savepoint find` alone clears the filter. |
+| `/savepoint find <words>` | Opens History, Saves filtered to saves whose title, tags, file name, session or project match the words. `/savepoint find` alone clears the filter. |
 | `/savepoint folder [<path> \| reset]` | Shows or sets the save folder for this session only; its continuations keep it. |
 | `/savepoint project-folder [<path> \| check \| reset]` | Shows, checks or sets the save folder for every chat in this project. The default is `.claude/savepoints`. |
 | `/savepoint handoff` | Checks the save and gives the line that continues from it in another chat: `Continue from my save: <path>`. |

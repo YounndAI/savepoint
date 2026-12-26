@@ -51,7 +51,10 @@ export const OVERLAP_ANSWERS: [string, string][] = [
   ["new wording", "a [new] ruling with the person's words; both old ones get (superseded by [new])"],
 ]
 
-export const CAPS = { dropped_full: 30, learned: 5, decide: 3, archive_note: 200, save_chars: 80000, restore_chars: 100000, draft_tokens: 20000, ask_done: 80, closed_hours: 24, closed_lines: 60, closed_chars: 100, now_chars: 240, map_now_chars: 60 } as const
+export const CAPS = { dropped_full: 30, learned: 5, decide: 3, archive_note: 200, save_chars: 1000000, restore_chars: 100000, draft_tokens: 20000, ask_done: 80, closed_hours: 24, closed_lines: 60, closed_chars: 100, now_chars: 240, map_now_chars: 60 } as const
+
+export const FREE_TARGETS = { State: 8000, Next: 5000, Rules: 8000, Where: 5000 } as const
+export type FreeHead = keyof typeof FREE_TARGETS
 
 export const SHORT_WIDTHS = [160, 100, 60] as const
 
@@ -86,7 +89,8 @@ export const DRAFT_SPEC = [
   'Ids: every active item is shown to you in full with its id, like [R12]. An item you leave out stays exactly as it is, so write only the items that change. Write full text only for an item you add ("- [new] …") or a lesson or question you correct. To change a mark, write the id and the mark alone, with nothing after it: "- [R12] (done)". Never invent an id. Never write an id directly before "(".',
   'Marks, written in English exactly: (done) · (superseded by [R#]) · (reinstated by [R#]) · (reinstated) · (lifted by [R#]) · (overlaps [R#]) · (revives [D#]) · (answered: <answer>, with no round brackets inside) · (passed over). A new item can be the target as [new].',
   '',
-  'Write these parts, in this order. Leave out a section that would be empty; never write "none". Keep every part of State, Next and Where that nothing changed; never point to an earlier save for the details.',
+  'Write these parts, in this order. Leave out a section that would be empty; never write "none". Never point to an earlier save for the details.',
+  'State, Next, Rules and Where hold only what a fresh agent still needs. Keep, even when nothing changed: what is open, running, unchecked, blocked, owed or forbidden, and how the work is done here. Remove finished work that nothing depends on, older results, what the person was already told, and anything said twice. savepoint keeps every line you remove, word for word, in the session history beside the save. If a line you remove holds a decision or a limit from the person that still holds and is not under Rulings, add it there as [new], in the person\'s own words. When a document this chat has read or written already holds the details, give its path and one line instead of the details.',
   '',
   '# <what this work is about, 3 to 7 words>',
   'Tags: 3 to 8 short lowercase tags separated by " · ", most important first.',
@@ -132,6 +136,8 @@ export const RESTORE_LINES = {
   dropped: '- Dropped stays dropped. Never bring one back unless it is marked (lifted by …). The full list follows this save.',
   facts: '- Facts were written by code at save time; re-check what may have changed.',
   history: '- History (snapshots, earlier sessions, the Archive) is read-only. Ask once, naming the snapshot, only when the current task needs an item. Never raise archived items on your own.',
+  kept: '- The session history named in Facts is different: search it whenever the work touches it.',
+  shortened: '- Lines in State, Rules and Where ending in … are shortened here so that everything fits. The save file named above holds them whole: read it before relying on one.',
   notes: "- Notes are the person's own words. Follow them as written.",
 } as const
 

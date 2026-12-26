@@ -15,6 +15,7 @@
  */
 
 import { t } from './i18n/index'
+import { codeLines } from './ledger'
 import { redactKeys } from './transcript'
 
 const NL = String.fromCharCode(10)
@@ -49,13 +50,15 @@ function sections(body: string): { title: string; now: string; secs: Sec[] } {
   let title = ''
   let now = ''
   const secs: Sec[] = []
-  for (const l of body.split(/\r?\n/)) {
-    const h1 = /^#\s+(.+?)\s*$/.exec(l)
+  const lines = body.split(/\r?\n/)
+  const inCode = codeLines(lines)
+  for (const [i, l] of lines.entries()) {
+    const h1 = inCode[i] ? null : /^#\s+(.+?)\s*$/.exec(l)
     if (h1 && !title && secs.length === 0) {
       title = h1[1]!
       continue
     }
-    const h = /^##\s+(.+?)\s*$/.exec(l)
+    const h = inCode[i] ? null : /^##\s+(.+?)\s*$/.exec(l)
     if (h) {
       secs.push({ head: h[1]!, lines: [] })
       continue

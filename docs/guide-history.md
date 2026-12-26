@@ -4,7 +4,7 @@ Settings, **History** holds everything savepoint kept about your work: your save
 
 ## Saves
 
-History lists this project's saves newest first. Choose 5, 10, 20 or 50 saves per page. **Find** filters them by words (`/savepoint find <words>`). Each save opens in your editor. Deleting a save asks you to confirm and moves it, with its notes and last-messages files, to the Recycle Bin or trash; savepoint never removes a save outright. Its snapshots and ledger entries stay in History. If a notes or last-messages file cannot be moved, savepoint records the failure in the run log.
+History lists this project's saves newest first. Choose 5, 10, 20 or 50 saves per page. **Find** filters them by title, tags, file name, session and project (`/savepoint find <words>`); it does not search what the saves say. Each save opens in your editor. Deleting a save asks you to confirm and moves it, with its notes and last-messages files, to the Recycle Bin or trash; savepoint never removes a save outright. Its snapshots and ledger entries stay in History, and the session history in `history/` stays in the save folder. Chats that continue each other share one such file, named after the first chat, so delete it only when none of them needs it. If a notes or last-messages file cannot be moved, savepoint records the failure in the run log.
 
 ## Snapshots and sessions
 

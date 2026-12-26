@@ -15,7 +15,7 @@
  */
 
 import { expect, test } from 'claude-code/testing'
-import { CAPS, CHECKS, FACT_SOURCES, FRONTMATTER, ID_FORM, IDS, LEDGER, LOCATIONS, MARKS, OVERLAP_ANSWERS, STATUSES } from '../hooks/protocol'
+import { CAPS, CHECKS, FACT_SOURCES, FRONTMATTER, ID_FORM, IDS, FREE_TARGETS, LEDGER, LOCATIONS, MARKS, OVERLAP_ANSWERS, STATUSES } from '../hooks/protocol'
 import { hashOf } from '../hooks/ledger'
 
 import YON, { YON_HASH } from './fixtures/protocol-yon'
@@ -99,6 +99,7 @@ test('check:yon-ts-parity: caps, ids, ledger and frontmatter config equal protoc
   const ids = cfg('ids')
   expect(Object.fromEntries(Object.entries(IDS).map(([k, v]) => [k, String(v)]))).toEqual(ids)
   expect(Object.fromEntries(Object.entries(LEDGER).map(([k, v]) => [k, String(v)]))).toEqual(cfg('ledger'))
+  expect(Object.fromEntries(Object.entries(FREE_TARGETS).map(([k, v]) => [k, String(v)]))).toEqual(cfg('free_targets'))
   expect({ ...FRONTMATTER }).toEqual(cfg('frontmatter') as any)
 })
 

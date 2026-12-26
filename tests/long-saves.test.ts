@@ -39,7 +39,7 @@ test('a small save with nothing marked done is written and sent exactly as versi
   const dropped = ['## Dropped', '- [D1] "the late ferry" (2026-11-18)', '']
   const end = ['## Rules', '- Short words, because readers skim.', '', '## Learned', '- [L1] 2026-11-19: the printer needs two days per batch.', '', '## Open questions', '- [Q1] [decide] Which hall for the launch?', '', '## Where', '| place | what |', '|---|---|', '| desk | the proofs |', '', '## Changed since last save', '- R2 superseded by R4', '- Rules carried forward from the previous save', '', '## Notes', '- 2026-11-23 10:00: call the hall.', '']
   expect(body).toBe([...top, ...dropped, ...end].join(NL))
-  expect(fitSave(body, [...rows, ...g.newRows], CAPS.save_chars, '1a2b3c4d')).toBe(body)
+  expect(fitSave(body, [...rows, ...g.newRows], 80_000, '1a2b3c4d')).toBe(body)
   const sent = restoreText(body, [...rows, ...g.newRows], { now: Date.parse('2026-11-24T05:00:00+02:00') })
   expect(sent.slice(sent.indexOf('# The book launch'))).toBe([...top, ...end.slice(0, -1), '', '## Dropped (in full, from the ledger)', '- [D1] "the late ferry" (2026-11-18)', ''].join(NL))
 })
@@ -59,26 +59,16 @@ test('a short line is an exact start of the first line of the ruling, whole char
   }
 })
 
-test('a save shows short lines only when the finished file, Facts and Notes included, would pass 80,000 characters', async () => {
-  const rows = long(225)
-  const under = await save(seeded(rows, 'R225', []), draft('## Intent', 'A calm garden party.'))
-  expect(under.text.length).toBeGreaterThan(70_000)
-  expect(under.text.length).toBeLessThanOrEqual(80_000)
-  expect(shortLines(under.text)).toEqual([])
-  const room = 80_000 - under.text.length
-  const facts = { touched: Array.from({ length: 8 }, (_, i) => `garden/plan-${i}.md`) }
-  const f = seeded(rows, 'R225', [])
-  const over = await save(f, draft('## Intent', 'A calm garden party.'), { facts, notes: `- ${'bring chairs '.repeat(Math.ceil(room / 13))}` })
-  expect(over.ok).toBe(true)
-  expect(over.text.length).toBeLessThanOrEqual(80_000)
-  const cut = shortLines(over.text)
-  expect(cut.length).toBeGreaterThan(0)
-  expect(cut.length).toBeLessThan(10)
-  expect(cut.map(l => /^- \[(R\d+)\]/.exec(l)![1]).sort()).toEqual(Array.from({ length: cut.length }, (_, i) => `R${i + 1}`).sort())
-  expect(over.text.split(NL).filter(l => l === NOTE).length).toBe(1)
-  expect(over.text).toContain(`## Rulings${NL}${NOTE}${NL}- [R225]`)
-  expect(over.text).toContain('garden/plan-7.md')
-  expect(rowsOf(f).length).toBe(225)
+test('a save keeps every ruling whole, however long the file gets', async () => {
+  const rows = long(300)
+  const f = seeded(rows, 'R300', [])
+  const r = await save(f, draft('## Intent', 'A calm garden party.'))
+  expect(r.ok).toBe(true)
+  expect(r.text.length).toBeGreaterThan(80_000)
+  expect(shortLines(r.text)).toEqual([])
+  for (const x of rows) expect(r.text).toContain(`- [${x.id}] ${x.text}`)
+  expect(r.text).not.toContain('are shortened here')
+  expect(rowsOf(f).length).toBe(300)
 })
 
 const plain = (rows: readonly Row[]) => savedFile(`R${rows.length}`, shown(rows))
@@ -100,7 +90,7 @@ test('a save with short lines reads back as the same rulings: nothing is minted,
   expect(shortLines(out).length).toBe(60)
   const g = guard({ draft: out, rows, metaIds: { R: 60, D: 0, L: 0, Q: 0 }, saveId: 'n', session: 'x', day: 'd', updated: 'u', by: 'person', personMessages: 40 })
   expect(g.newRows).toEqual([])
-  expect(g.sections[0]!.lines).toEqual(rows.map(r => `- [${r.id}] ${r.text}`))
+  expect(g.sections[0]!.lines).toEqual(rows.flatMap(r => `- [${r.id}] ${r.text}`.split(NL)))
   expect(fullWords(out, rows)).toBe(shown(rows).join(NL))
 })
 
@@ -146,7 +136,7 @@ test('over the limit Dropped goes to one line first, then the oldest rulings; ev
 })
 
 test('text too long to shorten is sent whole with a warning at its top, never cut', () => {
-  const sent = restoreText(savedFile('', ['## State', `- Done: ${'a long day. '.repeat(10_000)}`, '', '## Where', 'the very last line']), [])
+  const sent = restoreText(savedFile('', ['## Next', `1. Tell them about ${'a long day. '.repeat(10_000)}`, '', '## Where', 'the very last line']), [])
   expect(sent.length).toBeGreaterThan(RESTORE_MAX)
   expect(sent.split(NL)[1]).toContain('its end may not reach you')
   expect(sent).toContain('the very last line')
@@ -190,9 +180,8 @@ test('the size measured is the text that is sent: notes and the lead line count,
 test('Share puts the full words of short rulings and dropped stubs back from the ledger', async () => {
   const dropped = Array.from({ length: 34 }, (_, i) => row(`D${i + 1}`, `"idea ${i + 1} ${'was too loud '.repeat(12)}" (2026-11-20)`))
   const rows = [...long(280), ...dropped]
-  const f = seeded(rows, 'R280 D34', [])
-  const r = await save(f, draft('## Intent', 'A calm garden party.'))
-  expect(shortLines(r.text).length).toBeGreaterThan(0)
+  const f = seeded(rows, 'R280 D34', fitSave(shown(rows).join(NL), rows, 60_000, '1a2b3c4d').split(NL))
+  expect(shortLines(f.files[PATH]!).length).toBeGreaterThan(0)
   await loadExport(f.$, PATH)
   for (const x of rows) expect(exporting.text).toContain(`- [${x.id}] ${x.text}`)
   expect(exporting.text).not.toContain('are shortened here')
@@ -275,14 +264,14 @@ test('Sonnet is asked about rulings that say done and its answer is kept; Haiku 
 
 test('continuing after a crash puts the ledger back from its staged copy, so short lines get their full words', async () => {
   const rows = long(300)
-  const f = seeded(rows, 'R300', [])
-  const r = await save(f, draft('## Intent', 'A calm garden party.'))
-  expect(shortLines(r.text).length).toBeGreaterThan(0)
+  const f = seeded(rows, 'R300', fitSave(shown(rows).join(NL), rows, 60_000, '1a2b3c4d').split(NL))
+  const saved = f.files[PATH]!
+  expect(shortLines(saved).length).toBeGreaterThan(0)
   const whole = f.files[LEDGER]!
   f.files[stagedPathOf(LEDGER)] = stagedText(whole)
   f.files[LEDGER] = ''
   await recoverSave(f.$, PATH)
   expect(f.files[LEDGER]).toBe(whole)
   expect(serializeRows([...itemsOf(rowsOf(f)).values()].filter(i => isActive(i.status)).map(i => i.first))).toBe(serializeRows(rows))
-  expect(splitFrontmatter(f.files[PATH]!).body).toBe(splitFrontmatter(r.text).body)
+  expect(f.files[PATH]).toBe(saved)
 })

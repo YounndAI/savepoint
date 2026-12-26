@@ -2,6 +2,25 @@
 
 All notable changes to savepoint are listed here.
 
+## 1.3.0 - 2026-12-26
+
+### Added
+- **Session history.** Rules, places and finished work that leave a save, and lines that are reworded, are kept word for word in one file beside it, `history/<id>.md`. The save and the session note name the file, and the save says when to search it. It is not sent when you continue, so it costs nothing there.
+- A next step, or a point that is blocked, running or not checked, that vanishes from a save is named in that save, so the next one can put it back.
+- A decision you type or change in a save by hand is kept in the session history when the next save leaves your words out.
+
+### Changed
+- Saves stay shorter. Finished work, old results and repeated lines now leave State, Next, Rules and Where, and the save points to a document of yours when that already holds the details. When a part gets long, the writer sees its size and a target.
+- When a save is too long to send, long lines about places, state and rules are shortened first and decisions last. The new chat is told that the save file holds them whole.
+
+### Fixed
+- When Claude compacted by itself in a long run, the save from before went back in as the current truth. It now says that Claude's summary wins where it tells of later work, and notes you added since that save go along.
+- Undo for a deleted note lost the note without a word when it could not be written back. The Undo now stays, and savepoint says so.
+- In long chats, State, Rules and Where grew with every save until savepoint refused to continue from it.
+- Past 80,000 characters, the save file showed decisions as short lines while lists of files stayed whole. The file now always holds every decision in full.
+- A line under State or Next that starts with an id, such as `- [Q4] waits for Ana`, could stop the whole save, in a chat without decisions every save after the first. Once that question was closed, the next chat did not get the line.
+- A block of code that nobody closed hid every part of the save after it, and a heading inside a block between tildes was read as a real part.
+
 ## 1.2.0 - 2026-12-23
 
 ### Added

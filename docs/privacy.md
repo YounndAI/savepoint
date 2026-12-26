@@ -16,7 +16,7 @@ savepoint is a mod that runs inside Claude Code, in the same process, with acces
 | `git status`, `git rev-parse` and `git rev-list` in repositories this session edited | For "N not committed" and the save's Facts (branch, commit, uncommitted files); cached for 30 seconds; read-only |
 | The program name and outcome of test, build, lint and type-check commands Claude ran | For the Facts block's last check line |
 | The type and description of background work still running when a turn ends | For the Facts block |
-| The previous save, its ledger, the session note and your notes; for the first save of a continued chat, those of the save it continues from, found through the session notes in the folder when needed | So a new save builds on the last one and nothing decided is lost, and so Continue and Share carry the full words of rulings a long save shows short |
+| The previous save, its ledger, its session history, the session note and your notes; for the first save of a continued chat, those of the save it continues from, found through the session notes in the folder when needed | So a new save builds on the last one and nothing decided is lost, and so Continue and Share carry the full words of rulings a long save shows short |
 | The plugin's Jev key option (`jevKey`, kept by Claude Code in secure storage) | The Jev key, only once Jev is picked as the judge (the Judge page also checks whether one is set) |
 | Whether `~/.config/jev/.env` exists (never its contents) | To show a one-time note asking you to move the key into the Jev key setting |
 | Its own settings, and Claude Code's theme setting | To behave as you configured |
@@ -31,10 +31,11 @@ savepoint is a mod that runs inside Claude Code, in the same process, with acces
 |---|---|
 | Save files (Markdown), one per session | The save folder: `.claude/savepoints` in the project by default, or the folder you set |
 | The ledger: one JSONL file per line of work, a row for every ruling, dropped item, lesson and question, plus each later change, word for word. Past 2.5 MB its history moves, unchanged, to `<line of work>.part-<n>.jsonl` beside it, and the ledger keeps each item's first row and current state | `<save folder>/ledger/` |
+| The session history: lines that left the save, word for word. Past 500,000 characters it is copied whole to `<line of work>.part-<n>.md` beside it | `<save folder>/history/<line of work>.md` |
 | Snapshots of the save before a compaction, a clear, a new session or a new day | `<save folder>/history/<session>/` |
 | Session notes (`session-<id>.md`) and a map of the folder | The save folder |
 | Your notes (`/save-note`) | A notes file beside the save |
-| Staged copies of the save, its notes and the ledger while each is written, with a short fingerprint file beside each; emptied once the write reads back | `<save folder>/.staging/` |
+| Staged copies of the save, its notes, the ledger and the session history while each is written, with a short fingerprint file beside each; emptied once the write reads back | `<save folder>/.staging/` and `<save folder>/history/.staging/` |
 | A lock file (`.savepoint.lock`) while a save runs, emptied afterwards | The save folder |
 | A draft of the save (`<save>.draft.md`), written by Claude in the chat when a save needs a turn and savepoint's own save tool is not available; emptied once the save is written | Beside the save |
 | The last 10 messages before a Refresh or Compact and continue, fewer when together they pass 98,000 characters, put back after it compacts (`<save>.tail.md`) | Beside the save |

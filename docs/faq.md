@@ -12,6 +12,9 @@ Details can get lost in a compaction. A save is kept as a file you can read and 
 **Where are my saves?**
 In `.claude/savepoints` inside your project by default, as plain Markdown. See [Saving and continuing](guide-saving-and-handoff.md#where-saves-go).
 
+**Does git back up my saves?**
+Not in the default folder. A `.gitignore` there keeps saves out of git, so git has no copy, and `git clean -x` deletes them. Copy the folder if you want a backup. A folder you picked yourself may not be ignored: saves hold your own words, so check before you commit.
+
 **Will it do things without asking?**
 By default it saves on its own at the save point, and at earlier pauses when there is new work (**Save as you go**: after 10 edits or messages, at most every 30 minutes; after two hours; or before a one-hour cache goes cold). It waits until the chat has been idle for 90 seconds and saves on its own at most once every 10 minutes. Settings, Saving switches the earlier saves off. Clearing, compacting and New session from the continue controls happen only when you press them twice. The one exception is a setting you choose: with When to save set to **Save + compact**, savepoint compacts on its own after it saves at the save point. See [Saving and continuing](guide-saving-and-handoff.md).
 

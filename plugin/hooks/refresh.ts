@@ -23,6 +23,7 @@ import { noteCompact, noteFork } from './diag'
 import { currentMark, stampSave } from './handoff'
 import { compactOrSlash, forkBank, isForkReady, prevSave, reprimeTarget, runHeldSave, todayLine } from './save'
 import { CAPS, DRAFT_SPEC } from './protocol'
+import { sizeBlock } from './kept'
 import { sentSave } from './sent'
 import { chatNow, claimChat, freeChat, getCache, getNow, isSameChat, isTurnOpen, S, setBank, setCache } from './shared'
 import { setFailed, setNow, stateChanged } from './model'
@@ -41,7 +42,7 @@ const stepOf = (step: RefreshStep) => ({ i: REFRESH_STEPS.indexOf(step) + 1, n: 
 export async function doubleCheckReprime($: any, path: string, at: number) {
   const chat = await chatNow($)
   const mark = await currentMark($)
-  const prevFile = String(await $.fs.read(path).catch(() => ''))
+  const prevFile = String((await $.fs.read(path).catch(() => '')) ?? '')
   const text = cleanText(splitFrontmatter(prevFile).body)
   if (text.trim() === '') return false
   const ctx = await saveContext($, path, prevFile).catch(() => null)
@@ -54,6 +55,7 @@ export async function doubleCheckReprime($: any, path: string, at: number) {
     'Output ONLY the corrected Markdown body, nothing before or after it.',
     todayLine(),
     `The save:\n\n${prevSave(ctx)}`,
+    sizeBlock(ctx.promptPrev),
     ctx.active,
     ctx.closed,
   ].filter(Boolean).join('\n\n')

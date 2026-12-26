@@ -892,7 +892,7 @@ export function sectionBody($: any, ui: any, tn: Tone, look: Look) {
 }
 
 
-export const MENU_VERSION = '1.2.0'
+export const MENU_VERSION = '1.3.0'
 
 function menuData(width: number, scheme: 'dark' | 'light', stateTag: string, stateKey: string): MenuData {
   const o = S.opts as any
@@ -1036,11 +1036,20 @@ export async function undoLast($: any) {
     const g = paneSeg(u.field)
     if (g) return applySetting($, { field: u.field, label: g.label, hint: g.hint, options: g.options, isNumber: g.isNumber }, u.old, true)
   }
-  S.undo = null
   if (u.kind === 'note' && u.note) {
-    await restoreNote($, u.note, u.index ?? 0).catch(() => undefined)
-    S.notes = await listNotes($).catch(() => [])
+    const isBack = await restoreNote($, u.note, u.index ?? 0).then(() => true).catch((err: any) => {
+      noteCompact('menu', `note not put back: ${String(err?.message ?? err).slice(0, 120)}`)
+      return false
+    })
+    S.notes = await listNotes($).catch(() => S.notes)
+    if (!isBack) {
+      S.undo = { ...u, at: Date.now() }
+      setFlash('notes', ref('flash.couldNotSave'), 'refused', Date.now())
+      await $.ui.toast(t('native.toast.notSaved', { name: u.first ?? u.label })).catch(() => undefined)
+      return stateChanged($)
+    }
   }
+  S.undo = null
   return stateChanged($)
 }
 

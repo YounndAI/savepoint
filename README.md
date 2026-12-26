@@ -399,7 +399,7 @@ The [installation guide](docs/installation.md) covers every route, what works wh
 1. Install savepoint with the two commands above.
 2. Open a new session. The band appears above the prompt.
 3. Type `/save`, or keep working and let automatic saving save at a pause.
-4. Open the drawer and pick **Clear and continue** or **New session** to carry on from the save.
+4. Open the drawer and pick **Clear and continue** or **New session** to carry on from the save. In the terminal, which has no drawer, `/savepoint handoff` gives you the line to paste into a new chat.
 
 ## Updating
 

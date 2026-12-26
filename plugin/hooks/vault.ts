@@ -18,9 +18,10 @@ import { baseName, cleanText, GIT_ENV, normPath, parentDir, winPath } from './co
 import { noteCompact } from './diag'
 import { linkInChain } from './folders'
 import { isPersonTurn } from './handoff'
-import { activeBlock, assembleBody, checkSave, closedBlock, countersOf, countersText, doneToAsk, fitSave, foldRows, guard, hashOf, isActive, itemsOf, ledgerDamage, ledgerPathOf, LINEAGE_RE, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, straysOf, withoutKnownItems, type Counters, type Facts, type Row } from './ledger'
+import { activeBlock, assembleBody, checkSave, closedBlock, countersOf, countersText, doneToAsk, fitSave, foldRows, guard, hashOf, isActive, itemIds, itemsOf, ledgerDamage, ledgerPathOf, LINEAGE_RE, parseBody, parseCounters, parseLedger, RULES_CARRIED, rulesOf, serializeRows, straysOf, withoutKnownItems, type Counters, type Facts, type Row, type Section } from './ledger'
 import { CAPS } from './protocol'
 import { notesForSave, notesPathOf, readNotes } from './save'
+import { addKept, freshKept, KEPT_MAX, keptLine, keptLineOf, leftOut, mergeKept, openLeft, partsBefore, partsOf, putBack, topOf } from './kept'
 import { getBank, S } from './shared'
 import { hopDisk } from './views'
 
@@ -66,6 +67,8 @@ async function savePending($: any, notePath: string, add: readonly string[], dro
 export function resetPendingForTest() {
   pendingArchive.clear()
   isPendingLoaded = false
+  keptFrom.clear()
+  keptIn = ''
 }
 
 async function readNote($: any, path: string): Promise<string | null> {
@@ -271,6 +274,11 @@ export type SaveCtx = { isCarried?: boolean; id8: string; folder: string; lineag
 
 let lastDamage: string | null = null
 
+async function foldersLeft($: any, folder: string): Promise<string[]> {
+  const from = (await getBank($).catch(() => null))?.carriedFrom
+  return [S.folderMovedFrom, from].map(p => (p ? parentDir(p) : null)).filter((d): d is string => !!d && normPath(d) !== normPath(folder))
+}
+
 export async function saveContext($: any, path: string, prevText: string, earlier: readonly string[] = []): Promise<SaveCtx> {
   const id8 = id8OfSave(path) || (S.sessionId8 ?? '')
   const folder = parentDir(path) ?? ''
@@ -288,14 +296,12 @@ export async function saveContext($: any, path: string, prevText: string, earlie
   let metaIds: Counters = { R: 0, D: 0, L: 0, Q: 0 }
   for (const t of sources) {
     const m = parseCounters(metaValue(splitFrontmatter(t).yaml, 'ids'))
-    const shown = parseCounters([...splitFrontmatter(t).body.matchAll(/^- \[([RDLQ][1-9]\d{0,5})\]/gm)].map(x => x[1]).join(' '))
+    const shown = parseCounters(itemIds(splitFrontmatter(t).body.split(/\r?\n/)).join(' '))
     for (const k of ['R', 'D', 'L', 'Q'] as const) metaIds[k] = Math.max(metaIds[k], m[k], shown[k])
   }
   let carried: Row[] = []
   if (disk.length === 0) {
-    const from = (await getBank($).catch(() => null))?.carriedFrom
-    const fromDirs = [S.folderMovedFrom, from].map(p => (p ? parentDir(p) : null)).filter((d): d is string => !!d && normPath(d) !== normPath(folder))
-    for (const d of fromDirs) {
+    for (const d of await foldersLeft($, folder)) {
       await recoverStaged($, ledgerPathOf(d, lineage)).catch(() => false)
       const t = await readNote($, ledgerPathOf(d, lineage))
       if (t === null) throw new Error('ledger of the folder left behind unreadable')
@@ -378,9 +384,12 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   }
   const total = (folder && id8 ? await archiveCount($, notePath) : 0) + archived.length
   const notes = opts.notes ?? notesForSave(await readNotes($, path).catch(() => ''))
+  const title = h1Of(noTags, '') || fmValue(old, 'title') || baseName(path).replace(/\.md$/i, '')
+  const left = await keepLeft($, ctx, base, g.sections, topOf(g.pre), title, localDay(at))
+  facts.kept = left.line
+  if (left.open !== undefined) g.changed.push(left.open)
   const oldN = Number(fmValue(old, 'save')) || 0
   const saveN = fmValue(old, 'modified') === isoLocal(at) ? Math.max(1, oldN) : oldN + 1
-  const title = h1Of(noTags, '') || fmValue(old, 'title') || baseName(path).replace(/\.md$/i, '')
   const body = assembleBody({ title, id8, savedLocal: localTime(at), saveN, facts, mapName, archiveCount: total, guarded: g, notes })
   const b = await getBank($).catch(() => null)
   const from = typeof b?.carriedFrom === 'string' && normPath(b.carriedFrom) !== normPath(path) ? baseName(b.carriedFrom) : ''
@@ -402,11 +411,100 @@ export async function finalizeSave($: any, path: string, modelText: string, prev
   })
   const rows = [...ctx.carried, ...g.newRows]
   const fitted = fitSave(body, [...rows0, ...g.newRows], CAPS.save_chars - fm.length, ctx.lineage)
-  if (fitted !== body) noteCompact('history', `save of ${fm.length + body.length} characters: its oldest rulings are shown short, full words stay in the ledger`)
   const checks = checkSave(fitted, [...rows0, ...g.newRows], g.counters)
   const known = new Set(ctx.disk.map(r => r.id))
   const minted = [...new Set(rows.map(r => r.id))].filter(id => !known.has(id))
   return { text: `${fm}${fitted}`, id8, rows, archived, ledgerPath: ctx.ledgerPath, notePath, checks, log: g.log, minted }
+}
+
+export const keptPathOf = (folder: string, ledgerPath: string) => `${folder}/history/${baseName(ledgerPath).replace(/\.jsonl$/i, '')}.md`
+
+const partOf = (path: string, n: number) => path.replace(/\.md$/i, `.part-${n}.md`)
+const keptFrom = new Set<string>()
+let keptIn = ''
+
+async function keptText($: any, path: string): Promise<string> {
+  const text = await readNote($, path)
+  if (text === null) throw new Error(`history/${baseName(path)} unreadable`)
+  const clean = text.split(String.fromCharCode(0)).join('')
+  if (clean !== text) noteCompact('history', `history/${baseName(path)} holds zero bytes, probably from a crash; the part that can be read stays`)
+  return clean.trim() === '' ? '' : clean
+}
+
+async function copyParts($: any, from: string, own: string, last: number) {
+  for (let n = 1; n <= last || (await $.fs.exists(partOf(from, n))); n++) {
+    await recoverStaged($, partOf(own, n))
+    const part = await readNote($, partOf(from, n))
+    if (part === null) throw new Error('a part of the session history left behind is unreadable')
+    if (part === '') continue
+    const mine = await readNote($, partOf(own, n))
+    if (mine === '') await writeStaged($, partOf(own, n), part)
+    else if (mine !== part) noteCompact('history', `history/${baseName(partOf(own, n))} is not the one in the folder left behind; both stay where they are`)
+  }
+}
+
+async function readKept($: any, folder: string, ledgerPath: string): Promise<{ text: string; from: string[] }> {
+  const own = keptPathOf(folder, ledgerPath)
+  await refuseLink($, `${folder}/history`, `${folder}/history/${STAGING_DIR}`, own)
+  await recoverStaged($, own)
+  if (keptIn !== normPath(own)) keptFrom.clear()
+  keptIn = normPath(own)
+  let text = await keptText($, own)
+  const from: string[] = []
+  for (const d of await foldersLeft($, folder)) {
+    const path = keptPathOf(d, ledgerPath)
+    const key = `${normPath(own)}<${normPath(path)}`
+    if (text !== '' && keptFrom.has(key)) continue
+    await recoverStaged($, path).catch(() => false)
+    const theirs = await keptText($, path)
+    if (theirs !== '') {
+      await copyParts($, path, own, partsBefore(theirs))
+      text = text === '' ? theirs : mergeKept(text, theirs)
+    }
+    from.push(key)
+  }
+  return { text, from }
+}
+
+async function keptPart($: any, folder: string, name: string, text: string): Promise<string> {
+  let last = ''
+  for (let n = 1; ; n++) {
+    const part = `${name}.part-${n}`
+    const path = `${folder}/history/${part}.md`
+    await recoverStaged($, path)
+    if (!(await $.fs.exists(path))) {
+      if (last === text) return `${name}.part-${n - 1}`
+      await writeStaged($, path, text)
+      return part
+    }
+    last = (await readNote($, path)) ?? ''
+  }
+}
+
+async function keepLeft($: any, ctx: SaveCtx, base: string, after: Section[], top: Section, title: string, day: string): Promise<{ line?: string; open?: string }> {
+  if (ctx.folder === '' || ctx.id8 === '') return {}
+  const before = partsOf(base)
+  const rows = [...ctx.disk, ...ctx.carried]
+  const left = leftOut(partsOf(withoutKnownItems(base, rows)), [top, ...after], rows)
+  const own = keptPathOf(ctx.folder, ctx.ledgerPath)
+  const name = baseName(own).replace(/\.md$/i, '')
+  try {
+    const had = await readKept($, ctx.folder, ctx.ledgerPath)
+    if (had.text === '' && left.length === 0) return {}
+    let text = left.length > 0 ? addKept(had.text, left, title, day) : had.text
+    if (text !== (await readNote($, own))) {
+      if (text.length > KEPT_MAX) text = addKept(freshKept(text, title, await keptPart($, ctx.folder, name, text)), left.filter(l => l.head === 'State' || l.head === 'Next'), title, day)
+      await writeStaged($, own, text)
+    }
+    for (const k of had.from) keptFrom.add(k)
+    if (left.length > 0) noteCompact('history', `${left.length} line(s) left the save or were reworded; kept in history/${name}.md`)
+    return { line: keptLine(name, text), open: openLeft(left, before, after) }
+  } catch (err: any) {
+    const open = openLeft(left, before, after)
+    putBack(after, left)
+    noteCompact('history', `session history not written (${String(err?.message ?? err).slice(0, 80)}); ${left.length} line(s) stay in the save`)
+    return { line: keptLineOf(base)?.slice(2), open }
+  }
 }
 
 async function archivedIds($: any, notePath: string) {
@@ -573,12 +671,14 @@ export async function recoverSave($: any, path: string) {
     return LINEAGE_RE.test(lineage) ? ledgerPathOf(folder, lineage) : null
   }
   const ledger = await ledgerPath()
-  if (!(await pending(path)) && !(await pending(notes)) && !(ledger !== null && (await pending(ledger)))) return
+  if (!(await pending(path)) && !(await pending(notes)) && !(ledger !== null && ((await pending(ledger)) || (await pending(keptPathOf(folder, ledger)))))) return
   await saveLocked(() => withFolderLock($, folder, async () => {
     await recoverStaged($, notes)
     await recoverStaged($, path)
     const own = await ledgerPath()
-    if (own !== null) await recoverStaged($, own)
+    if (own === null) return
+    await recoverStaged($, own)
+    await recoverStaged($, keptPathOf(folder, own)).catch((err: any) => noteCompact('history', `session history not recovered: ${String(err?.message ?? err).slice(0, 120)}`))
   })).catch((err: any) => noteCompact('history', `recovery of ${baseName(path)} did not run: ${String(err?.message ?? err).slice(0, 120)}`))
 }
 
@@ -782,7 +882,7 @@ export async function ledgerRowsFor($: any, savePath: string, text: string) {
   if (folder === '' || lineage === '') return []
   const t = await readNote($, ledgerPathOf(folder, lineage))
   const rows = t === null ? null : parseLedger(t)
-  const hasIds = /^- \[[RDLQ][1-9]\d{0,5}\]/m.test(text)
+  const hasIds = itemIds(text.split(/\r?\n/)).some(id => id !== '')
   if ((rows === null || rows.length === 0) && hasIds) throw new Error('ledger unreadable')
   return rows ?? []
 }
@@ -896,7 +996,7 @@ export async function snapshotIfNewDay($: any, path: string) {
 
 export type TimelineRow = { at: number; text: string }
 
-export function sessionNoteText(n: { id8: string; title: string; created: string; purpose: string; about: string; now: string; save: string | null; deletedNote?: string; mapName: string; timeline: TimelineRow[]; cameFrom: string[]; continuedIn: string[]; archive: string[]; tags: readonly string[]; lineage?: string }) {
+export function sessionNoteText(n: { id8: string; title: string; created: string; purpose: string; about: string; now: string; save: string | null; deletedNote?: string; mapName: string; timeline: TimelineRow[]; cameFrom: string[]; continuedIn: string[]; archive: string[]; tags: readonly string[]; lineage?: string; hasKept?: boolean }) {
   const meta: [string, string][] = [['map', link(n.mapName)], ['session', q(n.id8)]]
   if (n.save) meta.push(['save', link(n.save)])
   if (n.lineage) meta.push(['lineage', q(n.lineage)], ['ledger', q(`ledger/${n.lineage}.jsonl`)])
@@ -907,7 +1007,7 @@ export function sessionNoteText(n: { id8: string; title: string; created: string
   const lines = [
     `# Session ${n.id8}: ${n.title}`,
     ...(isV2 ? [] : ['', n.about || 'One savepoint session: its living save, the snapshots taken where context was lost, the sessions it came from or continued in, and what was archived.', '']),
-    isV2 ? `Up: [[${n.mapName}]] · Status: ${n.save ? 'active' : 'ended'} · Saves: ${saves}` : `Up: [[${n.mapName}]]`,
+    isV2 ? `Up: [[${n.mapName}]] · Status: ${n.save ? 'active' : 'ended'} · Saves: ${saves}${n.hasKept ? ` · What left the save: [[history/${n.lineage}]]` : ''}` : `Up: [[${n.mapName}]]`,
     '',
     '## Living save',
     n.save ? `- [[${n.save.replace(/\.md$/i, '')}]]${n.now ? ` · Now: ${n.now}` : ''}` : `- ${n.deletedNote ?? 'none'}`,
@@ -1011,6 +1111,8 @@ async function writeSessionNote($: any, savePath: string, deletedNote?: string) 
   const keptKeys = new Set(kept.map(archiveKey))
   const archive = [...kept, ...(pendingArchive.get(notePath) ?? []).filter(a => !keptKeys.has(archiveKey(a)))]
   const taken = pendingArchive.get(notePath) ?? []
+  const lineage = metaValue(yaml, 'lineage') || metaValue(oldSplit.yaml, 'lineage') || undefined
+  const hasKept = lineage !== undefined && LINEAGE_RE.test(lineage) && (await $.fs.exists(keptPathOf(parentDir(notePath) ?? '', ledgerPathOf(parentDir(notePath) ?? '', lineage))).catch(() => false))
   const note = sessionNoteText({
     id8,
     title: text ? h1Of(body, id8) : (fmValue(oldSplit.yaml, 'title').replace(/^Session [^:]+:\s*/, '') || id8),
@@ -1026,7 +1128,8 @@ async function writeSessionNote($: any, savePath: string, deletedNote?: string) 
     continuedIn,
     archive,
     tags: fmTags(yaml).length > 0 ? fmTags(yaml) : fmTags(oldSplit.yaml),
-    lineage: metaValue(yaml, 'lineage') || metaValue(oldSplit.yaml, 'lineage') || undefined,
+    lineage,
+    hasKept,
   })
   const isWritten = await $.fs.write(notePath, note).then(() => true).catch(() => false)
   if (isWritten) {

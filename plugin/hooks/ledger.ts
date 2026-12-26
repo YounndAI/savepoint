@@ -15,6 +15,7 @@
  */
 
 import { CAPS, ID_SECTIONS, LOCATIONS, STATUSES, READING_LINE, RESTORE_LINES, SECTION_ORDER, SHORT_WIDTHS, SHORT_WORK_MESSAGES, type Kind, type Location, type Status } from './protocol'
+import { isKeptLine, keptLineOf, shortenFree } from './kept'
 import { redactKeys } from './transcript'
 
 const NL = String.fromCharCode(10)
@@ -261,7 +262,7 @@ export function newMarks(text: string, ledgerWords: string): { marks: Marks; isR
 }
 
 const SHORT_TAIL = ' …'
-const SHORT_NOTE = /^> Rulings ending in … are shortened here\b/
+export const SHORT_NOTE = /^> Rulings ending in … are shortened here\b/
 const shortNote = (lineage: string) => `> Rulings ending in … are shortened here and still hold. Their full words are in ${lineage ? `ledger/${lineage}.jsonl` : 'the ledger of this save'}; read them there before acting on one.`
 
 export function shortLine(text: string, max: number) {
@@ -347,19 +348,47 @@ export type Parsed = { pre: string[]; sections: Section[] }
 
 const KNOWN = [...SECTION_ORDER] as string[]
 
-function canonHead(h: string) {
+export function canonHead(h: string) {
   const t = h.trim()
   for (const k of KNOWN) if (t.toLowerCase() === k.toLowerCase() || t.toLowerCase().startsWith(`${k.toLowerCase()}:`)) return k
   return t
 }
 
+export const CODE_OPEN = /^\s*(`{3,}(?=[^`]*$)|~{3,})/
+
+export function codeLines(lines: readonly string[]): number[] {
+  const out = lines.map(() => 0)
+  const unclosed = new Map<string, number>()
+  let block = 0
+  for (let i = 0; i < lines.length; i++) {
+    const mark = CODE_OPEN.exec(lines[i]!)?.[1]
+    if (mark === undefined || mark.length >= (unclosed.get(mark[0]!) ?? Infinity)) continue
+    const isEnd = new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`)
+    let end = i + 1
+    while (end < lines.length && !isEnd.test(lines[end]!)) end++
+    if (end === lines.length) {
+      unclosed.set(mark[0]!, mark.length)
+      continue
+    }
+    out.fill(++block, i, end + 1)
+    i = end
+  }
+  return out
+}
+
+export function closed(lines: readonly string[]): string[] {
+  const inCode = codeLines(lines)
+  const from = lines.findIndex((l, i) => inCode[i] === 0 && CODE_OPEN.test(l))
+  return from < 0 ? [...lines] : closed([...lines, CODE_OPEN.exec(lines[from]!)![1]!])
+}
+
 export function parseBody(body: string): Parsed {
   const pre: string[] = []
   const sections: Section[] = []
-  let fence = false
-  for (const l of body.split(/\r?\n/)) {
-    if (/^\s*```/.test(l)) fence = !fence
-    const m = !fence ? /^##\s+(.+?)\s*$/.exec(l) : null
+  const lines = body.split(/\r?\n/)
+  const inCode = codeLines(lines)
+  for (const [i, l] of lines.entries()) {
+    const m = inCode[i] ? null : /^##\s+(.+?)\s*$/.exec(l)
     if (m) {
       sections.push({ head: canonHead(m[1] ?? ''), lines: [] })
       continue
@@ -910,9 +939,9 @@ export function guard(g: GuardIn): GuardOut {
     pushSection(s)
   }
   function pushSection(s: Section) {
-    const lines = trimBlank(s.lines)
+    const lines = trimBlank(s.lines.flatMap(l => l.split(NL)))
     if (isEmptyText(lines)) return
-    sections.push({ head: s.head, lines })
+    sections.push({ head: s.head, lines: ID_SECTIONS[s.head] === undefined ? closed(lines) : lines })
   }
   return { sections, pre: parsed.pre, newRows, archived, changed, log, counters, modelChanged }
 }
@@ -962,11 +991,11 @@ type Piece = { head: string; text: string; isHead: boolean; entry: string }
 function piecesOf(body: string): Piece[] {
   const out: Piece[] = []
   let head = ''
-  let fence = false
   let at = -1
-  for (const l of body.split(/\r?\n/)) {
-    if (/^\s*```/.test(l)) fence = !fence
-    const m = !fence ? /^##\s+(.+?)\s*$/.exec(l) : null
+  const lines = body.split(/\r?\n/)
+  const inCode = codeLines(lines)
+  for (const [i, l] of lines.entries()) {
+    const m = inCode[i] ? null : /^##\s+(.+?)\s*$/.exec(l)
     if (m) {
       head = canonHead(m[1] ?? '')
       at = -1
@@ -1069,8 +1098,22 @@ export function completeSave(body: string, rows: readonly Row[]): { body: string
   return { body: joinPieces(cut.length > 0 ? pieces : pieces.filter(p => !(p.head === 'Rulings' && SHORT_NOTE.test(p.text)))), cut }
 }
 
+function withoutKeptLine(body: string): string {
+  const lines = body.split(NL)
+  const inCode = codeLines(lines)
+  const heads = lines.map((l, i) => (inCode[i] ? undefined : /^##\s+(.+?)\s*$/.exec(l)?.[1]))
+  const from = heads.findIndex(h => h !== undefined && canonHead(h) === HEAD.facts)
+  if (from < 0) return body
+  const next = heads.findIndex((h, i) => i > from && h !== undefined)
+  const end = next < 0 ? lines.length : next
+  const facts = lines.slice(from + 1, end).filter(l => !isKeptLine(l))
+  const own = facts.some(l => l.trim() !== '') ? [lines[from]!, ...facts] : []
+  return [...lines.slice(0, from), ...own, ...lines.slice(end)].join(NL)
+}
+
 export function shareSave(body: string, rows: readonly Row[]): { text: string; cut: string[] } {
-  const { body: text, cut } = completeSave(body, rows)
+  const { body: whole, cut } = completeSave(body, rows)
+  const text = withoutKeptLine(whole)
   if (cut.length === 0) return { text, cut }
   const pieces = piecesOf(text).filter(p => !(p.head === 'Rulings' && SHORT_NOTE.test(p.text)))
   const at = pieces.find(p => p.isHead && p.head === 'Rulings')
@@ -1141,7 +1184,7 @@ export function fitSave(whole: string, rows: readonly Row[], room: number, linea
   return body.length <= room ? body : shortenRulings(body, rows, outsideRulings(body, [HEAD.facts, HEAD.changed]), body.length - room, lineage)
 }
 
-export type Facts = { folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; touched?: string[]; ledger?: string; tests?: string; agents?: string[] }
+export type Facts = { kept?: string; folder?: string; messages?: number; branch?: string; commit?: string; uncommitted?: string[]; touched?: string[]; ledger?: string; tests?: string; agents?: string[] }
 
 export function factsLines(f: Facts) {
   const out: string[] = []
@@ -1152,6 +1195,7 @@ export function factsLines(f: Facts) {
   if (f.ledger) out.push(`- Ledger: ${f.ledger}`)
   if (f.tests) out.push(`- Last check: ${f.tests}`)
   if (f.agents && f.agents.length > 0) out.push(`- Agents running: ${f.agents.join(', ')}`)
+  if (f.kept) out.push(`- ${f.kept}`)
   return out
 }
 
@@ -1167,12 +1211,15 @@ export type Assemble = {
   notes: string
 }
 
-export function assembleBody(a: Assemble) {
-  const now = a.guarded.pre.find(l => /^>\s*\*\*Now:\*\*/.test(l.trim())) ?? ''
-  const extraPre = a.guarded.pre.filter(l => {
+export const ownTop = (pre: readonly string[]) =>
+  pre.filter(l => {
     const t = l.trim()
     return t !== '' && !/^#\s/.test(t) && !/^>\s*\*\*Now:\*\*/.test(t) && !/^`Session /.test(t) && !/^Session: \[\[/.test(t) && !/^Reading: /.test(t) && !/^[*_\s>-]*tags[*_]*\s*:/i.test(t) && !/^>/.test(t)
   })
+
+export function assembleBody(a: Assemble) {
+  const now = a.guarded.pre.find(l => /^>\s*\*\*Now:\*\*/.test(l.trim())) ?? ''
+  const extraPre = ownTop(a.guarded.pre)
   const head = [
     `# ${a.title}`,
     `\`Session ${a.id8} · saved ${a.savedLocal} · save ${a.saveN}${a.facts.messages !== undefined ? ` · ${a.facts.messages} messages` : ''}${a.facts.folder ? ` · ${a.facts.folder}` : ''}\``,
@@ -1185,22 +1232,34 @@ export function assembleBody(a: Assemble) {
   const out = [...head]
   const facts = factsLines(a.facts)
   if (facts.length) out.push('## Facts', ...facts, '')
-  for (const s of a.guarded.sections) out.push(`## ${s.head}`, ...s.lines, '')
+  for (const s of a.guarded.sections) out.push([`## ${s.head}`, ...s.lines, ''].join(NL))
   const changed = [...a.guarded.changed.map(c => `- ${c}`), ...a.guarded.modelChanged.filter(l => !a.guarded.changed.some(c => l.includes(c)))]
   if (changed.length) out.push('## Changed since last save', ...changed, '')
   if (a.notes.trim() !== '') out.push('## Notes', a.notes.trim(), '')
   return out.join(NL).replace(/\n{3,}/g, '\n\n').trimEnd() + NL
 }
 
+export function itemIds(lines: readonly string[], isStrict = false): string[] {
+  const inCode = codeLines(lines)
+  let isOwner = false
+  let isShown = false
+  return lines.map((l, i) => {
+    const h = /^##\s+(.+?)\s*$/.exec(l)
+    if (h) isShown = ID_SECTIONS[canonHead(h[1]!)] !== undefined
+    if (h && !inCode[i]) isOwner = isShown
+    return ((isOwner || (isShown && !isStrict)) && /^- \[([RDLQ]\d+)\]/.exec(l)?.[1]) || ''
+  })
+}
+
 export function checkSave(body: string, rows: readonly Row[], metaIds: Counters): string[] {
   const bad: string[] = []
   const ids: string[] = []
-  for (const l of body.split(/\r?\n/)) {
-    const m = /^- \[([RDLQ]\d+)\]/.exec(l)
-    if (!m) continue
-    if (!/^- \[(R|D|L|Q)([1-9][0-9]{0,5})\] /.test(l) || /^- \[[RDLQ]\d+\]\(/.test(l)) bad.push(`check:id-format ${m[1]}`)
-    if (ids.includes(m[1]!)) bad.push(`check:id-unique ${m[1]}`)
-    ids.push(m[1]!)
+  const lines = body.split(/\r?\n/)
+  for (const [i, id] of itemIds(lines, true).entries()) {
+    if (id === '') continue
+    if (!/^- \[(R|D|L|Q)([1-9][0-9]{0,5})\] /.test(lines[i]!)) bad.push(`check:id-format ${id}`)
+    if (ids.includes(id)) bad.push(`check:id-unique ${id}`)
+    ids.push(id)
   }
   const firsts = new Set<string>()
   const seen = new Set<string>()
@@ -1211,11 +1270,13 @@ export function checkSave(body: string, rows: readonly Row[], metaIds: Counters)
   const c = countersOf(rows, { R: 0, D: 0, L: 0, Q: 0 })
   for (const k of ['R', 'D', 'L', 'Q'] as Kind[]) if (metaIds[k] < c[k]) bad.push(`check:id-monotonic ${k}`)
   const items = itemsOf(rows)
+  const written = new Set(itemIds(lines))
   for (const i of items.values()) {
     if (!isActive(i.status)) continue
-    if (!ids.includes(i.id)) bad.push(`check:omitted-restored ${i.id}`)
+    if (!written.has(i.id)) bad.push(`check:omitted-restored ${i.id}`)
   }
-  for (const h of [HEAD.facts, HEAD.notes, HEAD.changed]) if (body.split(/\r?\n/).filter(l => l.trim() === `## ${h}`).length > 1) bad.push(`check:echo-stripped ${h}`)
+  const inCode = codeLines(lines)
+  for (const h of [HEAD.facts, HEAD.notes, HEAD.changed]) if (lines.filter((l, i) => !inCode[i] && l.trim() === `## ${h}`).length > 1) bad.push(`check:echo-stripped ${h}`)
   return bad
 }
 
@@ -1242,6 +1303,7 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
   if (has('Dropped') || dropped.length > 0) lines.push(RESTORE_LINES.dropped)
   if (has('Facts')) lines.push(RESTORE_LINES.facts)
   lines.push(RESTORE_LINES.history)
+  if (keptLineOf(raw) !== undefined) lines.push(RESTORE_LINES.kept)
   if (opts.notes === undefined ? has('Notes') : opts.notes !== '') lines.push(RESTORE_LINES.notes)
   const out: string[] = []
   for (const q of overlaps) {
@@ -1260,10 +1322,29 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
   const compose = (main: string, end: readonly string[]) => [lines.join(NL), '', main.trim(), ...out, ...end].join(NL).trimEnd() + NL
   let text = compose(body, full)
   if (text.length <= max) return text
-  text = compose(body, brief)
+  const free = shortenFree(body, text.length - max + RESTORE_LINES.shortened.length + 1)
+  if (free.isCut) lines.push(RESTORE_LINES.shortened)
+  text = compose(free.body, full)
   if (text.length <= max) return text
+  text = compose(free.body, brief)
+  if (text.length <= max) return text
+  if (free.isCut) {
+    const notice = lines.pop()!
+    text = compose(body, brief)
+    if (text.length <= max) return text
+    lines.push(notice)
+    text = compose(free.body, brief)
+  }
+  let last = free.body
+  if (keptLineOf(raw) !== undefined) {
+    lines.splice(lines.indexOf(RESTORE_LINES.kept), 1)
+    last = withoutKeptLine(last)
+    if (!/^##\s+Facts\s*$/m.test(last)) lines.splice(lines.indexOf(RESTORE_LINES.facts), 1)
+    text = compose(last, brief)
+    if (text.length <= max) return text
+  }
   const lineage = /^meta:.*\blineage:\s*"?([a-z0-9-]+)/im.exec(saveText)?.[1] ?? ''
-  const main = shortenRulings(body, rows, `${outsideRulings(body)}${NL}${opts.notes ?? ''}`, text.length - max, lineage)
+  const main = shortenRulings(last, rows, `${outsideRulings(body)}${NL}${opts.notes ?? ''}`, text.length - max, lineage)
   text = compose(main, brief)
   if (text.length > max) {
     lines.splice(1, 0, `Warning: this save is over the ${RESTORE_MAX} characters one message can carry, so its end may not reach you. Say so, and read the save file for the rest before relying on it.`)
@@ -1272,12 +1353,17 @@ export function restoreText(saveText: string, rows: readonly Row[], opts: { isLe
   return text
 }
 
+const isKnownHead = (l: string) => l.startsWith('## ') && KNOWN.includes(canonHead(l.slice(3)))
+
 function filterBody(body: string, byId: Map<string, Item>, isDroppedSent: boolean) {
   const out: string[] = []
   let inDropped = false
   let skipping = false
-  for (const l of body.split(/\r?\n/)) {
-    const h = /^##\s+(.+?)\s*$/.exec(l)
+  const lines = body.split(/\r?\n/)
+  const inCode = codeLines(lines)
+  const ids = itemIds(lines)
+  for (const [i, l] of lines.entries()) {
+    const h: RegExpExecArray | null = inCode[i] && !(inDropped && isKnownHead(l)) ? null : /^##\s+(.+?)\s*$/.exec(l)
     if (h) {
       inDropped = isDroppedSent && canonHead(h[1] ?? '') === HEAD.dropped
       skipping = false
@@ -1286,9 +1372,8 @@ function filterBody(body: string, byId: Map<string, Item>, isDroppedSent: boolea
       continue
     }
     if (inDropped) continue
-    const m = /^- \[([RDLQ]\d+)\]/.exec(l)
-    if (m) {
-      const it = byId.get(m[1]!)
+    if (ids[i] !== '') {
+      const it = byId.get(ids[i]!)
       skipping = !!it && !isActive(it.status)
       if (skipping) continue
     } else if (skipping && (/^\s+\S/.test(l) || l.trim() === '')) {

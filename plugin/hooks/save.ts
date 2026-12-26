@@ -49,9 +49,10 @@ import { redactKeys, transcriptParts, transcriptText } from './transcript'
 import { readProjectFolder, readSessionFolder } from './folders'
 import { reloadIfStale } from './pane'
 import { commitSave, continuedFrom, localDay, withSaveFolder, writeStaged, gatherFacts, saveContext, saveWriteRefusal, snapshotIfNewDay, updateSessionNote, type SaveCtx } from './vault'
-import { askDoneBlock, factsLines, RULES_CARRIED } from './ledger'
+import { askDoneBlock, codeLines, factsLines, RULES_CARRIED } from './ledger'
 import { currentMark, readMark, readMarked, saveState, type StampTurns, stampSave, type TurnMark, unreadTurns, verifiedSave } from './handoff'
 import { CAPS, DRAFT_SPEC } from './protocol'
+import { sizeBlock } from './kept'
 
 export const SHORT_CHAT_CHARS = 30_000
 
@@ -132,7 +133,8 @@ export function draftContext(ctx: SaveCtx | null, facts: string[]) {
   const lead = ctx?.isCarried ? 'This chat continues from the save below and has no save of its own yet. Write its first save by updating that one' : 'The current save, to update'
   return redactKeys([
     todayLine(),
-    ctx && ctx.promptPrev.trim() !== '' ? `${lead} (keep what is still true, update what changed, delete what is stale):\n\n${prevSave(ctx)}` : 'There is no save yet.',
+    ctx && ctx.promptPrev.trim() !== '' ? `${lead} (keep what is still needed, update what changed):\n\n${prevSave(ctx)}` : 'There is no save yet.',
+    ctx ? sizeBlock(ctx.promptPrev) : '',
     ctx && ctx.active !== '' ? ctx.active : '',
     ctx ? askDoneBlock(ctx.asked ?? []) : '',
     ctx?.closed ?? '',
@@ -312,12 +314,11 @@ async function indexSave($: any, path: string, body: string, at: number) {
 const BULLET = /^\s*(?:[-*]|\d+[.)])\s+/
 
 function rulingsSpan(lines: readonly string[]) {
-  let fence = false
+  const inCode = codeLines(lines)
   let start = -1
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!
-    if (/^\s*```/.test(l)) fence = !fence
-    if (fence) continue
+    if (inCode[i]) continue
     if (start < 0 && /^##\s+Rulings\s*$/i.test(l.trim())) start = i
     else if (start >= 0 && /^##\s/.test(l)) return { start, end: i }
   }
@@ -387,7 +388,7 @@ async function isHaikuChat($: any) {
 }
 
 async function contextFor($: any, path: string, isHaiku: boolean) {
-  const prevFile = String(await $.fs.read(path).catch(() => ''))
+  const prevFile = String((await $.fs.read(path).catch(() => '')) ?? '')
   const sources = prevFile.trim() !== '' ? [] : await hopSources($, path)
   const ctx = await saveContext($, path, prevFile, sources.map(s => s.text)).catch(() => null)
   if (ctx !== null && isHaiku) ctx.asked = []
@@ -454,7 +455,7 @@ async function writeSaved($: any, path: string, at: number, body0: string, how: 
     await refuseSave($, 'history-copy', run)
     return 'refused' as const
   }
-  const prevFile = String(await $.fs.read(path).catch(() => ''))
+  const prevFile = String((await $.fs.read(path).catch(() => '')) ?? '')
   const r = await commitOver($, path, body0, prevFile, read.sources, { at, saveId: `s${at}`, asked: read.asked }).catch(() => null)
   if (r === null || !r.ok) {
     await refuseSave($, 'not-finished', run)
@@ -592,7 +593,7 @@ export async function promptBank($: any, path: string, why: string, isPerson: bo
     await refuseSave($, 'history-copy')
     return
   }
-  S.preSaveText = String(await $.fs.read(path).catch(() => ''))
+  S.preSaveText = String((await $.fs.read(path).catch(() => '')) ?? '')
   S.turnSavePath = path
   await setBank($, b => ({ ...b, bankPendingAt: at }))
   await stateChanged($)
@@ -887,7 +888,7 @@ let isPersonDraft = true
 
 async function commitTurnDraft($: any, text: string): Promise<{ ok: true; lines: number } | { ok: false; why: string }> {
   const path = S.turnSavePath ?? (await reprimeTarget($))
-  const prev = String(await $.fs.read(path).catch(() => S.preSaveText ?? ''))
+  const prev = String((await $.fs.read(path).catch(() => S.preSaveText)) ?? '')
   const at = Date.now()
   const r = await commitOver($, path, text, prev, draftSources, { at, saveId: `s${at}`, asked: draftAsked }).catch(() => null)
   if (r === null || !r.ok) return { ok: false, why: 'the save check refused it or the file could not be written' }

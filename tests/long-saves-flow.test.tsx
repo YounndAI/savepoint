@@ -15,7 +15,7 @@
  */
 
 import { expect, test } from 'claude-code/testing'
-import { itemsOf, parseLedger, serializeRows } from '../hooks/ledger'
+import { fitSave, itemsOf, parseLedger, serializeRows } from '../hooks/ledger'
 import { BAND, click, engine, fresh, pic, ROOT, SID } from './fixtures/engine-host'
 import { NL, row } from './fixtures/save-host'
 
@@ -74,12 +74,14 @@ async function pressContinue($: any, clock: any) {
 
 const blockOf = async ($: any) => String((((await $.prompt.context({ blocks: [] })) as any)?.blocks ?? []).find((b: any) => b.name === 'savepoint save')?.text ?? '')
 
-test('Clear and continue carries every ruling whole from a save that shows short lines', async ($, on) => {
+test('a save that 1.2.0 wrote with short lines gets its full words back, and Clear and continue carries every ruling whole', async ($, on) => {
   const { seen, clock } = await start($, on)
+  seen.writes.set(FILE, fitSave(seen.writes.get(FILE)!, rules, 80_000, ID8))
+  expect(shortCount(seen.writes.get(FILE)!)).toBeGreaterThan(0)
   await saveNow($, clock)
   const saved = seen.writes.get(FILE)!
-  expect(saved.length).toBeLessThanOrEqual(80_000)
-  expect(shortCount(saved)).toBeGreaterThan(0)
+  expect(shortCount(saved)).toBe(0)
+  expect(isWhole(saved)).toBe(true)
   await pressContinue($, clock)
   await ($ as any).classic.SessionStart({ source: 'clear' })
   await clock.settle()
@@ -100,11 +102,11 @@ test('naming a save of more than 90,000 characters in a message carries it whole
   expect(seen.toasts.some(t => t.includes('too large'))).toBe(false)
 })
 
-const HUGE = `# The garden party${NL}${NL}## State${NL}- Done: ${'a long day. '.repeat(9_000)}${NL}`
+const HUGE = `# The garden party${NL}${NL}## Next${NL}1. Tell them about ${'a long day. '.repeat(9_000)}${NL}`
 
 test('a save whose text is still over the limit is refused by its sent size, and nothing is cleared or attached', async ($, on) => {
   const { seen, clock } = await start($, on)
-  seen.writes.set(FILE, file([HUGE.slice(HUGE.indexOf('## State')), '## Rulings', ...rules.map(r => `- [${r.id}] ${r.text}`)]))
+  seen.writes.set(FILE, file([HUGE.slice(HUGE.indexOf('## Next')), '## Rulings', ...rules.map(r => `- [${r.id}] ${r.text}`)]))
   await ($ as any).prompt.submit({ text: `Continue from my save: ${FILE}` })
   await clock.settle()
   expect((seen.submits[seen.submits.length - 1].context ?? []).length).toBe(0)
@@ -117,7 +119,7 @@ test('Compact and continue, and Refresh, put every ruling back whole', async ($,
   await ($ as any).command.run({ command: 'savepoint', args: 'refresh' })
   await clock.settle()
   expect(compacts.length).toBe(1)
-  expect(shortCount(seen.writes.get(FILE)!)).toBeGreaterThan(0)
+  expect(shortCount(seen.writes.get(FILE)!)).toBe(0)
   expect(String(seen.forks[1].prompt).split('guest rule 7:').length - 1).toBe(1)
   const refreshed = await blockOf($)
   expect(refreshed).toContain('Re-primer written before the last compaction')
@@ -185,4 +187,19 @@ test('Clear and continue checks the size again after the clear: a note added sin
   await clock.settle()
   expect(seen.toasts.some(t => /too large to carry whole \(1\d\d,?\d{3} characters\)/.test(t))).toBe(true)
   expect(await blockOf($)).toBe('')
+})
+
+test('after Claude compacts by itself, the save says that the summary wins on later work, and a note added since goes along', async ($, on) => {
+  const { seen, clock, compacts } = await start($, on)
+  await saveNow($, clock)
+  await ($ as any).command.run({ command: 'save-note', args: 'Bring the long ladder.', origin: { kind: 'composer' } })
+  await clock.settle()
+  await ($ as any).session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'plan the party', toolUses: [] }] })
+  await clock.settle()
+  expect(compacts.length).toBe(1)
+  const text = await blockOf($)
+  expect(text).toContain('where the compaction summary tells of later work, the summary is newer and wins.')
+  expect(text.split('Bring the long ladder.').length).toBe(2)
+  expect(isWhole(text)).toBe(true)
+  expect(seen.writes.get(FILE)!).not.toContain('Bring the long ladder.')
 })

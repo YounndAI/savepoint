@@ -52,9 +52,13 @@ test("savepoint's own commands and /compact are not work, in the form Claude Cod
   for (const n of ['save-the-date', 'research']) expect([n, isPersonTurn(typed(n, 'the hall prices'))]).toEqual([n, true])
 })
 
-test('the request says to keep unchanged parts of State, Next and Where, and never to point to an earlier save', () => {
+test('the request keeps what is still open, lets finished work go, and never points to an earlier save', () => {
   const p = bankPrompt('C:/x/a.md', 'why')
-  expect(p).toContain('Keep every part of State, Next and Where that nothing changed; never point to an earlier save for the details.')
+  expect(p).toContain('Never point to an earlier save for the details.')
+  expect(p).toContain('Keep, even when nothing changed: what is open, running, unchecked, blocked, owed or forbidden')
+  expect(p).toContain('Remove finished work that nothing depends on')
+  expect(p).not.toContain('Keep every part of State')
+  expect(p).not.toContain('delete what is stale')
 })
 
 test("the message count leaves out slash commands and savepoint's own prompts, and the short-chat rule follows it", async () => {

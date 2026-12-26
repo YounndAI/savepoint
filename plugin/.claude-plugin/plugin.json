@@ -1,6 +1,6 @@
 {
   "name": "savepoint",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Save your Claude Code session before it fills up, hand it to a fresh chat, and keep the cache warm. One band above the prompt.",
   "author": {
     "name": "YounndAI",

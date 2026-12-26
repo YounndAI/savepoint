@@ -8,6 +8,7 @@ Each session keeps one living save, named `<YYYY-MM-DD>-<session id>.md`, for ex
 
 - `session-<id>.md`, the session note with a timeline and an archive of closed items;
 - `ledger/`, the record of every ruling, dropped item, lesson and question with its id;
+- `history/<id>.md`, the session history: rules, places and finished work that left the save or were reworded, in their own words;
 - `history/<id>/`, read-only snapshots taken before a compaction, a clear, a new session or a new day;
 - one map of the saves folder;
 - your notes file (from `/save-note`).
@@ -74,6 +75,6 @@ In the drawer, each option needs a second press within 20 seconds:
 
 After Clear and continue or Compact and continue, savepoint sends "Continue from my save." for you, once, unless **Start from the save** is Wait for me. New session always waits for you to press Enter.
 
-Very long saves still continue. When the file would pass 80,000 characters, its oldest rulings show as one line ending in "…"; the ledger beside the save keeps every word, and continuing or sharing puts the full words back.
+Very long saves still continue. Finished work leaves the save, and savepoint keeps every line that leaves in the session history beside it. The save says when to search that file, so it costs nothing until it is needed. If a step or an open point vanishes from a save, the save names it, so it can be put back. If a save is still too long to send, long lines about places, state and rules are shortened first and your decisions last; the save file keeps everything whole. When a document that Claude read or wrote in this chat already holds the details, the save gives its path instead. savepoint never changes your documents.
 
 In any chat, sending `Continue from my save: <path>` restores that save. `/savepoint handoff` gives you that line for the current save.
